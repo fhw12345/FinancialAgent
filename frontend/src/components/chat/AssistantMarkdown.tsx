@@ -2,7 +2,10 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { formatReadableMath } from "./mathFormatting";
+
 export function AssistantMarkdown({ children }: { children: string }) {
+  const normalized = formatReadableMath(children);
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -121,7 +124,7 @@ export function AssistantMarkdown({ children }: { children: string }) {
         ),
       }}
     >
-      {children}
+      {normalized}
     </ReactMarkdown>
   );
 }

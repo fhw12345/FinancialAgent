@@ -49,6 +49,44 @@ DEEP_STREAMING_V2 = os.environ.get("DEEP_STREAMING_V2", "true").lower() in (
 )
 
 
+def _compile_partial_deep_report(
+    events: list[dict[str, Any]],
+    *,
+    reason_banner: str,
+) -> str:
+    """Assemble completed specialist subagent reports from collected Deep events.
+
+    Ensures users do not lose completed Phase-1 research (technical, news,
+    financial) if a later debate/verdict stage times out, errors, or is cancelled.
+    """
+    section_titles = {
+        "technical_analyst": "Technical Analysis (Completed)",
+        "news_analyst": "News & Sentiment Analysis (Completed)",
+        "financial_analyst": "Fundamental Analysis (Completed)",
+    }
+    sections: list[str] = []
+    seen: set[str] = set()
+    for ev in events:
+        if ev.get("type") != "deep_subagent_result":
+            continue
+        if ev.get("status") != "success":
+            continue
+        name = str(ev.get("subagent_name") or "")
+        summary = str(ev.get("result_summary") or "").strip()
+        if not name or not summary or name in seen:
+            continue
+        if name in section_titles:
+            seen.add(name)
+            sections.append(f"## {section_titles[name]}\n\n{summary}")
+    if not sections:
+        return ""
+    header = (
+        f"> **Partial Research Preserved**: {reason_banner}\n\n"
+        "The following specialist analyses completed before interruption:\n\n"
+    )
+    return header + "\n\n---\n\n".join(sections)
+
+
 async def stream_with_deep_agent(
     request: ChatRequest,
     user_id: str,
@@ -268,9 +306,14 @@ async def stream_with_deep_agent(
                 "seq": len(collected_events) + 1,
                 "timestamp": utcnow().isoformat(),
             }
+            partial_report = _compile_partial_deep_report(
+                collected_events,
+                reason_banner="Run was cancelled before final verdict.",
+            )
             await lifecycle.cancel(
                 active_task=agent_task,
                 agent_type="deep_react",
+                partial_content=partial_report,
                 extra_raw_data={
                     "deep_events": [*collected_events, cancelled_event],
                 },
@@ -287,14 +330,21 @@ async def stream_with_deep_agent(
                 chat_id=lifecycle.chat_id,
                 timeout_seconds=600,
             )
-            # Persist partial events so the accordion can be restored.
+            # Persist partial report + events so specialist research is preserved.
             if collected_events and lifecycle.chat_id:
+                partial_report = _compile_partial_deep_report(
+                    collected_events,
+                    reason_banner="Deep analysis timed out (10 min limit).",
+                )
+                fallback_msg = (
+                    "Deep analysis timed out. Partial results may be available."
+                )
                 try:
                     await chat_service.add_message(
                         chat_id=lifecycle.chat_id,
                         user_id=user_id,
                         role="assistant",
-                        content="Deep analysis timed out. Partial results may be available.",
+                        content=partial_report or fallback_msg,
                         source="llm",
                         metadata={
                             "agent_type": "deep_react",
@@ -313,7 +363,7 @@ async def stream_with_deep_agent(
                     error_message="Deep analysis timed out",
                     client_message=(
                         "Deep analysis timed out (10 min limit). "
-                        "Try a simpler query."
+                        "Completed specialist reports were preserved."
                     ),
                 )
             ):
@@ -328,12 +378,17 @@ async def stream_with_deep_agent(
                 exc_info=True,
             )
             if collected_events and lifecycle.chat_id:
+                partial_report = _compile_partial_deep_report(
+                    collected_events,
+                    reason_banner=f"Deep analysis interrupted by error: {e!s}",
+                )
+                fallback_err = f"Deep analysis encountered an error: {e!s}"
                 try:
                     await chat_service.add_message(
                         chat_id=lifecycle.chat_id,
                         user_id=user_id,
                         role="assistant",
-                        content=f"Deep analysis encountered an error: {e!s}",
+                        content=partial_report or fallback_err,
                         source="llm",
                         metadata={
                             "agent_type": "deep_react",
