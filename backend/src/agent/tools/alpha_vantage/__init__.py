@@ -17,6 +17,7 @@ from typing import Any
 from src.services.alphavantage_market_data import AlphaVantageMarketDataService
 from src.services.alphavantage_response_formatter import AlphaVantageResponseFormatter
 
+from ..institutional_tools import create_institutional_tools
 from .fundamentals import create_fundamental_tools
 from .news import create_news_tools
 from .quotes import create_quote_tools
@@ -57,5 +58,8 @@ def create_alpha_vantage_tools(
 
     # Technical tools (market_movers, copper_commodity, trend_indicator, momentum_indicator, volume_indicator)
     tools.extend(create_technical_tools(service, formatter))
+
+    # Institutional zero-key comps & earnings surprise tools
+    tools.extend(create_institutional_tools())
 
     return tools

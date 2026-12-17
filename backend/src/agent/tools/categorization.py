@@ -32,6 +32,8 @@ TOOL_CATEGORIES: dict[str, str] = {
     "get_insider_activity": "financial",
     "get_etf_holdings": "financial",
     "search_ticker": "financial",
+    "get_peer_comparison": "financial",
+    "get_earnings_surprises": "financial",
     # Market Insights Tools
     "list_insight_categories": "insights",
     "get_insight_category": "insights",
