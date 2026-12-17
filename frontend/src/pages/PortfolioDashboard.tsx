@@ -34,7 +34,14 @@ interface PortfolioDashboardProps {
 export default function PortfolioDashboard({
   onSelectTicker,
 }: PortfolioDashboardProps = {}) {
-  const { t } = useTranslation(["portfolio", "common"]);
+  const { t, i18n } = useTranslation(["portfolio", "common"]);
+  const isZh = i18n.language.startsWith("zh");
+  const [leftSection, setLeftSection] = useState<
+    "all" | "market" | "governance" | "assessments"
+  >("all");
+  const [mainSection, setMainSection] = useState<
+    "all" | "holdings" | "analysis" | "watchlist"
+  >("all");
 
   // Chat sidebar state
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -73,18 +80,62 @@ export default function PortfolioDashboard({
         >
           <div className="h-full overflow-y-auto">
             <div className="p-3 space-y-4">
-              {/* Market Movers */}
-              <MarketMovers
-                onTickerClick={(ticker) => {
-                  onSelectTicker?.(ticker);
-                }}
-              />
+              {/* Left column quick focus filter */}
+              <div
+                className="flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-white p-1"
+                role="tablist"
+                aria-label={isZh ? "侧栏视图筛选" : "Sidebar section filter"}
+              >
+                {(
+                  [
+                    ["all", isZh ? "全部" : "All"],
+                    ["market", isZh ? "行情与交易" : "Market & Trades"],
+                    ["governance", isZh ? "策略与风控" : "Risk & Paper"],
+                    ["assessments", isZh ? "AI 评估" : "AI History"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={leftSection === id}
+                    data-testid={`portfolio-left-tab-${id}`}
+                    onClick={() => setLeftSection(id)}
+                    className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                      leftSection === id
+                        ? "bg-blue-600 text-white"
+                        : "text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-              {/* Recent Transactions */}
-              <RecentTransactions />
+              {/* Market Movers & Recent Transactions */}
+              {(leftSection === "all" || leftSection === "market") && (
+                <>
+                  <MarketMovers
+                    onTickerClick={(ticker) => {
+                      onSelectTicker?.(ticker);
+                    }}
+                  />
+                  <RecentTransactions />
+                </>
+              )}
 
               {/* AI Decision Tracker — ex-post P&L per decision */}
-              <DecisionTracker />
+              {leftSection !== "market" && (
+                <DecisionTracker
+                  section={
+                    leftSection === "governance"
+                      ? "governance"
+                      : leftSection === "assessments"
+                        ? "assessments"
+                        : "all"
+                  }
+                />
+              )}
             </div>
           </div>
         </ResizableColumn>
@@ -128,25 +179,63 @@ export default function PortfolioDashboard({
                   {formatPL(totalPL, totalPLPct)}
                 </div>
               )}
+
+              {/* Main workspace section switcher */}
+              <div
+                className="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1"
+                role="tablist"
+                aria-label={isZh ? "主面板分组" : "Portfolio sections"}
+              >
+                {(
+                  [
+                    ["all", isZh ? "总览全部" : "Overview"],
+                    ["holdings", isZh ? "持仓明细" : "Holdings"],
+                    ["analysis", isZh ? "AI 投研与设置" : "AI Research & Settings"],
+                    ["watchlist", isZh ? "自选股" : "Watchlist"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={mainSection === id}
+                    data-testid={`portfolio-main-tab-${id}`}
+                    onClick={() => setMainSection(id)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      mainSection === id
+                        ? "bg-white text-blue-700 shadow-sm"
+                        : "text-gray-600 hover:text-gray-900"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Portfolio Holdings Table — always render so the empty-state
                 Add Holding button is reachable when holdings.length === 0. */}
-            {summary && holdings && (
-              <div className="mt-8">
-                <PortfolioSummaryTable holdings={holdings} summary={summary} />
+            {summary &&
+              holdings &&
+              (mainSection === "all" || mainSection === "holdings") && (
+                <div className="mt-6">
+                  <PortfolioSummaryTable holdings={holdings} summary={summary} />
+                </div>
+              )}
+
+            {/* Settings + AI Analysis triggers */}
+            {(mainSection === "all" || mainSection === "analysis") && (
+              <div className="mt-6">
+                <PortfolioSettingsAndAnalysis />
               </div>
             )}
 
-            {/* Settings + AI Analysis triggers */}
-            <div className="mt-6">
-              <PortfolioSettingsAndAnalysis />
-            </div>
-
             {/* Watchlist Panel */}
-            <div className="mt-8">
-              <WatchlistPanel />
-            </div>
+            {(mainSection === "all" || mainSection === "watchlist") && (
+              <div className="mt-8">
+                <WatchlistPanel />
+              </div>
+            )}
 
             {/* Footer */}
             <div className="mt-8 text-center text-xs text-gray-400">

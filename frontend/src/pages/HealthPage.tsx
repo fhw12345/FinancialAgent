@@ -30,6 +30,7 @@ type Props = {
 
 export default function HealthPage({ onOpenModels }: Props) {
   const { i18n } = useTranslation();
+  const isZh = i18n.language.startsWith("zh");
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(
     null,
@@ -59,11 +60,19 @@ export default function HealthPage({ onOpenModels }: Props) {
   }, []);
 
   if (error) {
-    return <div className="p-8 text-red-600">Error: {error}</div>;
+    return (
+      <div className="p-8 text-red-600">
+        {isZh ? `加载失败：${error}` : `Error: ${error}`}
+      </div>
+    );
   }
 
   if (!metrics || !backendHealth) {
-    return <div className="p-8 text-gray-500">Loading system metrics...</div>;
+    return (
+      <div className="p-8 text-gray-500">
+        {isZh ? "正在加载系统指标…" : "Loading system metrics..."}
+      </div>
+    );
   }
 
   const totalDocuments = metrics.database.reduce(
@@ -79,27 +88,36 @@ export default function HealthPage({ onOpenModels }: Props) {
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto space-y-6">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">System Health</h1>
+          <h1 className="text-xl font-bold text-gray-900">
+            {isZh ? "系统健康状态" : "System Health"}
+          </h1>
           <p className="text-sm text-gray-500">
-            Updated {formatTimestamp(metrics.timestamp, i18n.language)}
+            {isZh ? "更新于 " : "Updated "}
+            {formatTimestamp(metrics.timestamp, i18n.language)}
           </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <MetricCard
-            label="Status"
+            label={isZh ? "运行状态" : "Status"}
             value={metrics.health_status.toUpperCase()}
           />
           <MetricCard
-            label="Documents"
+            label={isZh ? "文档总数" : "Documents"}
             value={totalDocuments.toLocaleString()}
           />
           <MetricCard
-            label="Database size"
+            label={isZh ? "数据库占用" : "Database size"}
             value={`${totalSize.toFixed(2)} MB`}
           />
-          <MetricCard label="Frontend" value={`v${__APP_VERSION__}`} />
-          <MetricCard label="Backend" value={`v${backendHealth.version}`} />
+          <MetricCard
+            label={isZh ? "前端版本" : "Frontend"}
+            value={`v${__APP_VERSION__}`}
+          />
+          <MetricCard
+            label={isZh ? "后端版本" : "Backend"}
+            value={`v${backendHealth.version}`}
+          />
         </div>
 
         {onOpenModels && (
@@ -134,16 +152,16 @@ export default function HealthPage({ onOpenModels }: Props) {
             <thead className="bg-gray-50">
               <tr>
                 <th className="px-4 py-3 text-left font-medium text-gray-600">
-                  Collection
+                  {isZh ? "集合名称" : "Collection"}
                 </th>
                 <th className="px-4 py-3 text-right font-medium text-gray-600">
-                  Documents
+                  {isZh ? "文档数" : "Documents"}
                 </th>
                 <th className="px-4 py-3 text-right font-medium text-gray-600">
-                  Size
+                  {isZh ? "容量" : "Size"}
                 </th>
                 <th className="px-4 py-3 text-right font-medium text-gray-600">
-                  Average document
+                  {isZh ? "平均文档大小" : "Average document"}
                 </th>
               </tr>
             </thead>

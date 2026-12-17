@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Save, AlertCircle, CheckCircle } from "lucide-react";
 import { apiClient } from "../../services/api";
 import {
@@ -30,6 +31,8 @@ interface Props {
 }
 
 export function SettingsPanel({ onSaved }: Props) {
+  const { i18n } = useTranslation();
+  const isZh = i18n.language.startsWith("zh");
   const qc = useQueryClient();
   const { data, isLoading } = usePortfolioSettings();
   const [cash, setCash] = useState<string>("");
@@ -76,21 +79,23 @@ export function SettingsPanel({ onSaved }: Props) {
     <div className="bg-white rounded-lg border border-gray-200 p-4">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-gray-900">
-          Portfolio Settings
+          {isZh ? "组合资金与风控设置" : "Portfolio Settings"}
           <span className="ml-2 text-xs font-normal text-gray-500">
-            (required for analysis)
+            {isZh ? "（运行 AI 分析前必填）" : "(required for analysis)"}
           </span>
         </h3>
         {data && !mut.isPending && (
           <span className="inline-flex items-center gap-1 text-xs text-green-700">
             <CheckCircle className="h-3 w-3" />
-            Saved
+            {isZh ? "已保存" : "Saved"}
           </span>
         )}
       </div>
 
       {isLoading ? (
-        <div className="text-sm text-gray-500">Loading…</div>
+        <div className="text-sm text-gray-500">
+          {isZh ? "加载中…" : "Loading…"}
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
@@ -98,7 +103,7 @@ export function SettingsPanel({ onSaved }: Props) {
               htmlFor="portfolio-cash"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Declared Account Cash ($)
+              {isZh ? "可用现金 ($)" : "Declared Account Cash ($)"}
             </label>
             <input
               id="portfolio-cash"
@@ -112,7 +117,7 @@ export function SettingsPanel({ onSaved }: Props) {
             />
             {touched && !cashValid && (
               <p className="mt-1 text-xs text-red-600">
-                Enter a non-negative number
+                {isZh ? "请输入非负数字" : "Enter a non-negative number"}
               </p>
             )}
           </div>
@@ -122,7 +127,7 @@ export function SettingsPanel({ onSaved }: Props) {
               htmlFor="portfolio-risk"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Risk Tolerance
+              {isZh ? "风险偏好" : "Risk Tolerance"}
             </label>
             <select
               id="portfolio-risk"
@@ -132,19 +137,27 @@ export function SettingsPanel({ onSaved }: Props) {
               }
               className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
             >
-              <option value="">— select —</option>
-              <option value="conservative">Conservative</option>
-              <option value="moderate">Moderate</option>
-              <option value="aggressive">Aggressive</option>
+              <option value="">{isZh ? "— 请选择 —" : "— select —"}</option>
+              <option value="conservative">
+                {isZh ? "保守型 (Conservative)" : "Conservative"}
+              </option>
+              <option value="moderate">
+                {isZh ? "稳健型 (Moderate)" : "Moderate"}
+              </option>
+              <option value="aggressive">
+                {isZh ? "进取型 (Aggressive)" : "Aggressive"}
+              </option>
             </select>
             {touched && !riskValid && (
-              <p className="mt-1 text-xs text-red-600">Pick one</p>
+              <p className="mt-1 text-xs text-red-600">
+                {isZh ? "请选择一项" : "Pick one"}
+              </p>
             )}
           </div>
 
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">
-              Legacy Model Size Hint: {maxPos}%
+              {isZh ? `单票仓位上限提示：${maxPos}%` : `Legacy Model Size Hint: ${maxPos}%`}
             </label>
             <input
               type="range"
@@ -164,7 +177,13 @@ export function SettingsPanel({ onSaved }: Props) {
               className="inline-flex items-center justify-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
             >
               <Save className="h-4 w-4" />
-              {mut.isPending ? "Saving…" : "Save Settings"}
+              {mut.isPending
+                ? isZh
+                  ? "保存中…"
+                  : "Saving…"
+                : isZh
+                  ? "保存设置"
+                  : "Save Settings"}
             </button>
             {mut.error && (
               <p className="mt-1 text-xs text-red-600 inline-flex items-center gap-1">

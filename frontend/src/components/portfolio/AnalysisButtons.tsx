@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { Activity, AlertCircle, Briefcase, Sparkles } from "lucide-react";
 import { apiClient } from "../../services/api";
@@ -50,10 +51,10 @@ async function fetchStatus(
   run_id: "holdings" | "picks",
 ): Promise<AnalysisRun | null> {
   try {
-    const { data } = await apiClient.get<AnalysisRun>(
+    const { data } = await apiClient.get<AnalysisRun | null>(
       `/api/admin/portfolio/status/${run_id}`,
     );
-    return data;
+    return data ?? null;
   } catch (error: unknown) {
     if (axios.isAxiosError(error) && error.response?.status === 404)
       return null;
@@ -84,6 +85,8 @@ interface Props {
 }
 
 export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
+  const { i18n } = useTranslation();
+  const isZh = i18n.language.startsWith("zh");
   const qc = useQueryClient();
   const sectorsQ = useQuery({
     queryKey: ["sector-universe"],
@@ -157,15 +160,19 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
   };
 
   const disabledTip = useMemo(() => {
-    if (!settingsReady) return "Save Portfolio Settings above first.";
+    if (!settingsReady) {
+      return isZh
+        ? "请先保存上方组合设置。"
+        : "Save Portfolio Settings above first.";
+    }
     return "";
-  }, [settingsReady]);
+  }, [isZh, settingsReady]);
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4 mt-4">
       <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
         <Activity className="h-4 w-4" />
-        AI Analysis
+        {isZh ? "AI 组合分析" : "AI Analysis"}
       </h3>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -174,12 +181,13 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
           <div className="flex items-center gap-2 mb-2">
             <Briefcase className="h-4 w-4 text-gray-700" />
             <h4 className="text-sm font-medium text-gray-900">
-              Analyze My Holdings
+              {isZh ? "分析我的持仓" : "Analyze My Holdings"}
             </h4>
           </div>
           <p className="text-xs text-gray-500 mb-3">
-            Research existing positions and record safety assessments. Stage A
-            does not approve BUY / SELL actions.
+            {isZh
+              ? "对现有持仓进行研究并记录风控评估（阶段 A 不会直接生成买卖指令）。"
+              : "Research existing positions and record safety assessments. Stage A does not approve BUY / SELL actions."}
           </p>
           <button
             data-testid="analyze-holdings"
@@ -188,7 +196,13 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
             title={disabledTip}
             className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
           >
-            {holdingsRunning ? "Analyzing…" : "Analyze My Holdings"}
+            {holdingsRunning
+              ? isZh
+                ? "分析中…"
+                : "Analyzing…"
+              : isZh
+                ? "分析我的持仓"
+                : "Analyze My Holdings"}
           </button>
           {holdingsStatusQ.data && (
             <p
@@ -207,17 +221,19 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
           <div className="flex items-center gap-2 mb-2">
             <Sparkles className="h-4 w-4 text-gray-700" />
             <h4 className="text-sm font-medium text-gray-900">
-              Today&apos;s Picks
+              {isZh ? "今日精选标的" : "Today's Picks"}
             </h4>
           </div>
           <p className="text-xs text-gray-500 mb-2">
-            Research candidates from selected sectors (S&P 500 + Nasdaq 100).
-            Results remain non-actionable until the required gates are
-            integrated.
+            {isZh
+              ? "从所选行业（标普 500 + 纳斯达克 100）中筛选研究标的；结果仅供参考评估。"
+              : "Research candidates from selected sectors (S&P 500 + Nasdaq 100). Results remain non-actionable until the required gates are integrated."}
           </p>
 
           {sectorsQ.isLoading && (
-            <p className="text-xs text-gray-500">Loading sectors…</p>
+            <p className="text-xs text-gray-500">
+              {isZh ? "正在加载行业列表…" : "Loading sectors…"}
+            </p>
           )}
           {sectors.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-2">
@@ -245,14 +261,20 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
               !settingsReady
                 ? disabledTip
                 : selectedSectors.length === 0
-                  ? "Pick at least one sector."
+                  ? isZh
+                    ? "请至少选择一个行业。"
+                    : "Pick at least one sector."
                   : ""
             }
             className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
           >
             {picksRunning
-              ? "Picking…"
-              : `Today's Picks${selectedSectors.length ? ` (${selectedSectors.length} sector${selectedSectors.length > 1 ? "s" : ""})` : ""}`}
+              ? isZh
+                ? "筛选中…"
+                : "Picking…"
+              : isZh
+                ? `今日精选${selectedSectors.length ? `（已选 ${selectedSectors.length} 个行业）` : ""}`
+                : `Today's Picks${selectedSectors.length ? ` (${selectedSectors.length} sector${selectedSectors.length > 1 ? "s" : ""})` : ""}`}
           </button>
           {picksStatusQ.data && (
             <p className="mt-2 text-xs text-gray-600 flex items-center gap-2">
