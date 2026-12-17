@@ -256,6 +256,8 @@ class ToolExecutionCallback(AsyncCallbackHandler):
             "get_historical_prices": "📅",
             "get_stock_price": "💹",
             "get_earnings": "💰",
+            "get_earnings_surprises": "🎯",
+            "get_peer_comparison": "⚖️",
             "get_cash_flow": "💵",
             "get_balance_sheet": "📋",
         }
