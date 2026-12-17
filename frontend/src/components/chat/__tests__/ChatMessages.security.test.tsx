@@ -123,4 +123,19 @@ describe("ChatMessages untrusted Markdown", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
+
+  it("formats raw LaTeX display formulas into clean readable code blocks without MathML", () => {
+    const content = [
+      "Stress test:",
+      "\\[",
+      "EPS = 9.31 \\times 0.8 \\times \\frac{40\\%}{62.5\\%} \\approx \\$4.76",
+      "\\]",
+    ].join("\n");
+    const { container } = renderHistory(content);
+    expect(container.querySelector("math")).toBeNull();
+    const codeText = container.querySelector("code")?.textContent ?? "";
+    expect(codeText).toContain("EPS = 9.31 × 0.8 × (40% / 62.5%) ≈ $4.76");
+    expect(container.textContent).not.toContain("\\frac");
+    expect(container.textContent).not.toContain("\\[");
+  });
 });

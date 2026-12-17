@@ -14,6 +14,7 @@ from ..api.schemas.deep_agent_events import DeepEventEmitter, extract_risk_level
 from ..core.utils.token_utils import extract_token_usage_from_messages
 from .context import AgentContext
 from .debate_types import VerdictAction
+from .deep_market_snapshot import build_authoritative_snapshot
 from .deep_research_context import DeepResearchContext
 from .deep_workflow import AnalysisState, build_deep_workflow
 from .llm_factory import get_llm
@@ -283,6 +284,18 @@ class DeepReActAgent:
             current_request=initial_content,
             conversation_history=[],
         )
+        snapshot = await build_authoritative_snapshot(
+            symbol, data_manager=self._data_manager
+        )
+        snapshot_block = snapshot.render_prompt_block() if snapshot else ""
+        rendered_ctx = research_context.render(
+            symbol=symbol,
+            previous_report_char_limit=600,
+        )
+        rendered_ctx_full = research_context.render(symbol=symbol)
+        if snapshot_block:
+            rendered_ctx = f"{snapshot_block}\n\n{rendered_ctx}"
+            rendered_ctx_full = f"{snapshot_block}\n\n{rendered_ctx_full}"
         initial_state: AnalysisState = {
             "messages": [HumanMessage(content=initial_content)],
             "symbol": symbol,
@@ -291,11 +304,8 @@ class DeepReActAgent:
             "debate_active": context.enable_debate,
             "all_concerns": [],
             "all_rebuttals": [],
-            "research_context": research_context.render(
-                symbol=symbol,
-                previous_report_char_limit=600,
-            ),
-            "research_context_with_report": research_context.render(symbol=symbol),
+            "research_context": rendered_ctx,
+            "research_context_with_report": rendered_ctx_full,
             "research_constraints": research_context.constraints,
             "prompt_versions": {},
         }
