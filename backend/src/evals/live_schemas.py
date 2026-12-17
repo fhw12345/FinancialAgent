@@ -7,7 +7,12 @@ from pydantic import BaseModel, Field
 
 from src.core.provenance import EvaluationProvenance
 
-LiveEvaluationLane = Literal["replay_live", "provider_smoke", "fake_live"]
+LiveEvaluationLane = Literal[
+    "replay_live",
+    "provider_smoke",
+    "stock_regression",
+    "fake_live",
+]
 LiveEvaluationStatus = Literal[
     "running",
     "completed",
@@ -49,6 +54,8 @@ class LiveEvaluationCase(BaseModel):
     required_facts: list[str] = Field(default_factory=list)
     forbidden_claims: list[str] = Field(default_factory=list)
     require_source_evidence: bool = False
+    check_price_anchor: bool = False
+    price_anchor_tolerance_pct: float = Field(default=5.0, gt=0, le=50)
     requires_clarification: bool = False
     critical: bool = True
     max_target_input_tokens: int = Field(default=5000, ge=100)
@@ -219,3 +226,4 @@ class EvaluationRunSummary(BaseModel):
 class LiveEvaluationCapabilities(BaseModel):
     fake_live_available: bool
     provider_smoke_available: bool
+    stock_regression_available: bool = False

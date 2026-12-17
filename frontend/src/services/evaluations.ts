@@ -50,7 +50,11 @@ export interface EvaluationReport {
   results: EvaluationCaseResult[];
 }
 
-export type LiveEvaluationLane = "replay_live" | "provider_smoke" | "fake_live";
+export type LiveEvaluationLane =
+  | "replay_live"
+  | "provider_smoke"
+  | "stock_regression"
+  | "fake_live";
 
 export interface LiveEvaluationRequest {
   lane: LiveEvaluationLane;
@@ -74,6 +78,7 @@ export interface EvaluationRunSummary {
 export interface LiveEvaluationCapabilities {
   fake_live_available: boolean;
   provider_smoke_available: boolean;
+  stock_regression_available?: boolean;
 }
 
 export interface ToolEvidence {
