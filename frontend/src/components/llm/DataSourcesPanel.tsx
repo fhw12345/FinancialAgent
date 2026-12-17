@@ -15,11 +15,11 @@ export default function DataSourcesPanel() {
   const zh = i18n.language.startsWith("zh");
   const [sources, setSources] = useState<DataSourceStatus[]>([]);
   const [loading, setLoading] = useState(true);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<
-    Record<string, DataSourceTestResult>
-  >({});
+    Map<string, DataSourceTestResult>
+  >(() => new Map());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -45,14 +45,18 @@ export default function DataSourcesPanel() {
   }, [load]);
 
   const handleSave = async (id: Exclude<DataSourceId, "yfinance">) => {
-    const val = (drafts[id] ?? "").trim();
+    const val = (drafts.get(id) ?? "").trim();
     if (!val) return;
     setBusyId(id);
     setError(null);
     try {
       const res = await saveDataSourceKey(id, val);
       setSources(res.sources);
-      setDrafts((prev) => ({ ...prev, [id]: "" }));
+      setDrafts((prev) => {
+        const next = new Map(prev);
+        next.delete(id);
+        return next;
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -67,8 +71,8 @@ export default function DataSourcesPanel() {
       const res = await clearDataSourceKey(id);
       setSources(res.sources);
       setTestResults((prev) => {
-        const next = { ...prev };
-        delete next[id];
+        const next = new Map(prev);
+        next.delete(id);
         return next;
       });
     } catch (err) {
@@ -83,16 +87,15 @@ export default function DataSourcesPanel() {
     setError(null);
     try {
       const result = await testDataSourceKey(id);
-      setTestResults((prev) => ({ ...prev, [id]: result }));
+      setTestResults((prev) => new Map(prev).set(id, result));
     } catch (err) {
-      setTestResults((prev) => ({
-        ...prev,
-        [id]: {
+      setTestResults((prev) =>
+        new Map(prev).set(id, {
           id,
           ok: false,
           detail: err instanceof Error ? err.message : "Test failed",
-        },
-      }));
+        }),
+      );
     } finally {
       setBusyId(null);
     }
@@ -134,7 +137,8 @@ export default function DataSourcesPanel() {
           {sources.map((src) => {
             const isOptional = src.requires_key && src.id !== "yfinance";
             const optId = src.id as Exclude<DataSourceId, "yfinance">;
-            const testRes = testResults[src.id];
+            const draftVal = drafts.get(optId) ?? "";
+            const testRes = testResults.get(src.id);
             return (
               <div
                 key={src.id}
@@ -181,13 +185,11 @@ export default function DataSourcesPanel() {
                     <div className="flex gap-2">
                       <input
                         type="password"
-                        value={drafts[optId] ?? ""}
-                        onChange={(e) =>
-                          setDrafts((prev) => ({
-                            ...prev,
-                            [optId]: e.target.value,
-                          }))
-                        }
+                        value={draftVal}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDrafts((prev) => new Map(prev).set(optId, val));
+                        }}
                         placeholder={
                           zh ? "输入 API Key..." : "Enter API key..."
                         }
@@ -196,7 +198,7 @@ export default function DataSourcesPanel() {
                       />
                       <button
                         type="button"
-                        disabled={busyId === optId || !(drafts[optId] ?? "").trim()}
+                        disabled={busyId === optId || !draftVal.trim()}
                         onClick={() => void handleSave(optId)}
                         data-testid={`data-source-save-${optId}`}
                         className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
