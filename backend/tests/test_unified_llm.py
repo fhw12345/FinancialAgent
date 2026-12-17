@@ -441,3 +441,92 @@ def test_copilot_state_auto_migrates_into_unified_store(tmp_path: Path) -> None:
             "reasoning_effort": None,
         }
     }
+
+
+@pytest.mark.asyncio
+async def test_routed_chat_model_uses_copilot_model_override_when_legacy_unset(
+    tmp_path: Path,
+) -> None:
+    """Unified routing to github_copilot must work even when legacy CopilotStore.selected_model is None."""
+    from pydantic import SecretStr
+
+    from src.services.copilot.catalog import CopilotModel
+    from src.services.copilot.store import CredentialState
+
+    copilot = CopilotService(tmp_path / "copilot")
+    cstate = copilot.store.read()
+    cstate.github_token = SecretStr("gho_test_token")
+    cstate.access_token = SecretStr("cop_access_token")
+    cstate.base_url = "https://api.enterprise.githubcopilot.com"
+    cstate.expires_at = 9999999999.0
+    cstate.token_revision = 1
+    cstate.selected_model = None
+    cstate.role_models = {}
+    cstate.models = [
+        CopilotModel(
+            id="gpt-6.2-astra",
+            name="GPT-6.2 Astra",
+            api="openai-responses",
+            max_output_tokens=128000,
+            reasoning_efforts=("low", "medium", "high"),
+        )
+    ]
+    copilot.store.save(cstate)
+
+    service = UnifiedLLMService(tmp_path / "llm", copilot_service=copilot)
+    await service.update_routing(
+        default_target=ModelTarget(
+            provider="github_copilot",
+            model="gpt-6.2-astra",
+            reasoning_effort="high",
+        ),
+        role_overrides={},
+        expected_revision=0,
+    )
+
+    captured_payload: dict[str, object] = {}
+
+    def copilot_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/responses":
+            captured_payload.update(json.loads(request.content))
+            sse = (
+                'data: {"type":"response.output_text.delta","delta":"COPILOT_OK"}\n\n'
+                'data: {"type":"response.completed","response":{"status":"completed",'
+                '"output":[{"type":"message","content":[{"type":"output_text","text":"COPILOT_OK"}]}],'
+                '"usage":{"input_tokens":8,"output_tokens":3}}}\n\n'
+            )
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=sse.encode("utf-8"),
+            )
+        return httpx.Response(404)
+
+    fake_auth = CredentialState.model_validate(cstate.model_dump())
+    fake_auth.access_token = SecretStr("cop_access_token")
+
+    with (
+        patch("src.services.llm.service.get_llm_service", return_value=service),
+        patch("src.agent.routed_chat_model.get_llm_service", return_value=service),
+        patch("src.agent.copilot_chat_model.get_copilot_service", return_value=copilot),
+        patch("src.services.copilot.context.get_copilot_service", return_value=copilot),
+        patch.object(copilot, "authorization", AsyncMock(return_value=fake_auth)),
+        patch.object(copilot, "models", AsyncMock(return_value=cstate.models)),
+        patch.object(
+            copilot,
+            "client",
+            side_effect=lambda timeout=180: httpx.AsyncClient(
+                transport=httpx.MockTransport(copilot_handler), timeout=timeout
+            ),
+        ),
+    ):
+        reset_llm_snapshot()
+        routed = RoutedChatModel(role="react_agent", max_tokens=256)
+        reply = await routed.ainvoke([HumanMessage(content="ping")])
+
+    assert reply.content == "COPILOT_OK"
+    assert captured_payload["model"] == "gpt-6.2-astra"
+    assert captured_payload["reasoning"] == {"effort": "high"}
+    assert reply.response_metadata["llm_provider"] == "github_copilot"
+    assert reply.response_metadata["model_name"] == "gpt-6.2-astra"
+

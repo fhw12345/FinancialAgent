@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { agentRunService, chatService } from "../services/api";
@@ -61,7 +61,15 @@ function routeReasonKey(reasonCode: string): string {
   return getRecordValue(keys, reasonCode) ?? "chat:routing.reasons.default";
 }
 
-export function EnhancedChatInterface() {
+interface EnhancedChatInterfaceProps {
+  initialSymbol?: string | null;
+  onInitialSymbolConsumed?: () => void;
+}
+
+export function EnhancedChatInterface({
+  initialSymbol = null,
+  onInitialSymbolConsumed,
+}: EnhancedChatInterfaceProps = {}) {
   const { t } = useTranslation(["chat", "common"]);
   const [message, setMessage] = useState("");
   const [currentSymbol, setCurrentSymbol] = useState("");
@@ -304,6 +312,14 @@ export function EnhancedChatInterface() {
     },
     [selectedInterval],
   );
+
+  // Apply external symbol selection (e.g. clicking a ticker in Portfolio MarketMovers)
+  useEffect(() => {
+    if (!initialSymbol) return;
+    handleSymbolSelect(initialSymbol, "");
+    setIsChartCollapsed(false);
+    onInitialSymbolConsumed?.();
+  }, [initialSymbol, handleSymbolSelect, onInitialSymbolConsumed]);
 
   const handleSymbolCandidateSelect = useCallback(
     (candidate: SymbolCandidate) => {

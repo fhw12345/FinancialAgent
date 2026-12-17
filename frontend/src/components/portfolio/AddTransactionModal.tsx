@@ -78,8 +78,8 @@ export function AddTransactionModal({
       : {
           symbol: "",
           side: "buy",
-          quantity: Number.NaN,
-          price: Number.NaN,
+          quantity: undefined as unknown as number,
+          price: undefined as unknown as number,
           total_amount: undefined,
           executed_at: nowLocalIso(),
           notes: "",
@@ -121,8 +121,8 @@ export function AddTransactionModal({
           : {
               symbol: "",
               side: "buy",
-              quantity: Number.NaN,
-              price: Number.NaN,
+              quantity: undefined as unknown as number,
+              price: undefined as unknown as number,
               total_amount: undefined,
               executed_at: nowLocalIso(),
               notes: "",

@@ -17,6 +17,8 @@ i18n
     fallbackLng: "en",
     // Default to Chinese for our target users
     lng: "zh-CN",
+    // Only fetch exact language folders (zh-CN / en), avoiding 404/HTML parse warnings on /locales/zh/*.json
+    load: "currentOnly",
 
     // Namespaces configuration
     ns: [

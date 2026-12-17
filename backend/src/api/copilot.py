@@ -57,7 +57,8 @@ class ProbeRequest(BaseModel):
 def public_status() -> dict[str, Any]:
     return {
         **get_copilot_service().status(),
-        "provider_enabled": get_settings().llm_provider == "github_copilot",
+        "provider_enabled": get_settings().llm_provider
+        in ("github_copilot", "unified"),
     }
 
 

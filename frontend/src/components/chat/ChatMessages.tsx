@@ -360,7 +360,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
         const isToolMessage = msg.role === "assistant" && msg.tool_call;
 
         return (
-          <React.Fragment key={msg._id || msg.timestamp}>
+          <React.Fragment key={msg._id || `${msg.timestamp}-${msg.role}-${index}`}>
             <div ref={isLastUserMessage ? lastUserMessageRef : null}>
               {isToolProgress && msg.tool_progress ? (
                 <ToolExecutionProgress {...msg.tool_progress} />
