@@ -8,6 +8,7 @@ from .live_schemas import (
     RubricCriterion,
     ToolEvidence,
 )
+from .stock_regression import evaluate_price_anchor_criterion
 
 _TOOL_CAPABILITY_ALIASES = {
     "finnhub_quote": "get_stock_quote",
@@ -184,6 +185,14 @@ def evaluate_deterministic_rubric(
             evidence=f"answer_length={len(final_answer.strip())}",
         ),
     ]
+    if case.check_price_anchor:
+        criteria.append(
+            evaluate_price_anchor_criterion(
+                final_answer,
+                tools,
+                tolerance_pct=case.price_anchor_tolerance_pct,
+            )
+        )
     score = sum(criterion.score for criterion in criteria) / len(criteria)
     return DeterministicRubricResult(
         score=score,

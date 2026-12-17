@@ -32,6 +32,7 @@ export default function EvaluationPage() {
   const [capabilities, setCapabilities] = useState<LiveEvaluationCapabilities>({
     fake_live_available: false,
     provider_smoke_available: false,
+    stock_regression_available: false,
   });
   const [maxCostUsd, setMaxCostUsd] = useState(0.25);
   const [caseLimit, setCaseLimit] = useState(8);
@@ -201,6 +202,12 @@ export default function EvaluationPage() {
                   <option value="replay_live">{t("live.replay")}</option>
                   {capabilities.provider_smoke_available && (
                     <option value="provider_smoke">{t("live.smoke")}</option>
+                  )}
+                  {(capabilities.stock_regression_available ??
+                    capabilities.provider_smoke_available) && (
+                    <option value="stock_regression">
+                      {t("live.stockRegression")}
+                    </option>
                   )}
                   {capabilities.fake_live_available && (
                     <option value="fake_live">{t("live.fake")}</option>

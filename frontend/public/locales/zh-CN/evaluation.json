@@ -27,6 +27,7 @@
     "lane": "Live Lane",
     "replay": "Replay 工具 + 真实 Target/Judge",
     "smoke": "真实 Provider Smoke",
+    "stockRegression": "5 股真实分析回归集（NVDA/AAPL/CAT/T/TSLA）",
     "fake": "Fake Live（仅测试）",
     "budget": "最大成本（USD）",
     "caseLimit": "Case 数量",

@@ -91,7 +91,7 @@ async def start_live_evaluation(
             status_code=403,
             detail="fake_live is available only in the test environment",
         )
-    if payload.lane == "provider_smoke" and not getattr(
+    if payload.lane in ("provider_smoke", "stock_regression") and not getattr(
         request.app.state,
         "react_agent",
         None,
@@ -121,7 +121,7 @@ async def start_live_evaluation(
         try:
             gateway = (
                 ProviderSmokeGateway(payload, request.app.state.react_agent)
-                if payload.lane == "provider_smoke"
+                if payload.lane in ("provider_smoke", "stock_regression")
                 else None
             )
             report = await run_live_evaluation(
@@ -166,9 +166,11 @@ async def get_live_evaluation_capabilities(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> LiveEvaluationCapabilities:
+    has_react = bool(getattr(request.app.state, "react_agent", None))
     return LiveEvaluationCapabilities(
         fake_live_available=settings.environment == "test",
-        provider_smoke_available=bool(getattr(request.app.state, "react_agent", None)),
+        provider_smoke_available=has_react,
+        stock_regression_available=has_react,
     )
 
 

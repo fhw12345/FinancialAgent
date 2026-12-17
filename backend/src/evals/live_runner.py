@@ -39,6 +39,7 @@ from .pricing import (
     MissingModelPricing,
 )
 from .rubric import evaluate_deterministic_rubric
+from .stock_regression import load_stock_regression_cases
 
 __all__ = ["compare_live_reports", "run_live_evaluation"]
 
@@ -403,8 +404,8 @@ async def run_live_evaluation(
 ) -> LiveEvaluationReport:
     if not request.enabled:
         raise ValueError("Live evaluation requires explicit enabled=true consent")
-    if request.lane == "provider_smoke" and gateway is None:
-        raise ValueError("Provider smoke requires an injected production gateway")
+    if request.lane in ("provider_smoke", "stock_regression") and gateway is None:
+        raise ValueError(f"{request.lane} requires an injected production gateway")
     provenance = provenance or await capture_evaluation_provenance()
     if gateway is None:
         gateway = (
@@ -412,11 +413,12 @@ async def run_live_evaluation(
             if request.lane == "fake_live"
             else LiveModelGateway(request)
         )
-    default_cases = (
-        load_provider_smoke_cases()
-        if request.lane == "provider_smoke"
-        else load_live_cases()
-    )
+    if request.lane == "provider_smoke":
+        default_cases = load_provider_smoke_cases()
+    elif request.lane == "stock_regression":
+        default_cases = load_stock_regression_cases()
+    else:
+        default_cases = load_live_cases()
     selected_cases = (cases if cases is not None else default_cases)[
         : request.case_limit
     ]

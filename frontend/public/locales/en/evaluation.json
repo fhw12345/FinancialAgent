@@ -27,6 +27,7 @@
     "lane": "Live lane",
     "replay": "Replay tools + live target/Judge",
     "smoke": "Real-provider smoke",
+    "stockRegression": "5-Stock Regression Suite (NVDA/AAPL/CAT/T/TSLA)",
     "fake": "Fake live (test only)",
     "budget": "Maximum cost (USD)",
     "caseLimit": "Case limit",

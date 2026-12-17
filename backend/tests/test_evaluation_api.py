@@ -176,4 +176,5 @@ def test_live_capabilities_match_backend_environment():
     assert response.json() == {
         "fake_live_available": True,
         "provider_smoke_available": False,
+        "stock_regression_available": False,
     }
