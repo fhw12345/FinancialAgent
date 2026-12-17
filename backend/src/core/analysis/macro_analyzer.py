@@ -4,7 +4,7 @@ Analyzes economic indicators from AlphaVantage for market sentiment assessment.
 """
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
 import structlog
@@ -29,70 +29,190 @@ class MacroAnalyzer:
         self, include_sectors: bool = True, include_indices: bool = True
     ) -> MacroSentimentResponse:
         """
-        Analyze macro market sentiment using AlphaVantage economic indicators.
-
-        Args:
-            include_sectors: Include sector rotation analysis (deprecated, kept for API compatibility)
-            include_indices: Include economic indicators analysis
-
-        Returns:
-            MacroSentimentResponse with complete sentiment analysis
+        Analyze macro market sentiment using live market proxies (yfinance ^VIX /
+        indices / sector ETFs) and optional Alpha Vantage economic indicators.
         """
         try:
-            logger.info("Starting macro sentiment analysis with AlphaVantage")
+            logger.info("Starting macro sentiment analysis")
 
-            # Fetch economic indicators
-            (
-                commodity_level,
-                commodity_interpretation,
-                fear_greed_score,
-            ) = await self._analyze_commodity_prices()
+            # 1. Primary zero-key live market snapshot via yfinance (^VIX, indices, sectors)
+            live_snapshot = await self._fetch_yfinance_macro_snapshot(
+                include_sectors=include_sectors,
+                include_indices=include_indices,
+            )
 
-            # Get economic indicators performance
-            economic_indicators = {}
-            if include_indices:
+            # 2. Optional Alpha Vantage economic indicators (only when API key is configured)
+            has_av_key = bool(getattr(self.market_service, "api_key", None))
+            economic_indicators: dict[str, float] = {}
+            if include_indices and has_av_key:
                 economic_indicators = await self._analyze_economic_indicators()
 
-            # Overall sentiment assessment
-            market_sentiment = self._assess_overall_sentiment(
-                fear_greed_score, economic_indicators
+            vix_level = float(live_snapshot["vix_level"])
+            vix_interpretation = str(live_snapshot["vix_interpretation"])
+            fear_greed_score = int(live_snapshot["fear_greed_score"])
+            major_indices: dict[str, float] = {
+                **live_snapshot["major_indices"],
+                **economic_indicators,
+            }
+            sector_performance: dict[str, float] = dict(
+                live_snapshot["sector_performance"]
             )
-            confidence_level = self._calculate_confidence(
-                commodity_level, economic_indicators, {}
+            data_available = bool(live_snapshot["data_available"]) or bool(
+                economic_indicators
             )
 
-            # Generate insights
+            # Fallback to Alpha Vantage commodity proxy only if yfinance failed AND AV key exists
+            if not data_available and has_av_key:
+                (
+                    vix_level,
+                    vix_interpretation,
+                    fear_greed_score,
+                ) = await self._analyze_commodity_prices()
+                data_available = True
+
+            market_sentiment = self._assess_overall_sentiment(
+                fear_greed_score, major_indices
+            )
+            confidence_level = (
+                self._calculate_confidence(vix_level, major_indices, sector_performance)
+                if data_available
+                else 0.1
+            )
+
             sentiment_summary, market_outlook, key_factors = (
                 self._generate_macro_insights(
-                    commodity_level,
-                    commodity_interpretation,
-                    economic_indicators,
-                    {},
+                    vix_level,
+                    vix_interpretation,
+                    major_indices,
+                    sector_performance,
+                    data_available=data_available,
+                    source_label=str(live_snapshot["source_label"]),
                 )
             )
 
             response = MacroSentimentResponse(
                 analysis_date=datetime.now(UTC).isoformat(),
-                vix_level=commodity_level,
-                vix_interpretation=commodity_interpretation,
+                vix_level=round(vix_level, 2),
+                vix_interpretation=vix_interpretation,
                 fear_greed_score=fear_greed_score,
-                major_indices=economic_indicators,
-                sector_performance={},  # Not available with economic indicators
+                major_indices=major_indices,
+                sector_performance=sector_performance,
                 market_sentiment=market_sentiment,
-                confidence_level=confidence_level,
+                confidence_level=round(confidence_level, 2),
                 sentiment_summary=sentiment_summary,
                 market_outlook=market_outlook,
                 key_factors=key_factors,
             )
 
             logger.info(
-                "Macro sentiment analysis completed", sentiment=market_sentiment
+                "Macro sentiment analysis completed",
+                sentiment=market_sentiment,
+                vix_level=response.vix_level,
+                indices_count=len(major_indices),
+                sectors_count=len(sector_performance),
             )
             return response
 
         except Exception as e:
             logger.error("Macro sentiment analysis failed", error=str(e))
             raise
+
+    @staticmethod
+    async def _fetch_yfinance_macro_snapshot(
+        *,
+        include_sectors: bool = True,
+        include_indices: bool = True,
+    ) -> dict[str, Any]:
+        """Fetch real VIX, US major indices, 10Y yield, and sector ETFs via yfinance (zero-key)."""
+        import asyncio
+
+        import yfinance as yf
+
+        def _pct_5d(ticker_symbol: str) -> tuple[float | None, float | None]:
+            try:
+                hist = yf.Ticker(ticker_symbol).history(period="5d")
+                if hist is None or hist.empty:
+                    return None, None
+                closes = hist["Close"].dropna()
+                if closes.empty:
+                    return None, None
+                latest = float(closes.iloc[-1])
+                if len(closes) >= 2 and float(closes.iloc[-2]) > 0:
+                    prev = float(closes.iloc[-2])
+                    return latest, round(((latest - prev) / prev) * 100, 2)
+                return latest, 0.0
+            except Exception:
+                return None, None
+
+        def _sync() -> dict[str, Any]:
+            vix_val, _ = _pct_5d("^VIX")
+            major_indices: dict[str, float] = {}
+            sector_perf: dict[str, float] = {}
+
+            if include_indices:
+                for label, sym in (
+                    ("S&P 500 (SPY)", "SPY"),
+                    ("Nasdaq 100 (QQQ)", "QQQ"),
+                    ("Dow Jones (DIA)", "DIA"),
+                    ("Russell 2000 (IWM)", "IWM"),
+                ):
+                    _, chg = _pct_5d(sym)
+                    if chg is not None:
+                        major_indices[label] = chg
+                tnx_val, _ = _pct_5d("^TNX")
+                if tnx_val is not None:
+                    major_indices["US 10Y Treasury Yield (%)"] = round(tnx_val, 2)
+
+            if include_sectors:
+                for label, sym in (
+                    ("Technology (XLK)", "XLK"),
+                    ("Financials (XLF)", "XLF"),
+                    ("Energy (XLE)", "XLE"),
+                    ("Healthcare (XLV)", "XLV"),
+                    ("Industrials (XLI)", "XLI"),
+                ):
+                    _, chg = _pct_5d(sym)
+                    if chg is not None:
+                        sector_perf[label] = chg
+
+            if vix_val is None:
+                source_lbl = (
+                    "yfinance (partial)"
+                    if (major_indices or sector_perf)
+                    else "unavailable"
+                )
+                return {
+                    "data_available": bool(major_indices or sector_perf),
+                    "vix_level": 0.0,
+                    "vix_interpretation": "unavailable",
+                    "fear_greed_score": 50,
+                    "major_indices": major_indices,
+                    "sector_performance": sector_perf,
+                    "source_label": source_lbl,
+                }
+
+            if vix_val < 15:
+                interp, fg = "low_volatility_complacent", 72
+            elif vix_val < 20:
+                interp, fg = "normal_calm", 58
+            elif vix_val < 25:
+                interp, fg = "elevated_caution", 42
+            elif vix_val < 30:
+                interp, fg = "high_fear", 28
+            else:
+                interp, fg = "extreme_fear", 15
+
+            return {
+                "data_available": True,
+                "vix_level": vix_val,
+                "vix_interpretation": interp,
+                "fear_greed_score": fg,
+                "major_indices": major_indices,
+                "sector_performance": sector_perf,
+                "source_label": "yfinance live market proxies",
+            }
+
+        return await asyncio.to_thread(_sync)
 
     async def _analyze_commodity_prices(self) -> tuple[float, str, int]:
         """Analyze commodity prices (WTI) as a market sentiment proxy."""
@@ -257,48 +377,68 @@ class MacroAnalyzer:
         vix_interpretation: str,
         major_indices: dict[str, float],
         sector_performance: dict[str, float],
+        *,
+        data_available: bool = True,
+        source_label: str = "live market data",
     ) -> tuple[str, str, list[str]]:
-        """Generate human-readable macro insights for economic indicators."""
+        """Generate human-readable macro insights without fabricated defaults."""
+        if not data_available:
+            return (
+                "Macro data temporarily unavailable (no live VIX or economic API feeds reachable).",
+                "Data degraded — configure FRED/Alpha Vantage keys in Data Sources or retry later.",
+                ["Data status: Degraded (0 live macro indicators available)"],
+            )
 
-        # Sentiment summary based on commodity prices and economic data
-        sentiment_summary = f"Economic conditions showing {vix_interpretation} commodity prices (WTI: ${vix_level:.2f}/barrel). "
-
-        if major_indices:
-            # Count growth vs absolute indicators
-            growth_indicators = [
-                k
-                for k in major_indices.keys()
-                if "Growth" in k or "MoM" in k or "YoY" in k
-            ]
-            if growth_indicators:
-                sentiment_summary += (
-                    f"Economic indicators tracked: {len(major_indices)} metrics. "
-                )
-
-        # Market outlook based on commodity price trends
-        if vix_level > 80:
-            outlook = "High commodity prices may indicate inflationary pressures and economic expansion."
-        elif vix_level < 50:
-            outlook = "Lower commodity prices may suggest economic slowdown or reduced demand."
+        if vix_interpretation == "unavailable":
+            sentiment_summary = (
+                f"Partial macro snapshot from {source_label} (VIX unavailable). "
+            )
+            outlook = (
+                "Broad index/sector performance available, "
+                "but volatility gauge (VIX) could not be fetched."
+            )
+            key_factors: list[str] = ["VIX: Unavailable"]
         else:
-            outlook = "Moderate commodity prices indicate stable economic conditions."
-
-        # Key factors - format economic indicators correctly
-        key_factors = [
-            f"WTI Crude Oil: ${vix_level:.2f}/barrel ({vix_interpretation})",
-        ]
+            interp_label = vix_interpretation.replace("_", " ")
+            sentiment_summary = (
+                f"Live volatility gauge VIX is at {vix_level:.2f} "
+                f"({interp_label}) via {source_label}. "
+            )
+            if vix_level >= 30:
+                outlook = (
+                    "Elevated volatility (VIX >= 30) reflects defensive risk-off "
+                    "stress and wide intraday swings."
+                )
+            elif vix_level >= 20:
+                outlook = (
+                    "Moderately elevated VIX (20-30) warrants disciplined sizing "
+                    "and attention to macro catalysts."
+                )
+            elif vix_level >= 15:
+                outlook = (
+                    "Normal VIX regime (15-20) indicates balanced market risk appetite."
+                )
+            else:
+                outlook = (
+                    "Low volatility regime (VIX < 15) signals risk-on positioning "
+                    "with potential complacency risk."
+                )
+            key_factors = [f"VIX Volatility Index: {vix_level:.2f} ({interp_label})"]
 
         if major_indices:
-            # Format each indicator appropriately
+            sentiment_summary += f"Tracked {len(major_indices)} index/macro metrics. "
             for indicator, value in sorted(major_indices.items()):
-                if "Growth" in indicator or "MoM" in indicator or "YoY" in indicator:
-                    # These are percentage changes
-                    key_factors.append(f"{indicator}: {value:+.2f}%")
-                elif "Rate" in indicator:
-                    # These are absolute percentages
-                    key_factors.append(f"{indicator}: {abs(value):.1f}%")
+                if "Yield" in indicator or "Rate" in indicator:
+                    key_factors.append(f"{indicator}: {value:.2f}%")
                 else:
-                    # Generic format
-                    key_factors.append(f"{indicator}: {value:.2f}")
+                    key_factors.append(f"{indicator}: {value:+.2f}%")
+
+        if sector_performance:
+            top_sector = max(sector_performance.items(), key=lambda kv: kv[1])
+            bot_sector = min(sector_performance.items(), key=lambda kv: kv[1])
+            key_factors.append(
+                f"Sector leader: {top_sector[0]} ({top_sector[1]:+.2f}%) | "
+                f"Laggard: {bot_sector[0]} ({bot_sector[1]:+.2f}%)"
+            )
 
         return sentiment_summary, outlook, key_factors

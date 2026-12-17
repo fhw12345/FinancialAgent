@@ -35,6 +35,9 @@ export interface CompositeScore {
   weights: Record<string, number>;
   breakdown: Record<string, number>;
   interpretation: string;
+  live_metric_count?: number | null;
+  total_metric_count?: number | null;
+  degraded?: boolean;
 }
 
 /** Lightweight category metadata for listing */

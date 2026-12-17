@@ -27,6 +27,7 @@ from .api.admin import router as admin_router
 from .api.analysis import router as analysis_router
 from .api.chat import router as chat_router
 from .api.copilot import router as copilot_router
+from .api.data_sources import router as data_sources_router
 from .api.dependencies.rate_limit import limiter
 from .api.dependencies.timing_middleware import TimingMiddleware
 from .api.evaluations import router as evaluations_router
@@ -350,6 +351,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 "Cache warming disabled because market service is unavailable"
             )
 
+        # Apply any locally persisted UI data-source API keys to settings & services
+        from .services.data_sources import get_data_sources_service
+
+        get_data_sources_service().apply_to_app(app)
+
         logger.info("Database connections started")
 
         yield
@@ -459,6 +465,7 @@ def create_app() -> FastAPI:
     # Include routers
     app.include_router(health_router, prefix="/api", tags=["health"])
     app.include_router(copilot_router)
+    app.include_router(data_sources_router)
     app.include_router(llm_router)
     app.include_router(admin_router)  # Admin-only monitoring endpoints
     app.include_router(evaluations_router)  # Deterministic agent evaluation

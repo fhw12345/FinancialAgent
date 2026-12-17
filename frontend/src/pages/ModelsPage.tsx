@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import DataSourcesPanel from "../components/llm/DataSourcesPanel";
 import ProviderCard from "../components/llm/ProviderCard";
 import RoleRoutingTable from "../components/llm/RoleRoutingTable";
 import { copilotAction } from "../services/copilot";
@@ -163,6 +164,8 @@ export default function ModelsPage() {
               status={status}
               onStatus={setStatus}
             />
+
+            <DataSourcesPanel />
           </>
         )}
       </div>
