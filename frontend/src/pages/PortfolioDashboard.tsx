@@ -17,7 +17,6 @@ import { usePortfolioChatDetail } from "../hooks/usePortfolioChatDetail";
 import { PortfolioSummaryTable } from "../components/portfolio/PortfolioSummaryTable";
 import { ResizableColumn } from "../components/portfolio/ResizableColumn";
 import { WatchlistPanel } from "../components/portfolio/WatchlistPanel";
-import { AnalysisRunner } from "../components/portfolio/AnalysisRunner";
 import { RecentTransactions } from "../components/portfolio/RecentTransactions";
 import { DecisionTracker } from "../components/portfolio/DecisionTracker";
 import { SettingsPanel } from "../components/portfolio/SettingsPanel";
@@ -28,7 +27,13 @@ import { ChatSidebar } from "../components/chat/ChatSidebar";
 import { ChatMessages } from "../components/chat/ChatMessages";
 import { formatPL, getPLColor } from "../services/portfolioApi";
 
-export default function PortfolioDashboard() {
+interface PortfolioDashboardProps {
+  onSelectTicker?: (ticker: string) => void;
+}
+
+export default function PortfolioDashboard({
+  onSelectTicker,
+}: PortfolioDashboardProps = {}) {
   const { t } = useTranslation(["portfolio", "common"]);
 
   // Chat sidebar state
@@ -71,7 +76,7 @@ export default function PortfolioDashboard() {
               {/* Market Movers */}
               <MarketMovers
                 onTickerClick={(ticker) => {
-                  console.log("Clicked ticker:", ticker);
+                  onSelectTicker?.(ticker);
                 }}
               />
 
@@ -141,11 +146,6 @@ export default function PortfolioDashboard() {
             {/* Watchlist Panel */}
             <div className="mt-8">
               <WatchlistPanel />
-            </div>
-
-            {/* Local background analysis controls */}
-            <div className="mt-8">
-              <AnalysisRunner />
             </div>
 
             {/* Footer */}

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import nullcontext
+from dataclasses import replace
 from typing import Any, cast
 
 import httpx
@@ -38,6 +39,22 @@ class CopilotChatModel(BaseChatModel):
     timeout: float = Field(default=180, gt=0, le=900)
     streaming: bool = False
     reasoning_effort: str | None = None
+    model_override: str | None = None
+
+    def _profile_for_role(self, role: str) -> CopilotProfile:
+        if self.model_override:
+            from ..services.copilot.context import routing_snapshot
+
+            snapshot = routing_snapshot()
+            model_meta = snapshot.models.get(self.model_override)
+            return CopilotProfile(
+                self.model_override,
+                snapshot.generation,
+                role,
+                model_meta.api if model_meta else "openai-responses",
+                snapshot.revision,
+            )
+        return current_profile(role)
 
     @property
     def _llm_type(self) -> str:
@@ -45,7 +62,7 @@ class CopilotChatModel(BaseChatModel):
 
     @property
     def _identifying_params(self) -> dict[str, Any]:
-        profile = current_profile(effective_role(self.role))
+        profile = self._profile_for_role(effective_role(self.role))
         return {
             "role": profile.role,
             "provider": "github_copilot",
@@ -119,30 +136,33 @@ class CopilotChatModel(BaseChatModel):
             raise CopilotError("stop_sequences_unsupported", 422)
         service = get_copilot_service()
         role = effective_role(self.role)
-        profile = current_profile(role)
-        for prior in reversed(messages):
-            meta = prior.response_metadata
-            if (
-                isinstance(prior, AIMessage)
-                and meta.get("copilot_role") == role
-                and isinstance(meta.get("copilot_generation"), str)
-                and isinstance(meta.get("model_name"), str)
-                and meta.get("copilot_api")
-                in ("openai-responses", "openai-completions")
-            ):
-                profile = CopilotProfile(
-                    meta["model_name"],
-                    meta["copilot_generation"],
-                    role,
-                    meta["copilot_api"],
-                    meta.get("routing_revision", 0),
-                )
-                break
+        profile = self._profile_for_role(role)
+        if not self.model_override:
+            for prior in reversed(messages):
+                meta = prior.response_metadata
+                if (
+                    isinstance(prior, AIMessage)
+                    and meta.get("copilot_role") == role
+                    and isinstance(meta.get("copilot_generation"), str)
+                    and isinstance(meta.get("model_name"), str)
+                    and meta.get("copilot_api")
+                    in ("openai-responses", "openai-completions")
+                ):
+                    profile = CopilotProfile(
+                        meta["model_name"],
+                        meta["copilot_generation"],
+                        role,
+                        meta["copilot_api"],
+                        meta.get("routing_revision", 0),
+                    )
+                    break
         await service.authorization(generation=profile.generation)
         models = await service.models(refresh=False)
         model = next((model for model in models if model.id == profile.model), None)
         if model is None:
             raise CopilotError("select_an_available_model", 422)
+        if self.model_override and model.api != profile.api:
+            profile = replace(profile, api=model.api)
         request_kwargs = dict(kwargs)
         if (
             self.reasoning_effort is not None

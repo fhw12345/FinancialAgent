@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import operator
 import time
 from collections.abc import Callable
@@ -147,10 +148,14 @@ def build_deep_workflow(
                     "valuation, cash flow health, and earnings quality.",
                 ),
             ]
+            active_tasks = [
+                (subagent_key, prompt)
+                for subagent_key, prompt in tasks
+                if subagent_key in allowed
+            ]
             reports: dict[str, str] = {}
-            for subagent_key, prompt in tasks:
-                if subagent_key not in allowed:
-                    continue
+            if len(active_tasks) == 1:
+                subagent_key, prompt = active_tasks[0]
                 report, _ = await agent._invoke_with_events(
                     subagents[subagent_key],
                     prompt,
@@ -160,6 +165,24 @@ def build_deep_workflow(
                     emit_fn=emit,
                 )
                 reports[subagent_key] = report
+            elif active_tasks:
+                results = await asyncio.gather(
+                    *(
+                        agent._invoke_with_events(
+                            subagents[subagent_key],
+                            prompt,
+                            config=config,
+                            emitter=emitter,
+                            on_event=on_event,
+                            emit_fn=emit,
+                        )
+                        for subagent_key, prompt in active_tasks
+                    )
+                )
+                for (subagent_key, _), (report, _) in zip(
+                    active_tasks, results, strict=True
+                ):
+                    reports[subagent_key] = report
 
             if emitter and not context.enable_debate:
                 emit(emitter.synthesis_start())

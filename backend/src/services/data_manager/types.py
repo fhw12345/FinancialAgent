@@ -6,7 +6,7 @@ ensuring consistent interfaces across all data consumers.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -75,11 +75,19 @@ class OHLCVData:
             "volume": self.volume,
         }
 
+    def __post_init__(self) -> None:
+        """Normalize tz-aware timestamps (e.g. mixed EST/EDT) to UTC."""
+        if self.date.tzinfo is not None:
+            self.date = self.date.astimezone(UTC)
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OHLCVData":
-        """Create from dictionary."""
+        """Create from dictionary, normalizing tz-aware dates to UTC."""
+        parsed = datetime.fromisoformat(data["date"])
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(UTC)
         return cls(
-            date=datetime.fromisoformat(data["date"]),
+            date=parsed,
             open=float(data["open"]),
             high=float(data["high"]),
             low=float(data["low"]),

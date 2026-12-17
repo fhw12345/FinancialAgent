@@ -54,27 +54,35 @@ class DeepReActAgent:
         self.exa_api_key: str = getattr(settings, "exa_api_key", "")
 
         temperature = float(getattr(settings, "default_llm_temperature", 0.7))
-        self.llm = get_llm("deep_planner", temperature=temperature, timeout=30)
-        self.verdict_llm = get_llm("verdict", temperature=temperature, timeout=30)
+        self.llm = get_llm(
+            "deep_planner", temperature=temperature, max_tokens=16384, timeout=180
+        )
+        self.verdict_llm = get_llm(
+            "verdict", temperature=temperature, max_tokens=16384, timeout=180
+        )
         self._llm_technical = get_llm(
             "sub_technical",
             temperature=temperature,
-            timeout=30,
+            max_tokens=16384,
+            timeout=180,
         )
         self._llm_news = get_llm(
             "sub_news",
             temperature=temperature,
-            timeout=30,
+            max_tokens=16384,
+            timeout=180,
         )
         self._llm_financial = get_llm(
             "sub_financial",
             temperature=temperature,
-            timeout=30,
+            max_tokens=16384,
+            timeout=180,
         )
         self._llm_debater = get_llm(
             "sub_debater",
             temperature=temperature,
-            timeout=30,
+            max_tokens=16384,
+            timeout=180,
         )
         logger.info(
             "DeepReActAgent initialized",

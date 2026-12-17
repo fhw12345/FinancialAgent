@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from deepagents import create_deep_agent
 from deepagents.backends import FilesystemBackend
+from deepagents.middleware.filesystem import FilesystemPermission
 
 if TYPE_CHECKING:
     from langgraph.graph.state import CompiledStateGraph
@@ -102,10 +103,32 @@ def create_deep_subagent(
     install_tools(tools)
     tool_names = [getattr(t, "name", str(t)) for t in tools]
 
+    # FilesystemBackend(virtual_mode=True) resolves paths relative to _BACKEND_ROOT
+    # (the agent/ directory), so convert host paths under _BACKEND_ROOT into
+    # POSIX virtual paths like "/skills/technical".
+    skills_path = Path(skills_dir)
+    backend_root = Path(_BACKEND_ROOT).resolve()
+    try:
+        rel_skills = skills_path.resolve().relative_to(backend_root).as_posix()
+        virtual_skills_dir = f"/{rel_skills.lstrip('/')}"
+    except ValueError:
+        virtual_skills_dir = (
+            skills_dir if skills_dir.startswith("/") else f"/{skills_dir}"
+        )
+
+    # Restrict filesystem access to read-only within /skills/** so subagents
+    # can load SKILL.md files without running slow/unrelated grep/ls/write calls
+    # across the repository source tree.
+    permissions = [
+        FilesystemPermission(operations=["read"], paths=["/skills/**"], mode="allow"),
+        FilesystemPermission(operations=["read", "write"], paths=["/**"], mode="deny"),
+    ]
+
     graph = create_deep_agent(
         model=model,
         tools=tools,
-        skills=[skills_dir],
+        skills=[virtual_skills_dir],
+        permissions=permissions,
         backend=FilesystemBackend(root_dir=_BACKEND_ROOT, virtual_mode=True),
         system_prompt=config.system_prompt,
     )

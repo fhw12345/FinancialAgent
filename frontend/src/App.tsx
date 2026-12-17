@@ -15,7 +15,15 @@ function App() {
   const [activeTab, setActiveTab] = useState<
     "health" | "models" | "chat" | "portfolio" | "insights" | "evaluation"
   >("portfolio");
+  const [selectedChatTicker, setSelectedChatTicker] = useState<string | null>(
+    null,
+  );
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+
+  const handleOpenTickerInChat = (ticker: string) => {
+    setSelectedChatTicker(ticker.trim().toUpperCase());
+    setActiveTab("chat");
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
@@ -128,9 +136,16 @@ function App() {
 
         {activeTab === "models" && <ModelsPage />}
 
-        {activeTab === "chat" && <EnhancedChatInterface />}
+        {activeTab === "chat" && (
+          <EnhancedChatInterface
+            initialSymbol={selectedChatTicker}
+            onInitialSymbolConsumed={() => setSelectedChatTicker(null)}
+          />
+        )}
 
-        {activeTab === "portfolio" && <PortfolioDashboard />}
+        {activeTab === "portfolio" && (
+          <PortfolioDashboard onSelectTicker={handleOpenTickerInChat} />
+        )}
 
         {activeTab === "evaluation" && <EvaluationPage />}
 

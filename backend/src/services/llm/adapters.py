@@ -51,6 +51,7 @@ def build_provider_chat_model(
             streaming=streaming,
             timeout=timeout,
             reasoning_effort=reasoning_effort,
+            model_override=model,
         )
 
     if not rec.configured:
