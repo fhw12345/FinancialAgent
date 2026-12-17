@@ -370,14 +370,14 @@ async def trigger_analysis(
     return _to_analysis_run(run)
 
 
-@router.get("/status/{run_id}", response_model=AnalysisRun)
+@router.get("/status/{run_id}", response_model=AnalysisRun | None)
 @limiter.limit("120/minute")
 async def get_status(
     request: Request,
     run_id: str,
     mongodb: MongoDB = Depends(get_mongodb),
     run_repository: AgentRunRepository = Depends(get_agent_run_repository),
-) -> AnalysisRun:
+) -> AnalysisRun | None:
     if run_id not in ("holdings", "picks") and not run_id.startswith("single_"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -387,10 +387,4 @@ async def get_status(
     run = await run_repository.get_latest_by_portfolio_key(run_id)
     if run is not None:
         return _to_analysis_run(run)
-    legacy = await _get_legacy_run(mongodb, run_id)
-    if legacy is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No run for {run_id}",
-        )
-    return legacy
+    return await _get_legacy_run(mongodb, run_id)

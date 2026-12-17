@@ -30,8 +30,13 @@ import { PortfolioRiskPanel } from "./PortfolioRiskPanel";
 import { ResearchStrategyPanel } from "./ResearchStrategyPanel";
 import { PaperReviewPanel } from "./PaperReviewPanel";
 import { PaperPanel } from "./paper/PaperPanel";
-export function DecisionTracker() {
+interface DecisionTrackerProps {
+  section?: "all" | "governance" | "assessments";
+}
+
+export function DecisionTracker({ section = "all" }: DecisionTrackerProps = {}) {
   const { i18n } = useTranslation();
+  const isZh = i18n.language.startsWith("zh");
   const [symbolFilter, setSymbolFilter] = useState("");
   const [tab, setTab] = useState<SourceTab>("all");
   const [expandedReasoning, setExpandedReasoning] = useState<Set<string>>(
@@ -89,66 +94,84 @@ export function DecisionTracker() {
       ),
     );
 
+  const showGovernance = section === "all" || section === "governance";
+  const showAssessments = section === "all" || section === "assessments";
+
   return (
-    <div className="bg-white rounded-lg border border-gray-200 mt-6">
-      <ResearchStrategyPanel />
-      <PortfolioRiskPanel />
-      <PaperReviewPanel />
-      <PaperPanel />
-      <DecisionAssessments
-        symbol={symbolFilter || undefined}
-        source={tab === "all" ? undefined : tab}
-      />
-      <p
-        className="p-4 text-sm text-amber-900"
-        data-testid="legacy-history-notice"
-      >
-        Historical AI drafts are unverified and read-only. Use Add Transaction
-        to record actual trades independently.
-      </p>
-      <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-          <Activity className="h-4 w-4" />
-          Decision Tracker
-          <span className="text-xs font-normal text-gray-500">
-            (legacy directional history — not validated strategy returns)
-          </span>
-        </h3>
-        <input
-          type="text"
-          placeholder="Filter symbol…"
-          value={symbolFilter}
-          onChange={(e) => setSymbolFilter(e.target.value.toUpperCase())}
-          className="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none"
-        />
-      </div>
+    <div className="bg-white rounded-lg border border-gray-200 mt-4">
+      {showGovernance && (
+        <>
+          <ResearchStrategyPanel />
+          <PortfolioRiskPanel />
+          <PaperReviewPanel />
+          <PaperPanel />
+        </>
+      )}
+      {showAssessments && (
+        <>
+          <DecisionAssessments
+            symbol={symbolFilter || undefined}
+            source={tab === "all" ? undefined : tab}
+          />
+          <p
+            className="p-4 text-sm text-amber-900"
+            data-testid="legacy-history-notice"
+          >
+            {isZh
+              ? "历史 AI 决策草稿仅供只读参考。请通过「记录交易」独立登记实际成交。"
+              : "Historical AI drafts are unverified and read-only. Use Add Transaction to record actual trades independently."}
+          </p>
+          <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+              <Activity className="h-4 w-4" />
+              {isZh ? "决策追踪" : "Decision Tracker"}
+              <span className="text-xs font-normal text-gray-500">
+                {isZh
+                  ? "（历史方向记录，非实盘策略收益）"
+                  : "(legacy directional history — not validated strategy returns)"}
+              </span>
+            </h3>
+            <input
+              type="text"
+              placeholder={isZh ? "按代码筛选…" : "Filter symbol…"}
+              value={symbolFilter}
+              onChange={(e) => setSymbolFilter(e.target.value.toUpperCase())}
+              className="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none"
+            />
+          </div>
 
-      <div className="px-4 pt-3 border-b border-gray-200">
-        <div className="flex gap-1">
-          {(["all", "holdings", "picks"] as SourceTab[]).map((t) => {
-            const active = tab === t;
-            const label =
-              t === "all"
-                ? "All"
-                : t === "holdings"
-                  ? "Holdings Analysis"
-                  : "Today's Picks";
-            return (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-t border-b-2 ${active ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-800"}`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          <div className="px-4 pt-3 border-b border-gray-200">
+            <div className="flex gap-1">
+              {(["all", "holdings", "picks"] as SourceTab[]).map((t) => {
+                const active = tab === t;
+                const label =
+                  t === "all"
+                    ? isZh
+                      ? "全部"
+                      : "All"
+                    : t === "holdings"
+                      ? isZh
+                        ? "持仓分析"
+                        : "Holdings Analysis"
+                      : isZh
+                        ? "今日精选"
+                        : "Today's Picks";
+                return (
+                  <button
+                    key={t}
+                    onClick={() => setTab(t)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-t border-b-2 ${active ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-800"}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {!isLoading && !error && decisions.length > 0 && <KpiBar kpis={kpis} />}
+          {!isLoading && !error && decisions.length > 0 && <KpiBar kpis={kpis} />}
 
-      <div className="p-4">
+          <div className="p-4">
         {isLoading && (
           <div className="text-sm text-gray-500">Loading decisions…</div>
         )}
@@ -271,7 +294,9 @@ export function DecisionTracker() {
             )}
           </>
         )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Full-research modal — opened from per-row [View Full Research] button.
           Backdrop close uses onMouseDown + e.target===e.currentTarget so a

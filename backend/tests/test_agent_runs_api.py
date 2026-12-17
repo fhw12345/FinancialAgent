@@ -103,6 +103,27 @@ def test_portfolio_status_releases_expired_lease_before_returning_run():
     repository.get_latest_by_portfolio_key.assert_awaited_once_with("holdings")
 
 
+def test_portfolio_status_returns_null_when_no_run_exists():
+    repository = MagicMock()
+    repository.release_stale_portfolio_claim = AsyncMock(return_value=0)
+    repository.get_latest_by_portfolio_key = AsyncMock(return_value=None)
+    mongodb = MagicMock()
+    collection = MagicMock()
+    collection.update_one = AsyncMock()
+    collection.find_one = AsyncMock(return_value=None)
+    mongodb.get_collection.return_value = collection
+    app = FastAPI()
+    app.include_router(portfolio_router)
+    app.dependency_overrides[get_agent_run_repository] = lambda: repository
+    app.dependency_overrides[get_mongodb] = lambda: mongodb
+    client = TestClient(app)
+
+    response = client.get("/api/admin/portfolio/status/holdings")
+
+    assert response.status_code == 200
+    assert response.json() is None
+
+
 @pytest.mark.asyncio
 async def test_legacy_running_run_expires_instead_of_blocking_cutover():
     mongodb = MagicMock()
