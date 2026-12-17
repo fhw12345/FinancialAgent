@@ -337,7 +337,9 @@ class RedisCache:
                 )
                 data = await fetch_func()
 
-                if data is not None and (not isinstance(data, list | dict) or len(data) > 0):
+                if data is not None and (
+                    not isinstance(data, list | dict) or len(data) > 0
+                ):
                     await self.set(cache_key, data, ttl_seconds=ttl_seconds)
                     logger.info(
                         "Cache populated after fetch",

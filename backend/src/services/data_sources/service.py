@@ -126,7 +126,9 @@ class DataSourcesStore:
     def read(self) -> DataSourcesState:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT revision, payload FROM state WHERE id=1").fetchone()
+            row = conn.execute(
+                "SELECT revision, payload FROM state WHERE id=1"
+            ).fetchone()
             if row is None:
                 return DataSourcesState()
             return DataSourcesState.from_private_json(str(row[1]), int(row[0]))
@@ -167,7 +169,9 @@ class DataSourcesService:
             for sid, spec in DATA_SOURCE_SPECS.items()
         }
 
-    def effective_key(self, source_id: DataSourceId) -> tuple[str, Literal["ui", "env", "none"]]:
+    def effective_key(
+        self, source_id: DataSourceId
+    ) -> tuple[str, Literal["ui", "env", "none"]]:
         state = self.store.read()
         stored = state.keys.get(source_id)
         if stored and stored.get_secret_value().strip():
@@ -188,7 +192,10 @@ class DataSourcesService:
                 "source": "builtin",
                 "key_hint": "",
                 "signup_url": "",
-                "capabilities": "Daily/weekly/monthly OHLCV, quotes, VIX/indices/sectors, fundamentals, RSS news sentiment",
+                "capabilities": (
+                    "Daily/weekly/monthly OHLCV, quotes, VIX/indices/sectors, "
+                    "fundamentals, RSS news sentiment"
+                ),
             }
         ]
         for source_id, spec in DATA_SOURCE_SPECS.items():
@@ -268,9 +275,21 @@ class DataSourcesService:
                         "https://finnhub.io/api/v1/quote",
                         params={"symbol": "AAPL", "token": key_val},
                     )
-                    if r.status_code == 200 and isinstance(r.json(), dict) and r.json().get("c"):
-                        return {"id": source_id, "ok": True, "detail": "Finnhub quote verified"}
-                    return {"id": source_id, "ok": False, "detail": f"HTTP {r.status_code}"}
+                    if (
+                        r.status_code == 200
+                        and isinstance(r.json(), dict)
+                        and r.json().get("c")
+                    ):
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "Finnhub quote verified",
+                        }
+                    return {
+                        "id": source_id,
+                        "ok": False,
+                        "detail": f"HTTP {r.status_code}",
+                    }
                 if source_id == "fred":
                     r = await client.get(
                         "https://api.stlouisfed.org/fred/series/observations",
@@ -283,30 +302,62 @@ class DataSourcesService:
                         },
                     )
                     if r.status_code == 200 and "observations" in r.json():
-                        return {"id": source_id, "ok": True, "detail": "FRED SOFR verified"}
-                    return {"id": source_id, "ok": False, "detail": f"HTTP {r.status_code}"}
-                if source_id == "alpha_vantage":
-                    r = await client.get(
-                        "https://www.alphavantage.co/query",
-                        params={"function": "GLOBAL_QUOTE", "symbol": "AAPL", "apikey": key_val},
-                    )
-                    body = r.json() if r.status_code == 200 else {}
-                    if r.status_code == 200 and "Error Message" not in body and "Information" not in body:
-                        return {"id": source_id, "ok": True, "detail": "Alpha Vantage key verified"}
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "FRED SOFR verified",
+                        }
                     return {
                         "id": source_id,
                         "ok": False,
-                        "detail": str(body.get("Error Message") or body.get("Information") or f"HTTP {r.status_code}")[:160],
+                        "detail": f"HTTP {r.status_code}",
                     }
+                if source_id == "alpha_vantage":
+                    r = await client.get(
+                        "https://www.alphavantage.co/query",
+                        params={
+                            "function": "GLOBAL_QUOTE",
+                            "symbol": "AAPL",
+                            "apikey": key_val,
+                        },
+                    )
+                    body = r.json() if r.status_code == 200 else {}
+                    if (
+                        r.status_code == 200
+                        and "Error Message" not in body
+                        and "Information" not in body
+                    ):
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "Alpha Vantage key verified",
+                        }
+                    detail = str(
+                        body.get("Error Message")
+                        or body.get("Information")
+                        or f"HTTP {r.status_code}"
+                    )[:160]
+                    return {"id": source_id, "ok": False, "detail": detail}
                 if source_id == "exa":
                     r = await client.post(
                         "https://api.exa.ai/search",
-                        headers={"x-api-key": key_val, "Content-Type": "application/json"},
+                        headers={
+                            "x-api-key": key_val,
+                            "Content-Type": "application/json",
+                        },
                         json={"query": "AAPL stock", "numResults": 1},
                     )
                     if r.status_code == 200:
-                        return {"id": source_id, "ok": True, "detail": "Exa Search verified"}
-                    return {"id": source_id, "ok": False, "detail": f"HTTP {r.status_code}"}
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "Exa Search verified",
+                        }
+                    return {
+                        "id": source_id,
+                        "ok": False,
+                        "detail": f"HTTP {r.status_code}",
+                    }
             except Exception as exc:
                 return {"id": source_id, "ok": False, "detail": str(exc)[:160]}
         return {"id": source_id, "ok": False, "detail": "Unsupported source"}
