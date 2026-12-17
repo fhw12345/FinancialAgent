@@ -24,7 +24,11 @@ interface BackendHealth {
   version: string;
 }
 
-export default function HealthPage() {
+type Props = {
+  onOpenModels?: () => void;
+};
+
+export default function HealthPage({ onOpenModels }: Props) {
   const { i18n } = useTranslation();
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(
@@ -97,6 +101,31 @@ export default function HealthPage() {
           <MetricCard label="Frontend" value={`v${__APP_VERSION__}`} />
           <MetricCard label="Backend" value={`v${backendHealth.version}`} />
         </div>
+
+        {onOpenModels && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-100 bg-blue-50/70 p-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-semibold text-blue-950">
+                {i18n.language.startsWith("zh")
+                  ? "多厂商模型接入与角色路由"
+                  : "Multi-Vendor Model Connections & Role Routing"}
+              </h2>
+              <p className="text-xs text-blue-900">
+                {i18n.language.startsWith("zh")
+                  ? "在「模型设置」页配置 Claude、Gemini、OpenAI、GitHub Copilot 及自定义端点，并按角色自由分配模型。"
+                  : "Configure Claude, Gemini, OpenAI, GitHub Copilot, and custom endpoints with per-role model routing in the Models tab."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenModels}
+              data-testid="health-open-models"
+              className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+            >
+              {i18n.language.startsWith("zh") ? "前往模型设置" : "Open Models"}
+            </button>
+          </div>
+        )}
 
         <CopilotConnection />
 

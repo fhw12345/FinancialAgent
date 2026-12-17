@@ -1,6 +1,6 @@
 {
   "name": "financial-agent-frontend",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "type": "module",
   "description": "Financial Agent frontend (personal local fork)",
   "scripts": {
@@ -39,6 +39,7 @@
     "test:e2e:portfolio-risk": "playwright test e2e/portfolio-risk.spec.ts",
     "test:e2e:decision-safety": "playwright test e2e/decision-safety.spec.ts",
     "test:e2e:copilot": "playwright test e2e/native-copilot.spec.ts e2e/copilot-role-routing.spec.ts",
+    "test:e2e:unified-llm": "playwright test e2e/unified-llm.spec.ts",
     "test:e2e:ci": "playwright test e2e/project-hardening.spec.ts e2e/ci-hardening.spec.ts e2e/insights-prefetch.spec.ts --grep-invert @ph008",
     "test:e2e:project-hardening": "playwright test e2e/project-hardening.spec.ts --grep-invert @real-stack"
   },

@@ -48,12 +48,20 @@ See [evidence boundaries](docs/features/investment-evidence-snapshots.md),
 
 Set `LLM_PROVIDER` in `backend/.env.development`:
 
-| Value             | Backend                                                              |
-| ----------------- | -------------------------------------------------------------------- |
-| `maestro`         | Agent Maestro at `MAESTRO_BASE_URL`                                  |
-| `anthropic`       | Direct Anthropic API using `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` |
-| `copilot_reverse` | GitHub Copilot through the sibling `../copilot-bridge` repository    |
-| `github_copilot`  | Native Python OAuth + GPT/Gemini/Grok; default and role models configured on Health |
+| Value             | Backend                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| `unified`         | Multi-vendor UI control plane (**Models** tab): Claude, Gemini, OpenAI, GHC & custom APIs |
+| `maestro`         | Agent Maestro at `MAESTRO_BASE_URL`                                                       |
+| `anthropic`       | Direct Anthropic API using `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`                      |
+| `copilot_reverse` | GitHub Copilot through the sibling `../copilot-bridge` repository                         |
+| `github_copilot`  | Native Python OAuth + GPT/Gemini/Grok; default and role models configured on Health       |
+
+For the unified multi-vendor setup, set `LLM_PROVIDER=unified`, recreate backend,
+and open the **Models** tab. Connect one or more official providers (Anthropic Claude,
+Google Gemini, OpenAI, GitHub Copilot) or custom OpenAI/Anthropic-compatible endpoints,
+then assign a global default `(provider, model, reasoning_effort)` and per-role
+overrides across all 15 roles with zero backend restart. See
+[unified LLM framework](docs/features/unified-llm-provider-framework.md).
 
 Native Copilot needs no pi process, bridge, or OpenAI/Anthropic API key. Set
 `LLM_PROVIDER=github_copilot`, recreate backend, then open **Health → GitHub Copilot**.

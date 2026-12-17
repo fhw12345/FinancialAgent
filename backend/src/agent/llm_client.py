@@ -84,8 +84,9 @@ class StreamingLLMClient:
             async for chunk in chat.astream(lc_messages):
                 if chunk.content:
                     text = message_content_to_text(chunk.content)
-                    yield text
-                # Anthropic usage metadata appears on chunks
+                    if text:
+                        yield text
+                # Usage metadata appears on final/stream chunks across providers
                 usage = getattr(chunk, "usage_metadata", None) or {}
                 if usage:
                     input_tokens = usage.get("input_tokens", input_tokens)

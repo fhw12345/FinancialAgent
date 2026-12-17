@@ -32,6 +32,7 @@ from .api.dependencies.timing_middleware import TimingMiddleware
 from .api.evaluations import router as evaluations_router
 from .api.health import router as health_router
 from .api.insights import router as insights_router
+from .api.llm import router as llm_router
 from .api.market_data import router as market_data_router
 from .api.portfolio import router as portfolio_router
 from .api.portfolio_admin import router as portfolio_admin_router
@@ -44,6 +45,7 @@ from .core.version import BACKEND_VERSION
 from .database.mongodb import MongoDB
 from .database.redis import RedisCache
 from .services.copilot.context import CopilotContextMiddleware
+from .services.llm.context import LLMContextMiddleware
 
 # Set the root logger level to INFO so we can see detailed logs
 logging.basicConfig(level=logging.INFO)
@@ -387,6 +389,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(CopilotContextMiddleware)
+    app.add_middleware(LLMContextMiddleware)
     # Request timing middleware for performance profiling
     # Added first so it wraps all other middleware and measures total time
     if settings.environment != "test":
@@ -456,6 +459,7 @@ def create_app() -> FastAPI:
     # Include routers
     app.include_router(health_router, prefix="/api", tags=["health"])
     app.include_router(copilot_router)
+    app.include_router(llm_router)
     app.include_router(admin_router)  # Admin-only monitoring endpoints
     app.include_router(evaluations_router)  # Deterministic agent evaluation
     app.include_router(analysis_router)

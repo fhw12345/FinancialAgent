@@ -56,9 +56,12 @@ class Settings(BaseSettings):
     langfuse_host: str | None = None
 
     # LLM provider routing
+    # unified: UI-managed multi-vendor official + custom endpoints (default for interactive use)
+    # maestro / anthropic / copilot_reverse / github_copilot: env-driven single-provider modes
     llm_provider: Literal[
-        "maestro", "anthropic", "copilot_reverse", "github_copilot"
+        "unified", "maestro", "anthropic", "copilot_reverse", "github_copilot"
     ] = "maestro"
+    llm_state_dir: str = str(Path.home() / ".financial-agent" / "llm")
     copilot_state_dir: str = str(Path.home() / ".financial-agent" / "copilot")
 
     # Agent Maestro

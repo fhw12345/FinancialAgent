@@ -37,6 +37,7 @@ class CopilotChatModel(BaseChatModel):
     max_tokens: int = Field(default=4096, ge=16, le=200000)
     timeout: float = Field(default=180, gt=0, le=900)
     streaming: bool = False
+    reasoning_effort: str | None = None
 
     @property
     def _llm_type(self) -> str:
@@ -142,8 +143,18 @@ class CopilotChatModel(BaseChatModel):
         model = next((model for model in models if model.id == profile.model), None)
         if model is None:
             raise CopilotError("select_an_available_model", 422)
+        request_kwargs = dict(kwargs)
+        if (
+            self.reasoning_effort is not None
+            and "reasoning_effort" not in request_kwargs
+        ):
+            request_kwargs["reasoning_effort"] = self.reasoning_effort
         endpoint, payload, decoder = prepare_request(
-            profile, model, messages, kwargs.get("max_tokens", self.max_tokens), kwargs
+            profile,
+            model,
+            messages,
+            request_kwargs.get("max_tokens", self.max_tokens),
+            request_kwargs,
         )
         rejected_revision: int | None = None
         try:
@@ -205,13 +216,20 @@ class ConnectionResult(BaseModel):
 
 
 async def test_connection(
-    model_id: str | None = None, role: str = "simple_chat"
+    model_id: str | None = None,
+    role: str = "simple_chat",
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """One explicit bounded test, optionally for a model without changing routing."""
     await get_copilot_service().models(refresh=False)
     with probe_model(model_id, role) if model_id else nullcontext():
         profile = current_profile(role)
-        llm = CopilotChatModel(role=role, max_tokens=512, timeout=60)
+        llm = CopilotChatModel(
+            role=role,
+            max_tokens=512,
+            timeout=60,
+            reasoning_effort=reasoning_effort,
+        )
         result = await llm.with_structured_output(ConnectionResult).ainvoke(
             "Connection check only. Return connected=true using the supplied tool. Do not call any other tools."
         )
