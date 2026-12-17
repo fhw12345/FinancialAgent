@@ -26,7 +26,11 @@ export function CompositeScoreCard({
   trendData,
   trendLoading = false,
 }: CompositeScoreCardProps) {
-  const { t } = useTranslation(["insights"]);
+  const { t, i18n } = useTranslation(["insights"]);
+  const zh = i18n.language.startsWith("zh");
+  const isDegraded = Boolean(composite.degraded);
+  const liveCount = composite.live_metric_count;
+  const totalCount = composite.total_metric_count;
 
   return (
     <div className="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 rounded-xl p-6 text-white overflow-hidden relative">
@@ -35,12 +39,35 @@ export function CompositeScoreCard({
 
       <div className="relative">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h3 className="text-lg font-semibold">
             {t("insights:category.composite_score")}
           </h3>
-          <StatusBadge status={composite.status} size="md" />
+          <div className="flex items-center gap-2">
+            {isDegraded && (
+              <span
+                data-testid="insights-degraded-badge"
+                className="inline-flex items-center rounded-full bg-amber-400/20 border border-amber-300/60 px-2.5 py-0.5 text-xs font-medium text-amber-200"
+              >
+                {zh
+                  ? `数据降级 (${liveCount ?? "?"}/${totalCount ?? "?"} 实时指标)`
+                  : `Degraded (${liveCount ?? "?"}/${totalCount ?? "?"} live)`}
+              </span>
+            )}
+            <StatusBadge status={composite.status} size="md" />
+          </div>
         </div>
+
+        {isDegraded && (
+          <div
+            data-testid="insights-degraded-banner"
+            className="mb-5 rounded-lg border border-amber-300/40 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-100"
+          >
+            {zh
+              ? `当前仅有 ${liveCount ?? 0}/${totalCount ?? 0} 项指标来自实时数据源，综合分已按有效指标重新加权。可在「模型与数据源设置」中补充免费 FRED / Finnhub / Alpha Vantage Key 获取完整覆盖。`
+              : `Only ${liveCount ?? 0}/${totalCount ?? 0} metrics are backed by live feeds; weights have been re-normalized across live indicators. Configure optional free FRED / Finnhub / Alpha Vantage keys in Data Sources for full coverage.`}
+          </div>
+        )}
 
         {/* Score and interpretation */}
         <div className="flex items-center gap-8 mb-6">

@@ -239,26 +239,50 @@ class InsightCategoryBase(ABC):
 
         return await self.get_category_data(force_refresh=True)
 
+    @staticmethod
+    def _is_degraded_metric(metric: InsightMetric) -> bool:
+        raw = metric.raw_data or {}
+        if raw.get("placeholder") or raw.get("error") or metric.score < 0:
+            return True
+        if raw.get("total_contracts") == 0 and metric.id == "options_put_call_ratio":
+            return True
+        return False
+
     def _calculate_composite(self, metrics: list[InsightMetric]) -> CompositeScore:
         """Calculate weighted composite score from metrics.
 
-        Args:
-            metrics: List of calculated metrics
-
-        Returns:
-            CompositeScore with weighted average
+        When metrics degrade to placeholders/errors, re-normalize weights across
+        live metrics (falling back to 50.0 only if 0 live metrics exist) and mark
+        the composite as degraded with explicit live_metric_count / total_metric_count.
         """
         weights = self.get_composite_weights()
+        total_count = len(metrics)
+        live_metrics = [m for m in metrics if not self._is_degraded_metric(m)]
+        live_count = len(live_metrics)
+        degraded = live_count < total_count
+
         breakdown: dict[str, float] = {}
-        total_score = 0.0
+        live_weight_sum = sum(weights.get(m.id, 0.0) for m in live_metrics)
 
-        for metric in metrics:
-            weight = weights.get(metric.id, 0.0)
-            contribution = metric.score * weight
-            breakdown[metric.id] = round(contribution, 2)
-            total_score += contribution
+        if live_metrics and live_weight_sum > 0:
+            total_score = 0.0
+            for metric in metrics:
+                if self._is_degraded_metric(metric):
+                    breakdown[metric.id] = 0.0
+                    continue
+                eff_weight = weights.get(metric.id, 0.0) / live_weight_sum
+                contribution = metric.score * eff_weight
+                breakdown[metric.id] = round(contribution, 2)
+                total_score += contribution
+        else:
+            total_score = 0.0
+            for metric in metrics:
+                weight = weights.get(metric.id, 0.0)
+                contribution = max(0.0, metric.score) * weight
+                breakdown[metric.id] = round(contribution, 2)
+                total_score += contribution
 
-        final_score = round(total_score, 2)
+        final_score = round(min(100.0, max(0.0, total_score)), 2)
 
         # Determine status using default thresholds
         thresholds = ThresholdConfig()
@@ -266,6 +290,12 @@ class InsightCategoryBase(ABC):
 
         # Generate interpretation
         interpretation = self._generate_composite_interpretation(final_score, status)
+        if degraded:
+            interpretation = (
+                f"[Degraded data: {live_count}/{total_count} live metrics] "
+                f"{interpretation} Configure optional API keys (FRED / Alpha Vantage / Finnhub) "
+                "in Data Sources for full indicator coverage."
+            )
 
         return CompositeScore(
             score=final_score,
@@ -273,6 +303,9 @@ class InsightCategoryBase(ABC):
             weights=weights,
             breakdown=breakdown,
             interpretation=interpretation,
+            live_metric_count=live_count,
+            total_metric_count=total_count,
+            degraded=degraded,
         )
 
     def _generate_composite_interpretation(

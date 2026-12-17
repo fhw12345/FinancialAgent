@@ -253,9 +253,10 @@ class CacheOperations:
                         return cast(dict[str, Any] | list[Any], result)
                     return None
 
-        # Simple fetch and cache
+        # Simple fetch and cache (never cache empty results from failed/degraded feeds)
         result = await fetch_func()
-        if result is not None:
+        if result is not None and (not isinstance(result, list | dict) or len(result) > 0):
             await self.set(key, result, ttl_seconds)
+        return result
 
         return result

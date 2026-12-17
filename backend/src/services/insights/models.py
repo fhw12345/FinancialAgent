@@ -96,6 +96,18 @@ class CompositeScore(BaseModel):
         description="Score contribution per metric",
     )
     interpretation: str = Field(..., description="Human-readable interpretation")
+    live_metric_count: int | None = Field(
+        default=None,
+        description="Number of metrics backed by live data (non-placeholder)",
+    )
+    total_metric_count: int | None = Field(
+        default=None,
+        description="Total number of metrics in this category",
+    )
+    degraded: bool = Field(
+        default=False,
+        description="True when one or more metrics fell back to placeholder/estimated values",
+    )
 
 
 class InsightCategory(BaseModel):

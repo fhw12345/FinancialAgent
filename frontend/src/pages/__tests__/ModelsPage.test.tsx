@@ -24,6 +24,38 @@ vi.mock("../../services/llm", async (original) => ({
   testLLMConnection: vi.fn(),
 }));
 
+vi.mock("../../services/dataSources", () => ({
+  fetchDataSourcesStatus: vi.fn().mockResolvedValue({
+    sources: [
+      {
+        id: "yfinance",
+        label: "Yahoo Finance (yfinance) + Google News RSS",
+        tier: "Built-in · Zero-key",
+        requires_key: false,
+        configured: true,
+        source: "builtin",
+        key_hint: "",
+        signup_url: "",
+        capabilities: "OHLCV, quotes, VIX, RSS news",
+      },
+      {
+        id: "finnhub",
+        label: "Finnhub",
+        tier: "Free (60 req/min)",
+        requires_key: true,
+        configured: false,
+        source: "none",
+        key_hint: "",
+        signup_url: "https://finnhub.io/register",
+        capabilities: "Quotes & insider trades",
+      },
+    ],
+  }),
+  saveDataSourceKey: vi.fn(),
+  clearDataSourceKey: vi.fn(),
+  testDataSourceKey: vi.fn(),
+}));
+
 const baseStatus: LLMStatus = {
   mode: "ui",
   legacy_provider: "unified",

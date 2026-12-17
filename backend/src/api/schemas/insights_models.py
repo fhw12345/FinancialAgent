@@ -40,6 +40,18 @@ class CompositeScoreResponse(BaseModel):
         ..., description="Score contribution per metric"
     )
     interpretation: str = Field(..., description="Human-readable interpretation")
+    live_metric_count: int | None = Field(
+        default=None,
+        description="Count of metrics calculated from live data",
+    )
+    total_metric_count: int | None = Field(
+        default=None,
+        description="Total count of metrics in this category",
+    )
+    degraded: bool = Field(
+        default=False,
+        description="True when placeholder/degraded metrics are present",
+    )
 
 
 class CategoryMetadataResponse(BaseModel):

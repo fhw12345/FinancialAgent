@@ -163,6 +163,9 @@ async def get_category(
                     weights=data.composite.weights,
                     breakdown=data.composite.breakdown,
                     interpretation=data.composite.interpretation,
+                    live_metric_count=data.composite.live_metric_count,
+                    total_metric_count=data.composite.total_metric_count,
+                    degraded=data.composite.degraded,
                 )
                 if data.composite
                 else None

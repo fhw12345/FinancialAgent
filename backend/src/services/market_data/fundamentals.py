@@ -19,7 +19,7 @@ from typing import Any
 import pandas as pd
 import structlog
 
-from . import fundamentals_av, yfinance_fundamentals, yfinance_movers
+from . import fundamentals_av, rss_news, yfinance_fundamentals, yfinance_movers
 from .base import AlphaVantageBase
 
 logger = structlog.get_logger()
@@ -124,9 +124,11 @@ class FundamentalsMixin(AlphaVantageBase):
         limit: int = 50,
         sort: str = "LATEST",
     ) -> dict[str, Any]:
-        """News + sentiment. yfinance primary (uses local VADER for sentiment),
-        AV fallback when a single ticker is requested. Topic-based queries
-        require AV — no equivalent in yfinance."""
+        """News + sentiment with zero-key resilience:
+        1. yfinance (symbol queries)
+        2. Alpha Vantage (if API key configured)
+        3. Google News RSS + local VADER (zero-key fallback for both ticker & topic queries)
+        """
         if tickers and not topics:
             try:
                 data = await yfinance_fundamentals.get_news_sentiment(
@@ -139,25 +141,49 @@ class FundamentalsMixin(AlphaVantageBase):
                 )
                 return data
             except Exception as yf_err:
-                if not self.api_key:
-                    logger.error(
-                        "yfinance news failed (no AV fallback)",
-                        tickers=tickers,
-                        error=str(yf_err),
-                    )
-                    raise
                 logger.warning(
-                    "yfinance news failed, trying Alpha Vantage",
+                    "yfinance news failed, trying next provider",
                     tickers=tickers,
+                    has_av_key=bool(self.api_key),
                     error=str(yf_err),
                 )
+
+        if self.api_key:
+            try:
+                av_data = await fundamentals_av.fetch_news_sentiment(
+                    self, tickers, topics, limit, sort
+                )
+                if av_data.get("feed"):
+                    return av_data
+                logger.warning(
+                    "Alpha Vantage returned empty news feed, trying RSS fallback",
+                    tickers=tickers,
+                    topics=topics,
+                )
+            except Exception as av_err:
+                logger.warning(
+                    "Alpha Vantage news failed, trying RSS fallback",
+                    tickers=tickers,
+                    topics=topics,
+                    error=str(av_err),
+                )
+
         try:
-            return await fundamentals_av.fetch_news_sentiment(
-                self, tickers, topics, limit, sort
+            rss_data = await rss_news.get_google_news_sentiment(
+                tickers=tickers,
+                topics=topics,
+                limit=min(limit, 30),
             )
+            logger.info(
+                "News sentiment via Google News RSS fallback",
+                tickers=tickers,
+                topics=topics,
+                news_count=len(rss_data.get("feed", [])),
+            )
+            return rss_data
         except Exception as e:
             logger.error(
-                "News sentiment fetch failed",
+                "News sentiment fetch failed across all providers",
                 tickers=tickers,
                 topics=topics,
                 error=str(e),
@@ -209,6 +235,10 @@ class FundamentalsMixin(AlphaVantageBase):
         Returns:
             Dict with annualEarnings and quarterlyEarnings lists
         """
+        if not self.api_key:
+            raise ValueError(
+                f"Alpha Vantage API key not configured for earnings ({symbol})"
+            )
         try:
             response = await self.client.get(
                 self.base_url,
@@ -259,6 +289,10 @@ class FundamentalsMixin(AlphaVantageBase):
         Returns:
             Dict with 'symbol' and 'data' list containing transaction records
         """
+        if not self.api_key:
+            raise ValueError(
+                f"Alpha Vantage API key not configured for insider transactions ({symbol})"
+            )
         try:
             response = await self.client.get(
                 self.base_url,
@@ -335,6 +369,10 @@ class FundamentalsMixin(AlphaVantageBase):
                 logger.info("ETF profile cache hit", symbol=symbol)
                 return json.loads(cached_data)  # type: ignore[no-any-return]
 
+        if not self.api_key:
+            raise ValueError(
+                f"Alpha Vantage API key not configured for ETF profile ({symbol})"
+            )
         try:
             response = await self.client.get(
                 self.base_url,
@@ -393,6 +431,8 @@ class FundamentalsMixin(AlphaVantageBase):
         Returns:
             List of dicts with IPO details
         """
+        if not self.api_key:
+            raise ValueError("Alpha Vantage API key not configured for IPO calendar")
         try:
             response = await self.client.get(
                 self.base_url,
