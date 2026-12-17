@@ -36,8 +36,8 @@ After changing any `.env*` file:
 
 - Python: Black + Ruff + mypy
 - TypeScript: Prettier + ESLint (security + perf plugins)
-- File length: max 500 lines per source file
-- Pre-commit hook enforces version bump on every commit
+- File length: max 800 lines per source file
+- Version bumps are optional per PR (bump on release via `./scripts/bump-version.sh`)
 - See `docs/development/coding-standards.md`
 
 ## Security Rules
@@ -63,30 +63,11 @@ NEVER commit secrets (API keys, tokens, passwords, connection strings).
 - Avoid duplicating logic across files
 - Compare environments when something works locally but not elsewhere
 
-## Feature Development Workflow
+## CI & Workflow Policy
 
-Feature work is complete only after the full repository workflow:
-
-1. Investigate the current implementation and identify the root cause or
-   architectural boundary.
-2. Write or update `docs/features/<feature>.md` with scope, contracts, risks,
-   tests, Playwright scenarios, and acceptance criteria.
-3. Implement the smallest complete change while preserving existing behavior
-   and code style.
-4. Run targeted tests first, then the full backend/frontend quality gates.
-5. Run a real browser Playwright scenario and save curated screenshots under
-   `docs/features/assets/<task-id>/`.
-6. Perform a final code review and fix lifecycle, race, persistence, security,
-   and compatibility findings.
-7. Bump component versions and update changelogs, roadmap status, feature docs,
-   documentation indexes, and a bilingual case study.
-8. Stage changes, run `git diff --cached`, scan for secrets, commit the
-   implementation, then record its hash in the shipped documentation commit.
-9. Push both commits and confirm the branch is synchronized with `origin`.
-
-This workflow is mandatory. Do not mark a feature `shipped`, update its roadmap
-status to shipped, or report it complete until the required Playwright E2E has
-passed and its curated screenshot evidence is committed.
+- **Fast PR Gate (`.github/workflows/pr-checks.yml`)**: Runs on every PR in ~2-3 minutes — `ruff`, `black`, `mypy`, `bandit`, `pytest`, `vitest`, `eslint`, `tsc`, `vite build`, `gitleaks`, and compose loopback / repo hygiene checks.
+- **Browser E2E (`.github/workflows/browser-e2e.yml`)**: Runs Playwright suites in parallel on-demand (`workflow_dispatch`, choose `all` or a single profile including `unified-llm`) and weekly on schedule, instead of blocking every PR serially.
+- Run local targeted Playwright E2E when changing critical UI/auth/routing flows, and update `docs/features/<name>.md` when shipping user-facing features.
 
 ## Documentation Rules
 

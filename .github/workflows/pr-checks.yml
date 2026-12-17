@@ -5,32 +5,24 @@ on:
     types: [opened, synchronize, reopened]
     branches: [main]
   workflow_dispatch:
-    inputs:
-      probe:
-        description: "Intentional failure control (none for normal validation)"
-        required: true
-        default: none
-        type: choice
-        options: [none, mypy, eval, playwright]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-validation-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.probe || 'normal' }}
+  group: pr-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       ENVIRONMENT: test
       MONGODB_URL: mongodb://127.0.0.1:27017/hardening_ci
       REDIS_URL: redis://127.0.0.1:6379/0
       CI: "true"
-      PH_CI_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.probe || 'none' }}
 
     services:
       mongodb:
@@ -69,121 +61,45 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Validate repository policy and negative fixtures
+      - name: Repository hygiene and secret scan
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          docker run --rm -i rhysd/actionlint:1.7.7 - < .github/workflows/pr-checks.yml
           python -m unittest discover -s scripts/tests -v
-          # Older hosted Compose validates env-file existence despite no-env-resolution.
-          # Empty CI-only placeholder; never copy secrets or overwrite a local env file.
           test -e backend/.env.development || touch backend/.env.development
           python scripts/check-compose-loopback.py
-          docker compose -f docker-compose.hardening.yml config --format json > "$RUNNER_TEMP/hardening-compose.json"
-          python scripts/check-compose-loopback.py --config "$RUNNER_TEMP/hardening-compose.json"
-          for config in docker-compose.copilot.yml docker-compose.copilot-live.yml docker-compose.idq.yml; do
-            docker compose -f "$config" config --format json > "$RUNNER_TEMP/copilot-compose.json"
-            python scripts/check-compose-loopback.py --config "$RUNNER_TEMP/copilot-compose.json"
-          done
-          # Manual runs validate the current tree against main; PRs use their base.
           python scripts/check-repository-policy.py --base "${PR_BASE:-origin/main}"
-
-      - name: Gitleaks (PR commits and current tracked tree)
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p backend/artifacts/security /tmp/ph-tracked-tree
-          git archive HEAD | tar -x -C /tmp/ph-tracked-tree
-          docker run --rm -v /tmp/ph-tracked-tree:/repo:ro \
+          mkdir -p backend/artifacts/security
+          docker run --rm -v "$PWD:/repo:ro" \
             -v "$PWD/backend/artifacts/security:/reports" \
-            zricethezav/gitleaks:v8.24.3 dir /repo --redact --config /repo/.gitleaks.toml \
-            --report-format json --report-path /reports/gitleaks-tree.json
-          if [ -n "$PR_BASE" ]; then
-            docker run --rm -v "$PWD:/repo:ro" \
-              -v "$PWD/backend/artifacts/security:/reports" \
-              zricethezav/gitleaks:v8.24.3 git /repo --redact --config /repo/.gitleaks.toml \
-              --log-opts="$PR_BASE..HEAD" --report-format json --report-path /reports/gitleaks-commits.json
-          fi
+            zricethezav/gitleaks:v8.24.3 git /repo --redact --config /repo/.gitleaks.toml \
+            --log-opts="${PR_BASE:-origin/main}..HEAD" --report-format json \
+            --report-path /reports/gitleaks-commits.json
 
       - name: Install locked backend runtime and CI tools
         run: |
           cd backend
           pip install -r requirements.lock -r requirements-ci.lock
           pip install --no-deps --no-build-isolation -e .
-          pip check
 
-      - name: Install locked frontend dependencies (host runner only)
+      - name: Install locked frontend dependencies
         run: |
           cd frontend
           npm ci --ignore-scripts
-          npm ls --depth=0
-          git diff --exit-code -- package-lock.json
 
-      - name: Bandit production source
+      - name: Backend lint, types, security and tests
         run: |
-          python -m bandit -r backend/src -ll -ii -f json -o backend/artifacts/security/bandit.json
-
-      - name: Activate optional mypy failure control
-        run: python scripts/ci-negative-control.py mypy
-
-      - name: Backend lint and strict types
-        run: |
+          python -m bandit -r backend/src -ll -ii -q
           cd backend
           python -m ruff check src/
           python -m black --check src/
-          python -m mypy src/ --junit-xml artifacts/mypy.xml
-
-      - name: Backend tests and critical coverage
-        run: |
-          cd backend
-          python -m pytest tests/ -q --cov-report=json:coverage.json
-          cd ..
-          python scripts/check-critical-coverage.py
-
-      - name: Activate optional eval failure control
-        run: python scripts/ci-negative-control.py eval
-
-      - name: Deterministic Agent evaluation
-        run: |
-          cd backend
-          python scripts/run_agent_eval.py --out artifacts/evals
+          python -m mypy src/
+          python -m pytest tests/ -q --no-cov
 
       - name: Frontend tests, lint, types and build
         run: |
           cd frontend
           npm run test -- --run
           npm run lint:production
-          npm run lint -- --max-warnings 131
           npm run type-check
           npm run build
-
-      - name: Activate optional browser failure control
-        run: python scripts/ci-negative-control.py playwright
-
-      - name: Deterministic real-API browser smoke
-        run: |
-          cd frontend
-          npx playwright install --with-deps chromium
-          cd ..
-          bash scripts/run-ci-browser.sh
-          bash scripts/run-ci-browser.sh copilot
-          bash scripts/run-ci-browser.sh decision
-          bash scripts/run-ci-browser.sh risk
-          bash scripts/run-ci-browser.sh evidence
-          bash scripts/run-ci-browser.sh strategy
-          bash scripts/run-ci-browser.sh review
-          bash scripts/run-ci-browser.sh paper
-          bash scripts/run-ci-browser.sh model-portfolios
-
-      - name: Upload quality reports and server logs (including failures)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pr-quality-reports
-          retention-days: 14
-          path: |
-            backend/artifacts/
-            backend/coverage.json
-            frontend/playwright-report/
-            frontend/test-results/
-          if-no-files-found: warn

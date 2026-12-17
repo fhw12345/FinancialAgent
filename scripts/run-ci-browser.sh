@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 profile="${1:-hardening}"
-case "$profile" in hardening|copilot|decision|risk|evidence|strategy|review|paper|model-portfolios)  ;; *) echo 'Unknown browser profile' >&2; exit 2;; esac
+case "$profile" in hardening|copilot|unified-llm|decision|risk|evidence|strategy|review|paper|model-portfolios)  ;; *) echo 'Unknown browser profile' >&2; exit 2;; esac
 logs="backend/artifacts/browser/$profile"
 mkdir -p "$logs"
 # Preserve the previous lane's reports before Playwright replaces its output dirs.
@@ -62,6 +62,11 @@ else
   elif [[ "$profile" == risk ]]; then
     fixture=portfolio_risk_app
     suite=test:e2e:portfolio-risk
+  elif [[ "$profile" == unified-llm ]]; then
+    export LLM_PROVIDER=unified
+    export LLM_STATE_DIR="$auth_dir/llm"
+    fixture=unified_llm_app
+    suite=test:e2e:unified-llm
   elif [[ "$profile" == decision ]]; then
     fixture=decision_policy_app
     suite=test:e2e:decision-safety

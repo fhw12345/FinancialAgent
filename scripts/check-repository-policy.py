@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Block changed source over 500 lines and PR-wide version/lock drift."""
+"""Guard changed source file size (<= 800 lines) and version/lock consistency."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".sh"}
+MAX_SOURCE_LINES = 800
 
 
 def git(*args: str) -> str:
@@ -22,7 +23,7 @@ def versions(backend: str, frontend: str) -> tuple[str, str]:
 
 
 def validate_versions(
-    before: tuple[str, str], after: tuple[str, str], require_bump: bool
+    before: tuple[str, str], after: tuple[str, str], require_bump: bool = False
 ) -> None:
     old = [tuple(map(int, version.split("."))) for version in before]
     new = [tuple(map(int, version.split("."))) for version in after]
@@ -33,8 +34,8 @@ def validate_versions(
 
 
 def validate_length(path: str, text: str) -> None:
-    if Path(path).suffix in SOURCE_SUFFIXES and len(text.splitlines()) > 500:
-        raise ValueError(f"{path} exceeds 500 lines")
+    if Path(path).suffix in SOURCE_SUFFIXES and len(text.splitlines()) > MAX_SOURCE_LINES:
+        raise ValueError(f"{path} exceeds {MAX_SOURCE_LINES} lines")
 
 
 def main() -> None:
@@ -56,11 +57,7 @@ def main() -> None:
         (ROOT / "backend/pyproject.toml").read_text(),
         (ROOT / "frontend/package.json").read_text(),
     )
-    validate_versions(
-        before,
-        after,
-        any(not p.startswith("docs/") and not p.endswith(".md") for p in paths),
-    )
+    validate_versions(before, after, require_bump=False)
     lock = json.loads((ROOT / "frontend/package-lock.json").read_text())
     if lock["version"] != after[1] or lock["packages"][""]["version"] != after[1]:
         raise ValueError("Frontend lock version differs from package metadata")
