@@ -164,6 +164,17 @@ async def prompt(
 
 def provenance() -> ModelProvenance:
     settings = get_settings()
+    if settings.llm_provider == "unified":
+        from ..llm.context import current_llm_target
+
+        target = current_llm_target("portfolio_decisions")
+        return ModelProvenance(
+            prompt="portfolio-model-decision@2",
+            provider=target.provider,
+            model=target.model,
+            api=target.api,
+            routing_revision=target.routing_revision,
+        )
     if settings.llm_provider == "github_copilot":
         from ..copilot.context import current_profile
 

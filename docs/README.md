@@ -18,6 +18,7 @@ All current documentation describes the local single-user application.
 
 ## Agent and Features
 
+- [Unified Multi-Vendor LLM Provider & Role Routing Framework](features/unified-llm-provider-framework.md)
 - [Native GitHub Copilot Provider](features/native-github-copilot-provider.md)
 - [Copilot Multi-Vendor Models and Role Routing](features/copilot-multivendor-role-routing.md)
 

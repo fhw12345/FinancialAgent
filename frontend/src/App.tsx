@@ -5,6 +5,7 @@ import { EnhancedChatInterface } from "./components/EnhancedChatInterface";
 import EvaluationPage from "./pages/EvaluationPage";
 import HealthPage from "./pages/HealthPage";
 import InsightsPage from "./pages/InsightsPage";
+import ModelsPage from "./pages/ModelsPage";
 import PortfolioDashboard from "./pages/PortfolioDashboard";
 import HelpModal from "./components/HelpModal";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -12,7 +13,7 @@ import { LanguageSwitcher } from "./components/LanguageSwitcher";
 function App() {
   const { t } = useTranslation("common");
   const [activeTab, setActiveTab] = useState<
-    "health" | "chat" | "portfolio" | "insights" | "evaluation"
+    "health" | "models" | "chat" | "portfolio" | "insights" | "evaluation"
   >("portfolio");
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
@@ -54,6 +55,17 @@ function App() {
                 }`}
               >
                 {t("navigation.health")}
+              </button>
+              <button
+                data-testid="nav-models"
+                onClick={() => setActiveTab("models")}
+                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
+                  activeTab === "models"
+                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
+                    : "text-gray-700 hover:bg-gray-100/80"
+                }`}
+              >
+                {t("navigation.models")}
               </button>
               <button
                 data-testid="nav-chat"
@@ -110,7 +122,11 @@ function App() {
       </header>
 
       <main className="flex-1 mx-auto w-full">
-        {activeTab === "health" && <HealthPage />}
+        {activeTab === "health" && (
+          <HealthPage onOpenModels={() => setActiveTab("models")} />
+        )}
+
+        {activeTab === "models" && <ModelsPage />}
 
         {activeTab === "chat" && <EnhancedChatInterface />}
 

@@ -10,7 +10,7 @@
 | -------- | ------------------------------------------------ |
 | Backend  | Python 3.12 + FastAPI + MongoDB + Redis          |
 | Frontend | React 18 + TypeScript 5 + Vite + TailwindCSS     |
-| AI / LLM | LangChain + LangGraph + selectable Anthropic API |
+| AI / LLM | LangChain + LangGraph + unified multi-vendor LLM control plane (Claude / Gemini / OpenAI / GHC / Custom) |
 | Runtime  | Docker Compose (local only)                      |
 
 ## Local Development

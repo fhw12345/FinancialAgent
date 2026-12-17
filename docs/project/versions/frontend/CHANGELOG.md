@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-17
+
+### Models settings center with multi-vendor connections, role routing & effort
+
+- Adds dedicated top-level **Models** tab (`ModelsPage.tsx`, `ProviderCard.tsx`, `RoleRoutingTable.tsx`, `services/llm.ts`) for connecting official Claude, Gemini, OpenAI, GitHub Copilot, and custom OpenAI/Anthropic endpoints directly in the browser.
+- Supports global default `(provider, model, reasoning_effort)` plus independent cross-vendor model and reasoning-effort overrides across all 15 agent roles, with optimistic revision locking, per-role explicit connection probes, and disconnected-provider warnings.
+- Adds unit tests (`ModelsPage.test.tsx`) and real-browser Playwright E2E coverage (`e2e/unified-llm.spec.ts`) with curated screenshots under `docs/features/assets/unified-llm/`.
+
 ## [0.42.0] - 2026-10-12
 
 ### Post-cost target review contract and sizing receipts

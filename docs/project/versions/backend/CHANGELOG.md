@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-17
+
+### Unified multi-vendor LLM provider & role routing framework
+
+- Adds unified `LLM_PROVIDER=unified` control plane (`services/llm/`, `/api/llm/*`) supporting official Anthropic (Claude), Google Gemini, OpenAI, native GitHub Copilot (Device OAuth), and custom OpenAI/Anthropic-compatible endpoints in one private local SQLite store with CAS and automatic migration from legacy Copilot state.
+- Adds lazy `RoutedChatModel` proxy so singleton agents hot-pick UI routing changes on new runs without container restart, while freezing `(provider, model, generation, reasoning_effort)` inside an active tool loop and invalidating old runs on disconnect.
+- Adds per-model `reasoning_effort` validation and native protocol forwarding across Anthropic (`effort`), Gemini (`thinking_level`), GitHub Copilot (`reasoning.effort` / `reasoning_effort`), and OpenAI-compatible endpoints (`reasoning_effort`).
+- Adds `tests/test_unified_llm.py` and recorded real-stack E2E harness (`tests/e2e/unified_llm_app.py`, `docker-compose.unified-llm.yml`).
+
 ## [0.61.0] - 2026-10-12
 
 ### IDQ-001-D post-cost targets and truthful model risk inputs

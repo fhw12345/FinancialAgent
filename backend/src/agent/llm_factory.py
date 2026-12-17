@@ -13,7 +13,17 @@ from ..core.config import Settings, get_settings
 from ..core.exceptions import ConfigurationError
 from ..core.llm_roles import ROLE_MODEL_FIELDS
 
-LLMProvider = Literal["maestro", "anthropic", "copilot_reverse", "github_copilot"]
+LLMProvider = Literal[
+    "unified",
+    "maestro",
+    "anthropic",
+    "copilot_reverse",
+    "github_copilot",
+    "gemini",
+    "openai",
+    "custom_openai",
+    "custom_anthropic",
+]
 
 COPILOT_REVERSE_MODELS: dict[str, str] = {
     "deep_planner": "claude-opus-4.8",
@@ -52,6 +62,15 @@ def resolve_model(role: str, settings: Settings | None = None) -> str:
     """Resolve a role to a model for the selected provider."""
     settings = settings or get_settings()
 
+    if settings.llm_provider == "unified":
+        from ..services.llm.context import current_llm_target
+        from ..services.llm.types import LLMConfigError
+
+        try:
+            return current_llm_target(role).model
+        except LLMConfigError:
+            return "not-configured"
+
     if settings.llm_provider == "github_copilot":
         from ..services.copilot.context import current_profile
 
@@ -83,6 +102,35 @@ def resolve_route(
     settings = settings or get_settings()
     provider = settings.llm_provider
     model = resolve_model(role, settings)
+
+    if provider == "unified":
+        # Secrets are resolved only inside the provider adapter at inference time,
+        # never exposed through diagnostic routes or agent metadata.
+        from ..services.llm.context import current_llm_target
+        from ..services.llm.service import get_llm_service
+        from ..services.llm.types import OFFICIAL_BASE_URLS, LLMConfigError
+
+        try:
+            target = current_llm_target(role)
+            svc = get_llm_service()
+            if target.provider == "github_copilot":
+                base_url = svc.copilot.store.read().base_url
+            else:
+                rec = svc.store.read().provider_record(target.provider)
+                base_url = rec.base_url or OFFICIAL_BASE_URLS.get(target.provider, "")
+            return LLMRoute(
+                provider=target.provider,
+                base_url=base_url,
+                api_key="",
+                model=target.model,
+            )
+        except LLMConfigError:
+            return LLMRoute(
+                provider="unified",
+                base_url="",
+                api_key="",
+                model="not-configured",
+            )
 
     if provider == "github_copilot":
         # OAuth secrets are resolved only inside the native transport, never
@@ -131,7 +179,24 @@ def get_role_models(settings: Settings | None = None) -> dict[str, str]:
 
 
 def get_model_routing_metadata(roles: tuple[str, ...]) -> dict[str, Any]:
-    if get_settings().llm_provider != "github_copilot":
+    provider = get_settings().llm_provider
+    if provider == "unified":
+        from ..services.llm.context import current_llm_target, llm_routing_snapshot
+        from ..services.llm.types import LLMConfigError
+
+        snapshot = llm_routing_snapshot()
+        protocols: dict[str, str] = {}
+        for role in roles:
+            try:
+                target = current_llm_target(role)
+                protocols[role] = f"{target.provider}:{target.api}"
+            except LLMConfigError:
+                protocols[role] = "unconfigured"
+        return {
+            "model_routing_revision": snapshot.routing_revision,
+            "model_protocols": protocols,
+        }
+    if provider != "github_copilot":
         return {}
     from ..services.copilot.context import current_profile, routing_snapshot
 
@@ -149,8 +214,19 @@ def get_llm(
     streaming: bool = False,
     **kwargs: Any,
 ) -> BaseChatModel:
-    """Create a lazy native client or the existing Anthropic-compatible client."""
-    if get_settings().llm_provider == "github_copilot":
+    """Create a lazy routed/native client or the Anthropic-compatible client."""
+    provider = get_settings().llm_provider
+    if provider == "unified":
+        from .routed_chat_model import RoutedChatModel
+
+        return RoutedChatModel(
+            role=role,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            streaming=streaming,
+            timeout=float(kwargs.get("timeout", 180)),
+        )
+    if provider == "github_copilot":
         from .copilot_chat_model import CopilotChatModel
 
         return CopilotChatModel(

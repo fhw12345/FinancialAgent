@@ -1,0 +1,39 @@
+# Live unified multi-vendor LLM stack (real official/custom APIs, isolated local credentials).
+name: financialagent-unified-live
+services:
+  mongodb:
+    image: mongo:7.0
+    volumes: [mongo:/data/db]
+  redis:
+    image: redis:7.2-alpine
+  backend:
+    image: financialagent-backend:latest
+    environment:
+      ENVIRONMENT: development
+      LLM_PROVIDER: unified
+      LLM_STATE_DIR: /home/app/.financial-agent/llm
+      COPILOT_STATE_DIR: /home/app/.financial-agent/copilot
+      MONGODB_URL: mongodb://mongodb:27017/financial_agent
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: '["http://localhost:3015","http://127.0.0.1:3015"]'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend/src:/app/src:ro
+      - credentials:/home/app/.financial-agent
+    ports: ["127.0.0.1:18097:8000"]
+    depends_on: [mongodb, redis]
+  frontend:
+    image: financialagent-frontend:latest
+    environment:
+      VITE_API_URL: http://localhost:18097
+    volumes:
+      - ./frontend:/app
+      - dependencies:/app/node_modules
+    ports: ["127.0.0.1:3015:3000"]
+volumes:
+  credentials:
+  mongo:
+  dependencies:
+    external: true
+    name: financialagent-hardening_dependencies
