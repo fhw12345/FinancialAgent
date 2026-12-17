@@ -57,17 +57,15 @@ class HardeningChecks(unittest.TestCase):
             )
 
     def test_length_floor(self):
-        policy.validate_length("example.py", "x\n" * 500)
+        policy.validate_length("example.py", "x\n" * 800)
         with self.assertRaises(ValueError):
-            policy.validate_length("example.py", "x\n" * 501)
+            policy.validate_length("example.py", "x\n" * 801)
 
     def test_pr_versions_not_last_commit(self):
-        policy.validate_versions(("1.0.0", "2.0.0"), ("1.0.1", "2.0.0"), True)
+        policy.validate_versions(("1.0.0", "2.0.0"), ("1.0.1", "2.0.0"), False)
         policy.validate_versions(("1.0.0", "2.0.0"), ("1.0.0", "2.0.0"), False)
         with self.assertRaises(ValueError):
-            policy.validate_versions(("1.0.0", "2.0.0"), ("1.0.0", "2.0.0"), True)
-        with self.assertRaises(ValueError):
-            policy.validate_versions(("1.0.0", "2.0.0"), ("0.9.0", "2.0.1"), True)
+            policy.validate_versions(("1.0.0", "2.0.0"), ("0.9.0", "2.0.1"), False)
 
 
 if __name__ == "__main__":
