@@ -42,8 +42,9 @@ class MacroAnalyzer:
             )
 
             # 2. Optional Alpha Vantage economic indicators (only when API key is configured)
+            has_av_key = bool(getattr(self.market_service, "api_key", None))
             economic_indicators: dict[str, float] = {}
-            if include_indices and getattr(self.market_service, "api_key", ""):
+            if include_indices and has_av_key:
                 economic_indicators = await self._analyze_economic_indicators()
 
             vix_level = float(live_snapshot["vix_level"])
@@ -61,7 +62,7 @@ class MacroAnalyzer:
             )
 
             # Fallback to Alpha Vantage commodity proxy only if yfinance failed AND AV key exists
-            if not data_available and getattr(self.market_service, "api_key", ""):
+            if not data_available and has_av_key:
                 (
                     vix_level,
                     vix_interpretation,
