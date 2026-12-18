@@ -138,11 +138,12 @@ def format_analyst_positioning_markdown(
                 if u.get("from_grade")
                 else u.get("to_grade", "—")
             )
-            lines.append(f"| {u['date']} | {u['firm']} | {u['action']} | {grade_pair} |")
+            row_line = f"| {u['date']} | {u['firm']} | {u['action']} | {grade_pair} |"
+            lines.append(row_line)
         lines.append("")
 
-    source_line = f"Source: yfinance [YF-CONSENSUS-{symbol.upper()}-{today}] asof {asof}"
-    lines.append(source_line)
+    sym_u = symbol.upper()
+    lines.append(f"Source: yfinance [YF-CONSENSUS-{sym_u}-{today}] asof {asof}")
     return "\n".join(lines)
 
 
