@@ -98,7 +98,12 @@ async def get_portfolio_chat_history(
         # including numbered variants such as "NVDA, AI Analysis (2)").
         chat_query: dict[str, typing.Any] = {
             "$or": [
-                {"title": {"$regex": r"\sAnalysis(?:\s*\(\d+\))?$", "$options": "i"}},
+                {
+                    "title": {
+                        "$regex": r"\sAnalysis(?:\s*\(\d+\))?$",
+                        "$options": "i",
+                    }
+                },
                 {"title": "Portfolio Decisions"},
             ]
         }
