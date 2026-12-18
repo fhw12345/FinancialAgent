@@ -17,6 +17,7 @@ from typing import Any
 from src.services.alphavantage_market_data import AlphaVantageMarketDataService
 from src.services.alphavantage_response_formatter import AlphaVantageResponseFormatter
 
+from ..fmp_tools import create_fmp_tools
 from ..institutional_tools import create_institutional_tools
 from ..sec_edgar.tools import create_sec_edgar_tools
 from ..us_market_intelligence import create_us_market_intelligence_tools
@@ -61,11 +62,14 @@ def create_alpha_vantage_tools(
     # Technical tools (market_movers, copper_commodity, trend_indicator, momentum_indicator, volume_indicator)
     tools.extend(create_technical_tools(service, formatter))
 
-    # Institutional zero-key comps & earnings surprise tools
-    tools.extend(create_institutional_tools())
+    # Institutional zero-key comps (with Finnhub dynamic peers when configured)
+    tools.extend(create_institutional_tools(data_manager=data_manager))
 
     # Zero-key SEC EDGAR official filings, XBRL facts, and Form 4 tools
     tools.extend(create_sec_edgar_tools())
+
+    # Optional FMP tools (earnings call transcripts & product/geo segments)
+    tools.extend(create_fmp_tools())
 
     # Zero-key US consensus/short interest, options positioning, and macro regime
     fred_key = str(

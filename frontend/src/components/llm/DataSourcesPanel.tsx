@@ -114,8 +114,8 @@ export default function DataSourcesPanel() {
         </h2>
         <p className="mt-1 text-xs text-gray-600">
           {zh
-            ? "默认内置 Yahoo Finance + Google News RSS（零 Key 即用）。按需填入下方免费 API Key 可解锁实时盘中、内部人交易、FRED 流动性与更完整的 Insights 指标；Key 仅存本机后端私有目录。"
-            : "Yahoo Finance + Google News RSS work out of the box with zero keys. Add optional free API keys below for Finnhub quotes/insider trades, FRED liquidity, Alpha Vantage macro series, and Exa search."}
+            ? "默认内置 Yahoo Finance + SEC EDGAR + FRED 公开数据 + Google News RSS（零 Key 即用）。按需填入下方免费或可选 API Key 可解锁 Finnhub 实时行情与动态同行、Exa/Tavily/Brave 独立联网搜索、以及 FMP 财报电话会纪要；Key 仅存本机后端私有目录。"
+            : "Yahoo Finance, SEC EDGAR, public FRED CSV, and Google News RSS work out of the box with zero keys. Add optional API keys below for Finnhub real-time quotes/peers, Exa/Tavily/Brave independent web search, and FMP earnings call transcripts."}
         </p>
       </div>
 

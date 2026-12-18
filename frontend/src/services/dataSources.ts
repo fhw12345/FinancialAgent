@@ -5,7 +5,10 @@ export type DataSourceId =
   | "finnhub"
   | "fred"
   | "alpha_vantage"
-  | "exa";
+  | "exa"
+  | "tavily"
+  | "brave"
+  | "fmp";
 
 export interface DataSourceStatus {
   id: DataSourceId;
