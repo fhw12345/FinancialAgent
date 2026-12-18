@@ -249,7 +249,7 @@ async def test_workflow_routes_technical_concern_to_technical_subagent(
             )
         if "The debater raised concerns" in prompt:
             rebuttal_callers.append(name)
-            cid = "R1-C1" if "R1-C1" in prompt else "R1-C2"
+            cid = "R1-C1" if name == "technical" else "R1-C2"
             return (
                 '{"rebuttals":[{"concern_id":"'
                 + cid
