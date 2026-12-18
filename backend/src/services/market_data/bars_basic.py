@@ -31,17 +31,9 @@ class BarsBasicMixin(AlphaVantageBase):
             DataFrame with Open, High, Low, Close, Volume columns
         """
         if not self.api_key:
-            from .yfinance_bars import fetch_yfinance_bars
+            from .yfinance_bars import get_bars
 
-            yf_interval = {
-                "1min": "1m",
-                "5min": "5m",
-                "15min": "15m",
-                "30min": "30m",
-                "60min": "60m",
-            }.get(interval, "60m")
-            period = "5d" if yf_interval == "1m" else "1mo"
-            df = await fetch_yfinance_bars(symbol, interval=yf_interval, period=period)
+            df = await get_bars(symbol, granularity=interval, outputsize=outputsize)
             if not df.empty and df.index.tz is None:
                 df.index = df.index.tz_localize("America/New_York")
             return df
@@ -132,10 +124,9 @@ class BarsBasicMixin(AlphaVantageBase):
             DataFrame with Open, High, Low, Close, Volume columns (split-adjusted)
         """
         if not self.api_key:
-            from .yfinance_bars import fetch_yfinance_bars
+            from .yfinance_bars import get_bars
 
-            period = "2y" if outputsize == "full" else "6mo"
-            return await fetch_yfinance_bars(symbol, interval="1d", period=period)
+            return await get_bars(symbol, granularity="daily", outputsize=outputsize)
 
         try:
             response = await self.client.get(
