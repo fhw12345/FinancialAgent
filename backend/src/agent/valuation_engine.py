@@ -170,9 +170,7 @@ class DeterministicValuationSnapshot:
             lines.append(f"- **EPS Basis Guard**: {self.eps_sanity_note}")
 
         if self.scenarios:
-            basis_label = (
-                f" ({self.eps_basis_source})" if self.eps_basis_source else ""
-            )
+            basis_label = f" ({self.eps_basis_source})" if self.eps_basis_source else ""
             lines.append(
                 f"| Scenario{basis_label} | EPS Basis | Multiple | Implied Price | vs Spot |"
             )
@@ -268,15 +266,17 @@ def compute_deterministic_valuation(
                 use_trailing_anchor = True
                 eps_sanity_note = (
                     f"Yahoo forwardEps (${eps_fwd:,.2f}) diverges {fwd_ratio:.2f}x "
-                    f"from TTM EPS (${eps_ttm:,.2f}); fell back to TTM EPS for scenario anchoring."
+                    f"from TTM EPS (${eps_ttm:,.2f}); "
+                    "fell back to TTM EPS for scenario anchoring."
                 )
             else:
                 eps_basis = eps_fwd
                 eps_basis_source = "Forward EPS"
                 if fwd_ratio > 1.5 or fwd_ratio < 0.65:
                     eps_sanity_note = (
-                        f"Forward EPS (${eps_fwd:,.2f}) implies {(fwd_ratio - 1.0) * 100:+.0f}% "
-                        f"vs TTM EPS (${eps_ttm:,.2f}); verify consensus growth assumptions."
+                        f"Forward EPS (${eps_fwd:,.2f}) implies "
+                        f"{(fwd_ratio - 1.0) * 100:+.0f}% vs TTM EPS "
+                        f"(${eps_ttm:,.2f}); verify consensus growth assumptions."
                     )
         else:
             eps_basis = eps_fwd
