@@ -95,18 +95,45 @@ def create_finnhub_insider_tool(data_manager: object) -> list[typing.Any]:
         if not rows:
             return f"No recent insider transactions found for {symbol}."
 
-        lines = [f"{symbol} recent insider transactions ({len(rows)} rows):"]
-        for r in rows[:10]:
-            name = r.get("name") or r.get("Insider") or "?"
-            share = r.get("share") or r.get("Shares") or r.get("change") or "?"
-            code = (
-                r.get("transactionCode")
-                or r.get("Transaction")
-                or r.get("transaction_code")
-                or ""
+        # Best-effort SEC Form 4 enrichment (10b5-1 vs discretionary + 12mo pattern)
+        summary_line = ""
+        try:
+            from ..sec_edgar.form4 import Form4Client
+            from .insider_enrich import (
+                build_last_12mo_summary,
+                enrich_insider_rows,
+                render_enriched_row,
             )
-            date = _row_date_str(r)
-            lines.append(f"- [{date}] {name}: {share} shares ({code})")
+
+            async with Form4Client(timeout_sec=8.0) as f4_client:
+                f4_txs = await f4_client.fetch_recent_transactions(  # type: ignore[attr-defined]
+                    symbol, count=6
+                )
+            if f4_txs:
+                rows = enrich_insider_rows(rows, f4_txs)
+                summary_text = build_last_12mo_summary(f4_txs).render()
+                summary_line = f"12-Month Form 4 Pattern: {summary_text}"
+        except Exception as exc:
+            logger.debug("form4_enrichment_skipped", symbol=symbol, error=str(exc))
+            render_enriched_row = None  # type: ignore[assignment]
+
+        lines = [f"{symbol} recent insider transactions ({len(rows)} rows):"]
+        if summary_line:
+            lines.append(summary_line)
+        for r in rows[:10]:
+            if render_enriched_row is not None:
+                lines.append(render_enriched_row(r))
+            else:
+                name = r.get("name") or r.get("Insider") or "?"
+                share = r.get("share") or r.get("Shares") or r.get("change") or "?"
+                code = (
+                    r.get("transactionCode")
+                    or r.get("Transaction")
+                    or r.get("transaction_code")
+                    or ""
+                )
+                date = _row_date_str(r)
+                lines.append(f"- [{date}] {name}: {share} shares ({code})")
 
         # W3.5 provenance footnote. Provider attribution defaults to
         # "finnhub" (the primary in DataManager._fetch_insider_trades);

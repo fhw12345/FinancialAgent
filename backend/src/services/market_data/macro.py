@@ -385,13 +385,31 @@ class MacroMixin(AlphaVantageBase):
         Returns:
             DataFrame with date index and value (yield percentage) column
         """
-        try:
-            valid_maturities = ["3month", "2year", "5year", "7year", "10year", "30year"]
-            if maturity not in valid_maturities:
-                raise ValueError(
-                    f"Invalid maturity: {maturity}. Use one of: {', '.join(valid_maturities)}"
-                )
+        valid_maturities = ["3month", "2year", "5year", "7year", "10year", "30year"]
+        if maturity not in valid_maturities:
+            raise ValueError(
+                f"Invalid maturity: {maturity}. Use one of: {', '.join(valid_maturities)}"
+            )
 
+        if not self.api_key:
+            fred_series = {
+                "3month": "DGS3MO",
+                "2year": "DGS2",
+                "5year": "DGS5",
+                "7year": "DGS7",
+                "10year": "DGS10",
+                "30year": "DGS30",
+            }.get(maturity)
+            if fred_series:
+                from .fred import FREDService
+
+                fred = FREDService(api_key="")
+                try:
+                    return await fred.get_series(fred_series, days=365)
+                finally:
+                    await fred.close()
+
+        try:
             response = await self.client.get(
                 self.base_url,
                 params={

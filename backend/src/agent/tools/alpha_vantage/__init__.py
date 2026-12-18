@@ -18,6 +18,8 @@ from src.services.alphavantage_market_data import AlphaVantageMarketDataService
 from src.services.alphavantage_response_formatter import AlphaVantageResponseFormatter
 
 from ..institutional_tools import create_institutional_tools
+from ..sec_edgar.tools import create_sec_edgar_tools
+from ..us_market_intelligence import create_us_market_intelligence_tools
 from .fundamentals import create_fundamental_tools
 from .news import create_news_tools
 from .quotes import create_quote_tools
@@ -61,5 +63,21 @@ def create_alpha_vantage_tools(
 
     # Institutional zero-key comps & earnings surprise tools
     tools.extend(create_institutional_tools())
+
+    # Zero-key SEC EDGAR official filings, XBRL facts, and Form 4 tools
+    tools.extend(create_sec_edgar_tools())
+
+    # Zero-key US consensus/short interest, options positioning, and macro regime
+    fred_key = str(
+        getattr(getattr(service, "settings", None), "fred_api_key", "") or ""
+    )
+    redis_cache = getattr(data_manager, "_cache", None) if data_manager else None
+    tools.extend(
+        create_us_market_intelligence_tools(
+            data_manager=data_manager,
+            fred_api_key=fred_key,
+            redis_cache=redis_cache,
+        )
+    )
 
     return tools

@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..tools.exa_tools import create_exa_tools
+from ..tools.sec_edgar.tools import create_sec_edgar_tools
 from ..tools.yfinance_tools import create_yfinance_tools
 from . import _SKILLS_ROOT, DeepSubAgent, SubAgentConfig, create_deep_subagent
 
@@ -89,6 +90,8 @@ Use them to cross-verify claims — don't trust the research at face value.
 Your tools:
 - fetch_yfinance_news: Get news and financial stats from Yahoo Finance
 - search_web_exa: Search the web for lawsuits, regulation, analyst reports
+- get_sec_filings_and_facts: Cross-check audited 10-K/10-Q/8-K filings and XBRL facts on sec.gov
+- get_sec_insider_form4: Verify Form 4 insider selling (10b5-1 vs discretionary) on sec.gov
 
 Your skills allow you to:
 - FACT CHECK: Verify if claims are actually true against independent data
@@ -110,8 +113,10 @@ respond with exactly: "{TERMINATION_SIGNAL}"
 
     # Independent tools only — NOT Alpha Vantage
     debater_tools = create_yfinance_tools()
-    # W7: web search is now free (yfinance.news + Google News RSS), always wired
+    # W7: web search (Exa/Tavily/Brave when configured, or free RSS fallback)
     debater_tools.extend(create_exa_tools(api_key=exa_api_key))
+    # Authoritative SEC EDGAR primary filings & Form 4 for genuine cross-verification
+    debater_tools.extend(create_sec_edgar_tools())
 
     return create_deep_subagent(
         config=config,
