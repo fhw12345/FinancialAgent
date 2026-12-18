@@ -9,7 +9,6 @@ from typing import Any
 import structlog
 
 from .base import AlphaVantageBase
-
 from .yfinance_options import fetch_yfinance_options
 
 logger = structlog.get_logger()
