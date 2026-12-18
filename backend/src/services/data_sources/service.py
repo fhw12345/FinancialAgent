@@ -254,7 +254,10 @@ class DataSourcesService:
         if registry is not None:
             from ..market_data.fred import FREDService
 
-            fred_svc = FREDService(api_key=fred_key) if fred_key else None
+            fred_svc = FREDService(
+                api_key=fred_key or "",
+                redis_cache=getattr(registry, "redis_cache", None),
+            )
             registry.fred_service = fred_svc
             if getattr(registry, "market_service", None) is not None:
                 registry.market_service.api_key = av_key

@@ -30,6 +30,14 @@ class BarsBasicMixin(AlphaVantageBase):
         Returns:
             DataFrame with Open, High, Low, Close, Volume columns
         """
+        if not self.api_key:
+            from .yfinance_bars import get_bars
+
+            df = await get_bars(symbol, granularity=interval, outputsize=outputsize)
+            if not df.empty and df.index.tz is None:
+                df.index = df.index.tz_localize("America/New_York")
+            return df
+
         try:
             response = await self.client.get(
                 self.base_url,
@@ -115,6 +123,11 @@ class BarsBasicMixin(AlphaVantageBase):
         Returns:
             DataFrame with Open, High, Low, Close, Volume columns (split-adjusted)
         """
+        if not self.api_key:
+            from .yfinance_bars import get_bars
+
+            return await get_bars(symbol, granularity="daily", outputsize=outputsize)
+
         try:
             response = await self.client.get(
                 self.base_url,

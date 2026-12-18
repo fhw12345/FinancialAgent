@@ -88,6 +88,13 @@ class InsightsCategoryRegistry:
         self.settings = settings
         self.redis_cache = redis_cache
         self.market_service = market_service
+        if fred_service is None:
+            from ..market_data.fred import FREDService
+
+            fred_service = FREDService(
+                api_key=getattr(settings, "fred_api_key", "") or "",
+                redis_cache=redis_cache,
+            )
         self.fred_service = fred_service
         self._instances: dict[str, InsightCategoryBase] = {}
 

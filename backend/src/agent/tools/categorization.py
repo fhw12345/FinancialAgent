@@ -34,13 +34,18 @@ TOOL_CATEGORIES: dict[str, str] = {
     "search_ticker": "financial",
     "get_peer_comparison": "financial",
     "get_earnings_surprises": "financial",
-    # Market Insights Tools
+    "get_sec_filings_and_facts": "financial",
+    "get_sec_insider_form4": "financial",
+    "get_analyst_consensus_and_positioning": "financial",
+    # Market Insights & Macro Regime Tools
     "list_insight_categories": "insights",
     "get_insight_category": "insights",
     "get_insight_metric": "insights",
     "get_insight_trend": "insights",
+    "get_macro_regime": "insights",
     # Options Tools
     "get_put_call_ratio": "options",
+    "get_options_positioning": "options",
     # Commodities Tools
     "get_copper_commodity": "commodities",
     # Independent Verification Tools (debater only)
@@ -117,9 +122,9 @@ def get_tools_for_subagent(
 
     # Map sub-agent types to categories they can use
     subagent_categories: dict[str, list[str]] = {
-        "technical": ["technical"],
-        "news": ["news"],
-        "financial": ["financial", "insights"],
+        "technical": ["technical", "options"],
+        "news": ["news", "insights"],
+        "financial": ["financial", "insights", "options"],
         "debater": ["independent"],  # Independent sources only — NOT Alpha Vantage
     }
 
