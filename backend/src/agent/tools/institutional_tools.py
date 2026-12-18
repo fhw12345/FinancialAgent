@@ -110,6 +110,7 @@ def resolve_peer_symbols(
     *,
     peers: str = "",
     sector: str | None = None,
+    dynamic_peers: list[str] | None = None,
 ) -> list[str]:
     """Resolve up to 4 comparable tickers excluding the primary symbol."""
     primary = symbol.strip().upper()
@@ -121,6 +122,14 @@ def resolve_peer_symbols(
         ]
         deduped = [t for t in dict.fromkeys(custom) if t != primary]
         return deduped[:5]
+    if dynamic_peers:
+        cleaned = [
+            t.strip().upper()
+            for t in dynamic_peers
+            if t and t.strip().upper() != primary and "." not in t
+        ]
+        if cleaned:
+            return list(dict.fromkeys(cleaned))[:4]
     if primary in CURATED_PEERS:
         return list(CURATED_PEERS[primary])[:4]
     if sector and sector in SECTOR_FALLBACK_PEERS:
@@ -272,7 +281,11 @@ def format_earnings_surprises_markdown(
     return "\n".join(lines)
 
 
-def _fetch_peer_comparison_sync(symbol: str, peers: str = "") -> str:
+def _fetch_peer_comparison_sync(
+    symbol: str,
+    peers: str = "",
+    dynamic_peers: list[str] | None = None,
+) -> str:
     clean_symbol = symbol.strip().upper()
     primary_info: dict[str, Any] = {}
     try:
@@ -281,7 +294,12 @@ def _fetch_peer_comparison_sync(symbol: str, peers: str = "") -> str:
         logger.warning("peer_primary_info_failed", symbol=clean_symbol, error=str(exc))
 
     sector = str(primary_info.get("sector") or "") or None
-    peer_tickers = resolve_peer_symbols(clean_symbol, peers=peers, sector=sector)
+    peer_tickers = resolve_peer_symbols(
+        clean_symbol,
+        peers=peers,
+        sector=sector,
+        dynamic_peers=dynamic_peers,
+    )
     rows: list[dict[str, Any]] = [_extract_peer_row(clean_symbol, primary_info)]
 
     for peer in peer_tickers:
@@ -378,7 +396,9 @@ def _fetch_earnings_surprises_sync(symbol: str) -> str:
     )
 
 
-def create_institutional_tools() -> list[typing.Any]:
+def create_institutional_tools(
+    data_manager: Any | None = None,
+) -> list[typing.Any]:
     """Create zero-key institutional analysis tools for ReAct & Deep Research."""
 
     @tool
@@ -387,15 +407,32 @@ def create_institutional_tools() -> list[typing.Any]:
 
         Returns a side-by-side Markdown comps table (Price, Market Cap, Trailing P/E,
         Forward P/E, Revenue Growth, Gross Margin, Operating Margin, FCF Yield) plus
-        relative valuation vs peer median. Uses curated peers automatically if
-        ``peers`` is omitted.
+        relative valuation vs peer median. Uses Finnhub dynamic peers when configured,
+        otherwise curated/sector peers automatically if ``peers`` is omitted.
 
         Args:
             symbol: Target stock ticker (e.g., "NVDA", "AAPL", "CAT")
             peers: Optional comma-separated peer tickers (e.g., "AMD,AVGO,TSM")
         """
         try:
-            return await asyncio.to_thread(_fetch_peer_comparison_sync, symbol, peers)
+            dynamic_peers: list[str] | None = None
+            if not peers.strip() and data_manager is not None:
+                fh_svc = getattr(data_manager, "_finnhub_service", None)
+                if fh_svc is not None and hasattr(fh_svc, "fetch_peers"):
+                    try:
+                        dynamic_peers = await fh_svc.fetch_peers(symbol)
+                    except Exception as exc:
+                        logger.debug(
+                            "finnhub_dynamic_peers_failed",
+                            symbol=symbol,
+                            error=str(exc),
+                        )
+            return await asyncio.to_thread(
+                _fetch_peer_comparison_sync,
+                symbol,
+                peers,
+                dynamic_peers,
+            )
         except Exception as exc:
             logger.warning("get_peer_comparison_failed", symbol=symbol, error=str(exc))
             return f"Peer comparison unavailable for {symbol.upper()}: {exc}"

@@ -141,3 +141,43 @@ class FinnhubService:
         if not isinstance(data, list):
             return []
         return data
+
+    async def fetch_peers(self, symbol: str) -> list[str]:
+        """GET /stock/peers — dynamic same-industry US peers."""
+        body = await self._get("/stock/peers", {"symbol": symbol.upper()})
+        if not isinstance(body, list):
+            return []
+        clean_sym = symbol.upper()
+        out: list[str] = []
+        for item in body:
+            if not isinstance(item, str):
+                continue
+            tok = item.strip().upper()
+            if tok and tok != clean_sym and "." not in tok:
+                out.append(tok)
+        return list(dict.fromkeys(out))
+
+    async def fetch_recommendations(self, symbol: str) -> list[dict[str, Any]]:
+        """GET /stock/recommendation — monthly analyst rating trends."""
+        body = await self._get("/stock/recommendation", {"symbol": symbol.upper()})
+        if not isinstance(body, list):
+            return []
+        return [item for item in body if isinstance(item, dict)]
+
+    async def fetch_earnings_calendar(
+        self,
+        symbol: str,
+        from_date: str,
+        to_date: str,
+    ) -> list[dict[str, Any]]:
+        """GET /calendar/earnings — upcoming & recent earnings calendar."""
+        body = await self._get(
+            "/calendar/earnings",
+            {"symbol": symbol.upper(), "from": from_date, "to": to_date},
+        )
+        if not isinstance(body, dict):
+            return []
+        cal = body.get("earningsCalendar")
+        if not isinstance(cal, list):
+            return []
+        return [item for item in cal if isinstance(item, dict)]

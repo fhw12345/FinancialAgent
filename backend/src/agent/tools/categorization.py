@@ -37,6 +37,8 @@ TOOL_CATEGORIES: dict[str, str] = {
     "get_sec_filings_and_facts": "financial",
     "get_sec_insider_form4": "financial",
     "get_analyst_consensus_and_positioning": "financial",
+    "get_earnings_call_transcript": "financial",
+    "get_revenue_segments": "financial",
     # Market Insights & Macro Regime Tools
     "list_insight_categories": "insights",
     "get_insight_category": "insights",

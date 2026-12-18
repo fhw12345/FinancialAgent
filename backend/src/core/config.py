@@ -112,6 +112,15 @@ class Settings(BaseSettings):
     exa_api_key: str = (
         ""  # Exa search key for debater independent verification (free 1k/mo, dashboard.exa.ai)
     )
+    tavily_api_key: str = (
+        ""  # Tavily search key for debater independent web search (free 1k/mo, tavily.com)
+    )
+    brave_api_key: str = (
+        ""  # Brave Search API key for debater independent web search (free 2k/mo, brave.com/search/api)
+    )
+    fmp_api_key: str = (
+        ""  # Financial Modeling Prep key (optional: earnings call transcripts & segment revenue)
+    )
     finnhub_api_key: str = (
         ""  # Finnhub key (free 60/min, register at finnhub.io). Primary for quote/news/insider.
     )

@@ -18,7 +18,15 @@ from pydantic import BaseModel, Field, SecretStr
 
 from ...core.config import get_settings
 
-DataSourceId = Literal["finnhub", "fred", "alpha_vantage", "exa"]
+DataSourceId = Literal[
+    "finnhub",
+    "fred",
+    "alpha_vantage",
+    "exa",
+    "tavily",
+    "brave",
+    "fmp",
+]
 
 DATA_SOURCE_SPECS: dict[DataSourceId, dict[str, str]] = {
     "finnhub": {
@@ -27,15 +35,18 @@ DATA_SOURCE_SPECS: dict[DataSourceId, dict[str, str]] = {
         "env_var": "FINNHUB_API_KEY",
         "signup_url": "https://finnhub.io/register",
         "tier": "Free (60 req/min)",
-        "capabilities": "Real-time quotes, company news, insider transactions",
+        "capabilities": (
+            "Real-time quotes, news, insider trades, dynamic peers, "
+            "analyst ratings & earnings calendar"
+        ),
     },
     "fred": {
         "label": "FRED (Federal Reserve Economic Data)",
         "settings_attr": "fred_api_key",
         "env_var": "FRED_API_KEY",
         "signup_url": "https://fred.stlouisfed.org/docs/api/api_key.html",
-        "tier": "Free",
-        "capabilities": "SOFR, EFFR, Reverse Repo (RRP) liquidity metrics for Insights",
+        "tier": "Free (CSV fallback built-in)",
+        "capabilities": "SOFR, EFFR, Reverse Repo (RRP), yield curve & credit spreads",
     },
     "alpha_vantage": {
         "label": "Alpha Vantage",
@@ -51,7 +62,33 @@ DATA_SOURCE_SPECS: dict[DataSourceId, dict[str, str]] = {
         "env_var": "EXA_API_KEY",
         "signup_url": "https://dashboard.exa.ai",
         "tier": "Free (1,000 searches/mo)",
-        "capabilities": "Independent web & SEC filing search for Deep Research debater",
+        "capabilities": "Independent web & litigation search for Deep Research debater",
+    },
+    "tavily": {
+        "label": "Tavily Search",
+        "settings_attr": "tavily_api_key",
+        "env_var": "TAVILY_API_KEY",
+        "signup_url": "https://app.tavily.com",
+        "tier": "Free (1,000 searches/mo)",
+        "capabilities": "AI-optimized independent web search for Deep Research debater",
+    },
+    "brave": {
+        "label": "Brave Search",
+        "settings_attr": "brave_api_key",
+        "env_var": "BRAVE_API_KEY",
+        "signup_url": "https://api.search.brave.com/register",
+        "tier": "Free (2,000 searches/mo)",
+        "capabilities": "Independent web search fallback for Deep Research debater",
+    },
+    "fmp": {
+        "label": "Financial Modeling Prep (FMP)",
+        "settings_attr": "fmp_api_key",
+        "env_var": "FMP_API_KEY",
+        "signup_url": "https://site.financialmodelingprep.com/developer/docs",
+        "tier": "Optional (Free/Starter)",
+        "capabilities": (
+            "Earnings call transcripts & product/geographic revenue segments"
+        ),
     },
 }
 
@@ -355,6 +392,63 @@ class DataSourcesService:
                             "id": source_id,
                             "ok": True,
                             "detail": "Exa Search verified",
+                        }
+                    return {
+                        "id": source_id,
+                        "ok": False,
+                        "detail": f"HTTP {r.status_code}",
+                    }
+                if source_id == "tavily":
+                    r = await client.post(
+                        "https://api.tavily.com/search",
+                        json={
+                            "api_key": key_val,
+                            "query": "AAPL stock",
+                            "max_results": 1,
+                        },
+                    )
+                    if r.status_code == 200 and "results" in r.json():
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "Tavily Search verified",
+                        }
+                    return {
+                        "id": source_id,
+                        "ok": False,
+                        "detail": f"HTTP {r.status_code}",
+                    }
+                if source_id == "brave":
+                    r = await client.get(
+                        "https://api.search.brave.com/res/v1/web/search",
+                        headers={
+                            "X-Subscription-Token": key_val,
+                            "Accept": "application/json",
+                        },
+                        params={"q": "AAPL stock", "count": 1},
+                    )
+                    if r.status_code == 200 and "web" in r.json():
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "Brave Search verified",
+                        }
+                    return {
+                        "id": source_id,
+                        "ok": False,
+                        "detail": f"HTTP {r.status_code}",
+                    }
+                if source_id == "fmp":
+                    r = await client.get(
+                        "https://financialmodelingprep.com/stable/profile",
+                        params={"symbol": "AAPL", "apikey": key_val},
+                    )
+                    body = r.json() if r.status_code == 200 else None
+                    if r.status_code == 200 and isinstance(body, list) and body:
+                        return {
+                            "id": source_id,
+                            "ok": True,
+                            "detail": "FMP API verified",
                         }
                     return {
                         "id": source_id,
