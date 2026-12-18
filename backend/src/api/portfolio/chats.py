@@ -98,12 +98,7 @@ async def get_portfolio_chat_history(
         # including numbered variants such as "NVDA, AI Analysis (2)").
         chat_query: dict[str, typing.Any] = {
             "$or": [
-                {
-                    "title": {
-                        "$regex": r"\sAnalysis(?:\s*\(\d+\))?$",
-                        "$options": "i",
-                    }
-                },
+                {"title": {"$regex": r"\sAnalysis(?:\s*\(\d+\))?$", "$options": "i"}},
                 {"title": "Portfolio Decisions"},
             ]
         }
@@ -244,10 +239,9 @@ async def get_portfolio_chat_detail(
         if parsed_group is not None:
             parent_chat_id, first_id, last_id = parsed_group
             messages_coll = mongodb.get_collection("messages")
+            query = {"chat_id": parent_chat_id, "role": "assistant"}
             all_msgs = (
-                await messages_coll.find(
-                    {"chat_id": parent_chat_id, "role": "assistant"}
-                )
+                await messages_coll.find(query)
                 .sort("timestamp", 1)
                 .to_list(length=None)
             )
@@ -342,10 +336,9 @@ async def delete_portfolio_chat(
         if parsed_group is not None:
             parent_chat_id, first_id, last_id = parsed_group
             messages_coll = mongodb.get_collection("messages")
+            query = {"chat_id": parent_chat_id, "role": "assistant"}
             all_msgs = (
-                await messages_coll.find(
-                    {"chat_id": parent_chat_id, "role": "assistant"}
-                )
+                await messages_coll.find(query)
                 .sort("timestamp", 1)
                 .to_list(length=None)
             )
