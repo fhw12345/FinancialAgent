@@ -11,15 +11,20 @@ import {
   type RiskPolicy,
 } from "../../services/portfolioRisk";
 import { RiskReceipt } from "./RiskReceipt";
-const fields: readonly [keyof RiskPolicy, string][] = [
-  ["max_position_weight", "Max position / 单股上限 (0–1 equity)"],
-  ["max_sector_weight", "Max sector / 行业上限 (0–1 equity)"],
-  ["min_cash_weight", "Min cash / 现金下限 (0–1 equity)"],
-  ["max_turnover", "Max turnover / 换手上限 (0–2 equity)"],
-  ["risk_per_trade_weight", "Risk per trade / 单笔止损预算 (0–1 equity)"],
-  ["lot_size", "Share lot / 股数步长 (0.000001–1)"],
-  ["fee_bps", "Fees / 手续费 bps"],
-  ["slippage_bps", "Slippage / 滑点 bps"],
+import { useLocaleText } from "../../utils/i18n/localeText";
+const fields: readonly [keyof RiskPolicy, string, string][] = [
+  ["max_position_weight", "Max position (0–1 equity)", "单股上限 (0–1 权益)"],
+  ["max_sector_weight", "Max sector (0–1 equity)", "行业上限 (0–1 权益)"],
+  ["min_cash_weight", "Min cash (0–1 equity)", "现金下限 (0–1 权益)"],
+  ["max_turnover", "Max turnover (0–2 equity)", "换手上限 (0–2 权益)"],
+  [
+    "risk_per_trade_weight",
+    "Risk per trade (0–1 equity)",
+    "单笔止损预算 (0–1 权益)",
+  ],
+  ["lot_size", "Share lot (0.000001–1)", "股数步长 (0.000001–1)"],
+  ["fee_bps", "Fees (bps)", "手续费 (bps)"],
+  ["slippage_bps", "Slippage (bps)", "滑点 (bps)"],
 ];
 function PolicyForm({
   state,
@@ -28,6 +33,7 @@ function PolicyForm({
   state: PolicyState;
   onSaved: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [confirmed, setConfirmed] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const mutation = useMutation({
@@ -53,13 +59,14 @@ function PolicyForm({
       className="space-y-2"
     >
       <p className="text-xs text-amber-900">
-        Confirm your own limits. No defaults are inferred from risk tolerance.
-        Preview policy only; Stage A remains non-actionable. /
-        请自行填写限额，仅用于预览，不开放批准。
+        {bi(
+          "Confirm your own limits. No defaults are inferred from risk tolerance. Preview policy only; Stage A remains non-actionable.",
+          "请自行填写限额，不会从风险偏好自动推导默认值；仅用于预览，不开放自动批准。",
+        )}
       </p>
-      {fields.map(([key, label]) => (
+      {fields.map(([key, enLabel, zhLabel]) => (
         <label key={key} className="block text-xs">
-          {label}
+          {bi(enLabel, zhLabel)}
           <input
             data-testid={`risk-policy-${key}`}
             name={key}
@@ -83,25 +90,29 @@ function PolicyForm({
           checked={confirmed}
           onChange={(e) => setConfirmed(e.target.checked)}
         />{" "}
-        I confirm these preview limits / 确认上述预览限额
+        {bi("I confirm these preview limits", "我确认上述预览限额")}
       </label>
       <button
         type="submit"
+        data-testid="confirm-risk-policy"
         disabled={!confirmed || mutation.isPending}
         className="rounded border px-3 py-1 disabled:opacity-50"
       >
-        Confirm risk policy
+        {bi("Confirm risk policy", "确认风控限额")}
       </button>
       {(invalid || mutation.error) && (
         <p role="alert">
-          Policy not saved. Check values or reload after a revision conflict. /
-          未保存，请检查数值或重新加载版本。
+          {bi(
+            "Policy not saved. Check values or reload after a revision conflict.",
+            "未保存，请检查数值或在版本冲突后重新加载。",
+          )}
         </p>
       )}
     </form>
   );
 }
 export function PortfolioRiskPanel() {
+  const { bi } = useLocaleText();
   const client = useQueryClient();
   const [showPolicy, setShowPolicy] = useState(false);
   const risk = useQuery({
@@ -123,10 +134,12 @@ export function PortfolioRiskPanel() {
       className="rounded border bg-white p-3 space-y-3"
       data-testid="portfolio-risk-panel"
     >
-      <h3 className="font-semibold">Portfolio risk / 组合风险</h3>
+      <h3 className="font-semibold">{bi("Portfolio risk", "组合风险")}</h3>
       <p className="text-xs">
-        Daily-close snapshot, not a live execution price /
-        日收盘快照，不是实时成交价
+        {bi(
+          "Daily-close snapshot, not a live execution price",
+          "日收盘快照，并非实时成交价",
+        )}
       </p>
       <button
         data-testid="refresh-portfolio-risk"
@@ -134,23 +147,28 @@ export function PortfolioRiskPanel() {
         onClick={() => refresh.mutate()}
         className="rounded border px-3 py-1"
       >
-        {refresh.isPending ? "Calculating…" : "Refresh risk / 刷新风险"}
+        {refresh.isPending
+          ? bi("Calculating…", "计算中…")
+          : bi("Refresh risk", "刷新风险")}
       </button>
       {(risk.error || refresh.error) && (
         <p role="alert">
-          Risk unavailable. No zero-risk fallback. /
-          风险不可用，不代表风险为零。
+          {bi(
+            "Risk unavailable. No zero-risk fallback.",
+            "风险数据不可用，不代表风险为零。",
+          )}
         </p>
       )}
       {risk.data && <RiskReceipt review={risk.data} />}
       {!risk.data && !risk.isLoading && (
-        <p>No risk snapshot yet / 尚无风险快照</p>
+        <p>{bi("No risk snapshot yet", "尚无风险快照")}</p>
       )}
       <button
+        data-testid="toggle-risk-policy"
         onClick={() => setShowPolicy((v) => !v)}
         className="rounded border px-3 py-1"
       >
-        Risk preview policy / 预览限额
+        {bi("Risk preview policy", "预览限额政策")}
       </button>
       {showPolicy && policy.data && (
         <PolicyForm
@@ -163,7 +181,12 @@ export function PortfolioRiskPanel() {
         />
       )}
       {showPolicy && policy.error && (
-        <p role="alert">Policy unavailable; no allocation enabled.</p>
+        <p role="alert">
+          {bi(
+            "Policy unavailable; no allocation enabled.",
+            "限额政策不可用，未启用配仓。",
+          )}
+        </p>
       )}
     </section>
   );

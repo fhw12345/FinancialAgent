@@ -1,18 +1,27 @@
 import type { ModelDecisionRecord } from "../../services/modelDecisionSchema";
-const labels: Record<string, string> = {
-  BUY: "BUY / 建仓",
-  ADD: "ADD / 增持",
-  REDUCE: "REDUCE / 减仓",
-  SELL: "SELL / 清仓",
-  HOLD: "HOLD / WAIT · 维持",
-};
-const pct = (value: number | null) =>
-  value === null ? "unchanged / 不变" : `${(value * 100).toFixed(2)}%`;
+import { useLocaleText } from "../../utils/i18n/localeText";
+
+const ACTION_LABELS = new Map<string, { en: string; zh: string }>([
+  ["BUY", { en: "BUY", zh: "建仓 (BUY)" }],
+  ["ADD", { en: "ADD", zh: "增持 (ADD)" }],
+  ["REDUCE", { en: "REDUCE", zh: "减仓 (REDUCE)" }],
+  ["SELL", { en: "SELL", zh: "清仓 (SELL)" }],
+  ["HOLD", { en: "HOLD / WAIT", zh: "维持观望 (HOLD)" }],
+]);
+
 export function ModelDecisionReceipt({
   record,
 }: {
   record: ModelDecisionRecord;
 }) {
+  const { isZh, bi } = useLocaleText();
+  const pct = (value: number | null) =>
+    value === null ? bi("unchanged", "不变") : `${(value * 100).toFixed(2)}%`;
+  const actionLabel = (action: string) => {
+    const entry = ACTION_LABELS.get(action);
+    if (!entry) return action;
+    return isZh ? entry.zh : entry.en;
+  };
   return (
     <div
       data-testid="model-decision"
@@ -20,17 +29,17 @@ export function ModelDecisionReceipt({
       className="space-y-2 rounded border border-indigo-300 p-2 text-sm"
     >
       <p className="font-semibold">
-        Model recommendation / 模型投资决策（建议）· {record.status}
+        {bi("Model recommendation", "模型投资决策（建议）")} · {record.status}
       </p>
       <p className="text-xs text-gray-600">
         {record.provenance
           ? `${record.provenance.model} · ${record.provenance.prompt} · ${record.provenance.provider}`
-          : "No model output recorded"}{" "}
+          : bi("No model output recorded", "尚无模型输出记录")}{" "}
         · {record.created_at.slice(0, 19)}
       </p>
       {record.error_code && (
         <p role="alert" className="text-red-700">
-          Model call failed / 调用失败: {record.error_code}
+          {bi("Model call failed:", "模型调用失败：")} {record.error_code}
         </p>
       )}
       {record.output?.decisions.map((d) => (
@@ -42,32 +51,37 @@ export function ModelDecisionReceipt({
         >
           <p>
             <strong className="font-mono">{d.symbol}</strong> ·{" "}
-            <strong>{labels[d.action] ?? d.action}</strong> · target / 目标仓位{" "}
-            {pct(d.target_weight)}
+            <strong>{actionLabel(d.action)}</strong> ·{" "}
+            {bi("target", "目标仓位")} {pct(d.target_weight)}
           </p>
           <p>{d.rationale}</p>
           {d.key_risks.length > 0 && (
-            <p className="text-xs">Risks / 风险: {d.key_risks.join("; ")}</p>
+            <p className="text-xs">
+              {bi("Risks:", "主要风险：")} {d.key_risks.join("; ")}
+            </p>
           )}
           {d.review_triggers.length > 0 && (
             <p className="text-xs">
-              Re-evaluate when / 重新评估条件: {d.review_triggers.join("; ")}
+              {bi("Re-evaluate when:", "重新评估条件：")}{" "}
+              {d.review_triggers.join("; ")}
             </p>
           )}
           <p className="break-all text-xs text-gray-500">
-            Evidence / 证据: {d.evidence_ids.join(", ") || "none / 无"}
+            {bi("Evidence:", "依据证据：")}{" "}
+            {d.evidence_ids.join(", ") || bi("none", "无")}
           </p>
         </div>
       ))}
       {record.output && (
         <p className="text-xs">
-          Summary / 总结: {record.output.portfolio_summary}
+          {bi("Summary:", "组合总结：")} {record.output.portfolio_summary}
         </p>
       )}
       <p className="text-xs text-amber-900">
-        Recommendation only. Code checks every limit and never resizes it; you
-        decide. No order or simulated fill. /
-        仅为建议：代码校验但不改写，由你决定，不下单。
+        {bi(
+          "Recommendation only. Code checks every limit and never resizes it; you decide. No order or simulated fill.",
+          "仅为模型建议：代码逐项校验但不改写仓位，由您最终决定，不执行下单或模拟成交。",
+        )}
       </p>
     </div>
   );

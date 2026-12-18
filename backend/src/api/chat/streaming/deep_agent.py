@@ -53,17 +53,27 @@ def _compile_partial_deep_report(
     events: list[dict[str, Any]],
     *,
     reason_banner: str,
+    language: str = "en",
 ) -> str:
     """Assemble completed specialist subagent reports from collected Deep events.
 
     Ensures users do not lose completed Phase-1 research (technical, news,
     financial) if a later debate/verdict stage times out, errors, or is cancelled.
     """
-    section_titles = {
-        "technical_analyst": "Technical Analysis (Completed)",
-        "news_analyst": "News & Sentiment Analysis (Completed)",
-        "financial_analyst": "Fundamental Analysis (Completed)",
-    }
+    is_zh = str(language).lower().startswith("zh")
+    section_titles = (
+        {
+            "technical_analyst": "技术面分析（已完成）",
+            "news_analyst": "新闻与情绪分析（已完成）",
+            "financial_analyst": "基本面分析（已完成）",
+        }
+        if is_zh
+        else {
+            "technical_analyst": "Technical Analysis (Completed)",
+            "news_analyst": "News & Sentiment Analysis (Completed)",
+            "financial_analyst": "Fundamental Analysis (Completed)",
+        }
+    )
     sections: list[str] = []
     seen: set[str] = set()
     for ev in events:
@@ -81,7 +91,10 @@ def _compile_partial_deep_report(
     if not sections:
         return ""
     header = (
-        f"> **Partial Research Preserved**: {reason_banner}\n\n"
+        f"> **已保留部分研究结果**：{reason_banner}\n\n"
+        "以下专项分析师报告已在中断前完成：\n\n"
+        if is_zh
+        else f"> **Partial Research Preserved**: {reason_banner}\n\n"
         "The following specialist analyses completed before interruption:\n\n"
     )
     return header + "\n\n---\n\n".join(sections)
@@ -308,7 +321,12 @@ async def stream_with_deep_agent(
             }
             partial_report = _compile_partial_deep_report(
                 collected_events,
-                reason_banner="Run was cancelled before final verdict.",
+                reason_banner=(
+                    "研究在最终裁决前被取消。"
+                    if request.language == "zh-CN"
+                    else "Run was cancelled before final verdict."
+                ),
+                language=request.language,
             )
             await lifecycle.cancel(
                 active_task=agent_task,
@@ -334,7 +352,12 @@ async def stream_with_deep_agent(
             if collected_events and lifecycle.chat_id:
                 partial_report = _compile_partial_deep_report(
                     collected_events,
-                    reason_banner="Deep analysis timed out (10 min limit).",
+                    reason_banner=(
+                        "深度分析超时（10 分钟限制）。"
+                        if request.language == "zh-CN"
+                        else "Deep analysis timed out (10 min limit)."
+                    ),
+                    language=request.language,
                 )
                 fallback_msg = (
                     "Deep analysis timed out. Partial results may be available."
@@ -380,7 +403,12 @@ async def stream_with_deep_agent(
             if collected_events and lifecycle.chat_id:
                 partial_report = _compile_partial_deep_report(
                     collected_events,
-                    reason_banner=f"Deep analysis interrupted by error: {e!s}",
+                    reason_banner=(
+                        f"深度分析因错误中断：{e!s}"
+                        if request.language == "zh-CN"
+                        else f"Deep analysis interrupted by error: {e!s}"
+                    ),
+                    language=request.language,
                 )
                 fallback_err = f"Deep analysis encountered an error: {e!s}"
                 try:

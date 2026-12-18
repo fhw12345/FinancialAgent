@@ -30,16 +30,11 @@ export async function setupStrategy(
   await page.goto("/");
   await page.getByTestId("nav-portfolio").click();
   await expect(page.getByTestId("active-research-strategy")).toContainText(
-    "Not enabled",
+    /Not enabled|尚未启用/,
   );
   // Explicit synthetic values, never production/user defaults.
   const risk = page.getByTestId("portfolio-risk-panel");
-  await risk
-    .getByRole("button", {
-      name: "Risk preview policy / 预览限额",
-      exact: true,
-    })
-    .click();
+  await risk.getByTestId("toggle-risk-policy").click();
   for (const [key, value] of Object.entries({
     max_position_weight: options.positionLimit ?? "1",
     max_sector_weight: options.sectorLimit ?? "1",
@@ -55,20 +50,13 @@ export async function setupStrategy(
   const saved = page.waitForResponse(
     (r) => r.url().endsWith("/risk-policy") && r.request().method() === "PUT",
   );
-  await risk
-    .getByRole("button", { name: "Confirm risk policy", exact: true })
-    .click();
+  await risk.getByTestId("confirm-risk-policy").click();
   expect((await saved).status()).toBe(200);
-  await risk
-    .getByRole("button", {
-      name: "Risk preview policy / 预览限额",
-      exact: true,
-    })
-    .click();
+  await risk.getByTestId("toggle-risk-policy").click();
   await page.getByTestId("edit-research-strategy").click();
   const panel = page.getByTestId("research-strategy-panel");
-  await panel.getByLabel("Annual peer PE / 年度同行市盈率").check();
-  await panel.getByLabel("FCFF proxy DCF / 代理现金流 DCF").check();
+  await panel.getByTestId("strategy-method-peer-pe").check();
+  await panel.getByTestId("strategy-method-fcff-dcf").check();
   await panel.getByTestId("strategy-peers").fill(options.peers ?? "MSFT");
   await panel
     .getByTestId("strategy-peer-rationale")

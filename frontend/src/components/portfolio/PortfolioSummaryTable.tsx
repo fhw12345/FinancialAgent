@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Holding, PortfolioSummary } from "../../types/portfolio";
 import {
@@ -10,6 +9,7 @@ import {
 } from "../../hooks/usePortfolio";
 import { useAddUserTransaction } from "../../hooks/useUserTransactions";
 import { formatTime } from "../../utils/timeFormatter";
+import { useLocaleText } from "../../utils/i18n/localeText";
 import { SessionBadge } from "../common/SessionBadge";
 import { ExtHoursLine } from "../common/ExtHoursLine";
 import { HoldingFormModal, type HoldingFormValues } from "./HoldingFormModal";
@@ -48,22 +48,22 @@ function pickLatestPriceUpdate(holdings: Holding[]): LatestUpdate {
     : null;
 }
 
-function formatRelativeAge(date: Date, now: Date): string {
+function formatRelativeAge(date: Date, now: Date, isZh: boolean): string {
   const sec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
-  if (sec < 60) return `${sec}s ago`;
+  if (sec < 60) return isZh ? `${sec} 秒前` : `${sec}s ago`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
+  if (min < 60) return isZh ? `${min} 分钟前` : `${min}m ago`;
   const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h ago`;
+  if (hr < 24) return isZh ? `${hr} 小时前` : `${hr}h ago`;
   const day = Math.floor(hr / 24);
-  return `${day}d ago`;
+  return isZh ? `${day} 天前` : `${day}d ago`;
 }
 
 export function PortfolioSummaryTable({
   holdings,
   summary,
 }: PortfolioSummaryTableProps) {
-  const { i18n } = useTranslation();
+  const { isZh, language, bi } = useLocaleText();
   const totalMarketValue = summary.total_market_value || 0;
   const totalPL = summary.total_unrealized_pl || 0;
   const totalPLPct = summary.total_unrealized_pl_pct || 0;
@@ -125,7 +125,10 @@ export function PortfolioSummaryTable({
   };
 
   const handleDelete = async (h: Holding) => {
-    if (!window.confirm(`Delete ${h.symbol} (${h.quantity} shares)?`)) return;
+    const msg = isZh
+      ? `确认删除持仓 ${h.symbol}（${h.quantity} 股）？`
+      : `Delete ${h.symbol} (${h.quantity} shares)?`;
+    if (!window.confirm(msg)) return;
     await deleteMut.mutateAsync(h.holding_id);
   };
 
@@ -156,28 +159,38 @@ export function PortfolioSummaryTable({
       <>
         <div className="bg-white rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold">Portfolio Holdings</h2>
+            <h2 className="text-xl font-bold">
+              {bi("Portfolio Holdings", "投资组合持仓")}
+            </h2>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setTxModalOpen(true)}
                 className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                title="Record a manual buy/sell — auto-syncs holdings"
+                title={bi(
+                  "Record a manual buy/sell — auto-syncs holdings",
+                  "登记手动买卖交易并自动同步持仓",
+                )}
               >
                 <ArrowLeftRight className="h-4 w-4" />
-                Add Transaction
+                {bi("Add Transaction", "记录交易")}
               </button>
               <button
                 onClick={openAdd}
                 className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
               >
                 <Plus className="h-4 w-4" />
-                Add Holding
+                {bi("Add Holding", "添加持仓")}
               </button>
             </div>
           </div>
           <div className="text-center text-gray-500 py-8">
-            <p>No positions to display</p>
-            <p className="text-sm mt-2">Click Add Holding to get started.</p>
+            <p>{bi("No positions to display", "暂无持仓记录")}</p>
+            <p className="text-sm mt-2">
+              {bi(
+                "Click Add Holding to get started.",
+                "点击「添加持仓」开始记录。",
+              )}
+            </p>
           </div>
         </div>
         <HoldingFormModal
@@ -202,18 +215,20 @@ export function PortfolioSummaryTable({
       <div className="bg-white rounded-lg shadow p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold">Portfolio Holdings</h2>
+            <h2 className="text-xl font-bold">
+              {bi("Portfolio Holdings", "投资组合持仓")}
+            </h2>
             {latestPriceUpdate && (
               <p className="mt-0.5 text-xs text-gray-500">
-                Last updated:{" "}
+                {bi("Last updated:", "最近更新：")}{" "}
                 <span className="font-medium text-gray-700">
-                  {formatTime(latestPriceUpdate, i18n.language, {
+                  {formatTime(latestPriceUpdate, language, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}
                 </span>
                 <span className="ml-1 text-gray-400">
-                  · {formatRelativeAge(latestPriceUpdate, now)}
+                  · {formatRelativeAge(latestPriceUpdate, now, isZh)}
                 </span>
                 {latestSession && latestSession !== "regular" && (
                   <SessionBadge session={latestSession} />
@@ -226,27 +241,35 @@ export function PortfolioSummaryTable({
               onClick={() => refreshMut.mutate()}
               disabled={refreshMut.isPending}
               className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              title="Fetch latest prices and recompute P/L for every holding"
+              title={bi(
+                "Fetch latest prices and recompute P/L for every holding",
+                "拉取最新报价并重新计算每笔持仓盈亏",
+              )}
             >
               <RefreshCw
                 className={`h-4 w-4 ${refreshMut.isPending ? "animate-spin" : ""}`}
               />
-              {refreshMut.isPending ? "Refreshing…" : "Refresh Prices"}
+              {refreshMut.isPending
+                ? bi("Refreshing…", "刷新中…")
+                : bi("Refresh Prices", "刷新报价")}
             </button>
             <button
               onClick={() => setTxModalOpen(true)}
               className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-              title="Record a manual buy/sell — auto-syncs holdings"
+              title={bi(
+                "Record a manual buy/sell — auto-syncs holdings",
+                "登记手动买卖交易并自动同步持仓",
+              )}
             >
               <ArrowLeftRight className="h-4 w-4" />
-              Add Transaction
+              {bi("Add Transaction", "记录交易")}
             </button>
             <button
               onClick={openAdd}
               className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
             >
               <Plus className="h-4 w-4" />
-              Add Holding
+              {bi("Add Holding", "添加持仓")}
             </button>
           </div>
         </div>
@@ -255,14 +278,24 @@ export function PortfolioSummaryTable({
           <table className="w-full font-mono text-sm border-collapse">
             <thead>
               <tr className="border-b-2 border-gray-300">
-                <th className="text-left py-2 px-2">Symbol</th>
-                <th className="text-right py-2 px-2">Qty</th>
-                <th className="text-right py-2 px-2">Avg Price</th>
-                <th className="text-right py-2 px-2">Current</th>
-                <th className="text-right py-2 px-2">Day %</th>
-                <th className="text-right py-2 px-2">Market Value</th>
-                <th className="text-right py-2 px-2">P/L</th>
-                <th className="text-right py-2 px-2">P/L%</th>
+                <th className="text-left py-2 px-2">{bi("Symbol", "代码")}</th>
+                <th className="text-right py-2 px-2">{bi("Qty", "数量")}</th>
+                <th className="text-right py-2 px-2">
+                  {bi("Avg Price", "成本价")}
+                </th>
+                <th className="text-right py-2 px-2">
+                  {bi("Current", "现价")}
+                </th>
+                <th className="text-right py-2 px-2">
+                  {bi("Day %", "日涨跌")}
+                </th>
+                <th className="text-right py-2 px-2">
+                  {bi("Market Value", "市值")}
+                </th>
+                <th className="text-right py-2 px-2">{bi("P/L", "盈亏")}</th>
+                <th className="text-right py-2 px-2">
+                  {bi("P/L%", "盈亏率")}
+                </th>
                 <th className="text-right py-2 px-2 w-20"></th>
               </tr>
             </thead>
@@ -349,7 +382,7 @@ export function PortfolioSummaryTable({
             <tfoot className="border-t-2 border-gray-300 font-bold bg-gray-50">
               <tr>
                 <td colSpan={5} className="py-2 px-2">
-                  TOTAL
+                  {bi("TOTAL", "合计")}
                 </td>
                 <td className="text-right py-2 px-2">
                   {formatCurrency(totalMarketValue)}
@@ -372,13 +405,17 @@ export function PortfolioSummaryTable({
 
         <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
           <div className="bg-blue-50 p-3 rounded">
-            <p className="text-gray-600">Total Cost Basis</p>
+            <p className="text-gray-600">
+              {bi("Total Cost Basis", "总持仓成本")}
+            </p>
             <p className="text-lg font-bold text-blue-600">
               {formatCurrency(summary.total_cost_basis || 0)}
             </p>
           </div>
           <div className="bg-green-50 p-3 rounded">
-            <p className="text-gray-600">Total Market Value</p>
+            <p className="text-gray-600">
+              {bi("Total Market Value", "总持仓市值")}
+            </p>
             <p className="text-lg font-bold text-green-600">
               {formatCurrency(totalMarketValue)}
             </p>

@@ -18,15 +18,18 @@ import {
 import { formatDate } from "../../utils/timeFormatter";
 
 // Helper to format time ago
-function formatTimeAgo(date: Date): string {
-  const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
+function formatTimeAgo(date: Date, isZh: boolean): string {
+  const seconds = Math.max(
+    0,
+    Math.floor((new Date().getTime() - date.getTime()) / 1000),
+  );
+  if (seconds < 60) return isZh ? `${seconds} 秒前` : `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return isZh ? `${minutes} 分钟前` : `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return isZh ? `${hours} 小时前` : `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return isZh ? `${days} 天前` : `${days}d ago`;
 }
 
 export function WatchlistPanel() {
@@ -171,7 +174,10 @@ export function WatchlistPanel() {
                         className="text-xs text-gray-400"
                         title={t("portfolio:watchlistPanel.staleQuoteTooltip")}
                       >
-                        {formatTimeAgo(new Date(item.last_price_update))}
+                        {formatTimeAgo(
+                          new Date(item.last_price_update),
+                          i18n.language.startsWith("zh"),
+                        )}
                       </span>
                     )}
                   <SessionBadge session={item.last_session} />
@@ -209,6 +215,7 @@ export function WatchlistPanel() {
                     {item.last_analyzed_at
                       ? `• ${t("portfolio:watchlistPanel.lastAnalyzed")}: ${formatTimeAgo(
                           new Date(item.last_analyzed_at),
+                          i18n.language.startsWith("zh"),
                         )}`
                       : `• ${t(
                           "portfolio:watchlistPanel.waitingFirstAnalysis",

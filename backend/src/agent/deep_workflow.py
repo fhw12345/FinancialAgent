@@ -14,6 +14,11 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from ..api.schemas.deep_agent_events import DeepEventEmitter
+from ..core.localization import (
+    DEFAULT_LANGUAGE,
+    get_brief_language_instruction,
+    normalize_language_code,
+)
 from .context import AgentContext
 from .debate_types import (
     Concern,
@@ -39,6 +44,7 @@ class AnalysisState(TypedDict, total=False):
 
     messages: Annotated[list[BaseMessage], operator.add]
     symbol: str
+    language: str
     round_count: int
     research_report: str
     debate_active: bool
@@ -402,6 +408,8 @@ def build_deep_workflow(
         from ..services.evidence.context import reminder
 
         prompt += reminder(state.get("symbol"))
+        lang = normalize_language_code(state.get("language") or DEFAULT_LANGUAGE)
+        prompt += f"\n\n{get_brief_language_instruction(lang)}"
         structured_llm = agent.verdict_llm.with_structured_output(DeepVerdict)
         raw_verdict = await structured_llm.ainvoke(
             [HumanMessage(content=prompt)],

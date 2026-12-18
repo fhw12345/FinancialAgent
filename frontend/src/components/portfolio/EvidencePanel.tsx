@@ -10,6 +10,8 @@ import {
   type EvidenceRecord,
 } from "../../services/evidence";
 function EvidenceCard({ record }: { record: EvidenceRecord }) {
+  const { i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
   return (
     <article
       className="my-3 rounded border p-3 text-sm"
@@ -47,7 +49,7 @@ function EvidenceCard({ record }: { record: EvidenceRecord }) {
           rel="noopener noreferrer"
           className="underline text-blue-700"
         >
-          Source / 来源
+          {zh ? "来源链接" : "Source"}
         </a>
       )}
     </article>
@@ -73,9 +75,12 @@ function DossierView({ id }: { id: string }) {
       Promise.all(selected.map((e) => getEvidence(e, snapshot ?? "", signal))),
     enabled: !!snapshot && selected.length > 0,
   });
-  if (dossier.isLoading) return <p role="status">Loading…</p>;
+  if (dossier.isLoading)
+    return <p role="status">{zh ? "加载中…" : "Loading…"}</p>;
   if (dossier.error)
-    return <p role="alert">Dossier unavailable / 证据档案不可用</p>;
+    return (
+      <p role="alert">{zh ? "证据档案不可用" : "Dossier unavailable"}</p>
+    );
   return (
     <div className="space-y-2">
       <p className="text-amber-900">
@@ -139,10 +144,14 @@ function DossierView({ id }: { id: string }) {
         </div>
       ))}
       {(manifest.error || records.error) && (
-        <p role="alert">Evidence unavailable; no verification implied.</p>
+        <p role="alert">
+          {zh
+            ? "证据不可用；不代表已通过核验。"
+            : "Evidence unavailable; no verification implied."}
+        </p>
       )}
       {records.isFetching && selected.length > 0 && (
-        <p role="status">Loading evidence…</p>
+        <p role="status">{zh ? "正在加载证据…" : "Loading evidence…"}</p>
       )}
       {records.data?.map((record) => (
         <EvidenceCard key={record.evidence_id} record={record} />

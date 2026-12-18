@@ -1,15 +1,21 @@
 /** Research horizons/model estimates remain distinct from execution prices and approval. */
 import type { StrategySummary } from "../../services/researchStrategy";
+import { useLocaleText } from "../../utils/i18n/localeText";
 export function StrategyReceipt({ summary }: { summary: StrategySummary }) {
+  const { bi } = useLocaleText();
   return (
     <section
       data-testid="strategy-receipt"
       className="my-3 rounded border p-3 text-sm space-y-3"
     >
-      <h4 className="font-semibold">Strategy-bound research / 绑定研究契约</h4>
+      <h4 className="font-semibold">
+        {bi("Strategy-bound research", "绑定研究契约")}
+      </h4>
       <p className="text-amber-900">
-        Conditional estimates, not verified fair values. No ready, portfolio
-        action or execution. / 模型估计不是已验证公允价值
+        {bi(
+          "Conditional estimates, not verified fair values. No ready, portfolio action or execution.",
+          "模型估计不是已验证公允价值；不构成可执行信号或组合操作。",
+        )}
       </p>
       {summary.reviews.map((r) => (
         <article key={r.review_id} className="border-t pt-2">
@@ -30,8 +36,10 @@ export function StrategyReceipt({ summary }: { summary: StrategySummary }) {
           </p>
           {r.stale && (
             <p role="alert">
-              Stale contract/costs; historical values were not recalculated. /
-              已过期，请重新研究
+              {bi(
+                "Stale contract/costs; historical values were not recalculated.",
+                "契约或成本假设已过期，历史数值未重新计算，请重新研究。",
+              )}
             </p>
           )}
           {r.errors.map((e) => (
@@ -50,8 +58,8 @@ export function StrategyReceipt({ summary }: { summary: StrategySummary }) {
               </strong>
               <p data-testid="strategy-value">
                 {v.per_share_usd === null
-                  ? "Unavailable / 不可用"
-                  : `${v.per_share_usd.toFixed(2)} USD/share (conditional model estimate)`}
+                  ? bi("Unavailable", "不可用")
+                  : `${v.per_share_usd.toFixed(2)} USD/share (${bi("conditional model estimate", "条件模型估计")})`}
               </p>
               {v.peer_multiple !== null && (
                 <p>
@@ -71,7 +79,7 @@ export function StrategyReceipt({ summary }: { summary: StrategySummary }) {
                 </p>
               ))}
               <details>
-                <summary>Inputs / assumptions / 输入与假设</summary>
+                <summary>{bi("Inputs & assumptions", "输入与假设")}</summary>
                 {Object.entries(v.assumptions).map(([key, val]) => (
                   <p key={key}>
                     {key}: {String(val)}
@@ -90,7 +98,7 @@ export function StrategyReceipt({ summary }: { summary: StrategySummary }) {
             </div>
           ))}
           <h5 className="font-medium">
-            Invalidation / monitoring / 失效与复核条件
+            {bi("Invalidation & monitoring", "失效与复核条件")}
           </h5>
           <ul>
             {r.monitoring.map((rule) => (

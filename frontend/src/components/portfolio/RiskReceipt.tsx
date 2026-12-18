@@ -1,53 +1,57 @@
 /** Current/proposed risk are diagnostics, not permission to act. */
 import type { RiskReview } from "../../services/portfolioRisk";
-const pct = (value: number | null) =>
-  value === null ? "Unavailable" : `${(value * 100).toFixed(4)}%`;
+import { useLocaleText } from "../../utils/i18n/localeText";
 export function RiskReceipt({ review }: { review: RiskReview }) {
+  const { bi } = useLocaleText();
+  const unavailable = bi("Unavailable", "不可用");
+  const pct = (value: number | null) =>
+    value === null ? unavailable : `${(value * 100).toFixed(4)}%`;
   return (
     <section
       data-testid="risk-receipt"
       className="space-y-2 rounded border p-3 text-sm"
     >
       <h4 className="font-semibold">
-        Account risk / 账户风险 · {review.snapshot.session_date}
+        {bi("Account risk", "账户风险")} · {review.snapshot.session_date}
       </h4>
       <p className="text-xs text-gray-600">
-        USD · local holdings · {review.snapshot.calculator_version} · policy
-        revision {review.snapshot.policy.revision}
+        USD · {bi("local holdings", "本地持仓")} ·{" "}
+        {review.snapshot.calculator_version} · {bi("policy revision", "政策版本")}{" "}
+        {review.snapshot.policy.revision}
       </p>
       {review.stale && (
         <p role="alert" className="text-red-700">
-          Stale / 已过期: {review.stale_reasons.join(", ")} — refresh before
-          comparing.
+          {bi("Stale", "已过期")}: {review.stale_reasons.join(", ")} —{" "}
+          {bi("refresh before comparing.", "对比前请先刷新。")}
         </p>
       )}
       <p data-testid="risk-availability">{review.current.status}</p>
       <dl className="grid grid-cols-2 gap-1">
-        <dt>Equity / 总权益</dt>
+        <dt>{bi("Equity", "总权益")}</dt>
         <dd data-testid="risk-equity">
           {review.current.equity === null
-            ? "Unavailable"
+            ? unavailable
             : `$${review.current.equity.toFixed(2)}`}
         </dd>
-        <dt>Cash weight / 现金权重</dt>
+        <dt>{bi("Cash weight", "现金权重")}</dt>
         <dd>{pct(review.current.cash_weight)}</dd>
-        <dt>Account σ / 账户波动率</dt>
+        <dt>{bi("Account σ", "账户波动率 σ")}</dt>
         <dd data-testid="account-sigma">
           {pct(review.current.account_sigma_annualized)}
         </dd>
-        <dt>Invested σ / 股票部分波动率</dt>
+        <dt>{bi("Invested σ", "持仓部分波动率 σ")}</dt>
         <dd data-testid="invested-sigma">
           {pct(review.current.invested_sigma_annualized)}
         </dd>
-        <dt>Invested HHI / 股票集中度</dt>
+        <dt>{bi("Invested HHI", "股票集中度 HHI")}</dt>
         <dd data-testid="invested-hhi">
-          {review.current.invested_hhi?.toFixed(4) ?? "Unavailable"}
+          {review.current.invested_hhi?.toFixed(4) ?? unavailable}
         </dd>
-        <dt>Beta / 基准敏感度</dt>
-        <dd>{review.current.beta_exposure?.toFixed(4) ?? "Unavailable"}</dd>
-        <dt>Common sessions / 共同交易日</dt>
+        <dt>{bi("Beta", "基准敏感度 Beta")}</dt>
+        <dd>{review.current.beta_exposure?.toFixed(4) ?? unavailable}</dd>
+        <dt>{bi("Common sessions", "共同交易日")}</dt>
         <dd>{review.current.common_sessions.length}</dd>
-        <dt>History equity coverage / 数据覆盖</dt>
+        <dt>{bi("History equity coverage", "历史数据覆盖")}</dt>
         <dd>{pct(review.current.history_equity_coverage)}</dd>
       </dl>
       {Object.entries(review.current.exclusions).map(([symbol, reasons]) => (
@@ -74,20 +78,22 @@ export function RiskReceipt({ review }: { review: RiskReview }) {
       </p>
       {review.allocation && (
         <div className="border-t pt-2" data-testid="allocation-receipt">
-          <strong>Proposed / 拟议组合: {review.allocation.status}</strong>
+          <strong>
+            {bi("Proposed", "拟议组合")}: {review.allocation.status}
+          </strong>
           <p data-testid="allocation-target-basis" className="text-xs">
             {review.allocation.calculator_version ?? "idq-002@1"} ·{" "}
             {review.allocation.target_equity_basis === "post_cost"
-              ? "Targets use post-cost equity / 费用后权益目标"
-              : "Legacy pre-cost target sizing / 旧版费用前口径"}
+              ? bi("Targets use post-cost equity", "费用后权益目标口径")
+              : bi("Legacy pre-cost target sizing", "旧版费用前口径")}
           </p>
           {review.allocation.post_cost_sizing && (
             <div data-testid="post-cost-sizing-receipt" className="text-xs">
               <p>
-                Equity before / after costs:{" "}
+                {bi("Equity before / after costs:", "费用前/后权益：")}{" "}
                 {review.allocation.post_cost_sizing.original_equity} /{" "}
-                {review.allocation.post_cost_sizing.actual_post_cost_equity};
-                estimated costs{" "}
+                {review.allocation.post_cost_sizing.actual_post_cost_equity};{" "}
+                {bi("estimated costs", "预估费用")}{" "}
                 {review.allocation.post_cost_sizing.total_estimated_cost}
               </p>
               <p>
@@ -96,21 +102,25 @@ export function RiskReceipt({ review }: { review: RiskReview }) {
               </p>
               {review.allocation.post_cost_sizing.targets.map((target) => (
                 <p key={target.symbol}>
-                  {target.symbol}: requested / 原目标{" "}
-                  {pct(target.requested_target_weight)} · achieved after costs /
-                  费用后实际 {pct(target.effective_post_cost_weight)}
+                  {target.symbol}: {bi("requested", "原目标")}{" "}
+                  {pct(target.requested_target_weight)} ·{" "}
+                  {bi("achieved after costs", "费用后实际")}{" "}
+                  {pct(target.effective_post_cost_weight)}
                 </p>
               ))}
               <p>
-                Quantities are computed from the unchanged target/basis/lot
-                rule; policy violations still block. /
-                仅计算股数，不改目标、不豁免政策。
+                {bi(
+                  "Quantities are computed from the unchanged target/basis/lot rule; policy violations still block.",
+                  "仅按既定目标/口径/步长计算股数，不改写目标、不豁免风控限制。",
+                )}
               </p>
             </div>
           )}
           <p className="text-amber-900">
-            Non-actionable risk preview / 非行动性风险预览 — no ready, approval
-            or execution from this calculation alone.
+            {bi(
+              "Non-actionable risk preview — no ready, approval or execution from this calculation alone.",
+              "非行动性风险预览——仅凭此计算不构成批准或交易执行。",
+            )}
           </p>
           {review.snapshot.policy.policy && (
             <p data-testid="risk-policy-limits">
@@ -182,7 +192,7 @@ export function RiskReceipt({ review }: { review: RiskReview }) {
         </div>
       )}
       <details>
-        <summary>Method / 方法与限制</summary>
+        <summary>{bi("Method & limitations", "方法与限制")}</summary>
         <ul>
           {review.current.assumptions.map((a) => (
             <li key={a}>{a}</li>

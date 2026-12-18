@@ -13,6 +13,7 @@ import {
 } from "../../services/modelDecisions";
 import type { DecisionAssessment } from "../../services/decisionAssessments";
 import { ModelDecisionReceipt } from "./ModelDecisionReceipt";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 export function ModelDecisionPanel({
   source,
@@ -21,6 +22,7 @@ export function ModelDecisionPanel({
   source: DecisionAssessment | undefined;
   state: ReviewSettings;
 }) {
+  const { isZh, bi } = useLocaleText();
   const client = useQueryClient();
   const [confirmed, setConfirmed] = useState(false);
   const [requestId, setRequestId] = useState(createRequestId);
@@ -55,17 +57,22 @@ export function ModelDecisionPanel({
       data-testid="model-decision-panel"
     >
       <h4 className="font-semibold">
-        Model investment decision / 模型投资决策
+        {bi("Model investment decision", "模型投资决策")}
       </h4>
       {!enabled && (
         <p className="text-sm">
-          Enable model decisions in the review policy first. /
-          请先在审阅政策中启用模型决策。
+          {bi(
+            "Enable model decisions in the review policy first.",
+            "请先在审阅政策中启用模型决策。",
+          )}
         </p>
       )}
       {enabled && !source && (
         <p className="text-sm">
-          Select a completed research source above. / 请先选择研究来源。
+          {bi(
+            "Select a completed research source above.",
+            "请先在上方选择已完成的研究来源。",
+          )}
         </p>
       )}
       {enabled && source && (
@@ -77,14 +84,15 @@ export function ModelDecisionPanel({
           }}
         >
           <p>
-            The model decides BUY/ADD/REDUCE/SELL/HOLD and a target weight for:{" "}
+            {isZh
+              ? "模型将为以下允许标的给出明确动作与目标仓位："
+              : "The model decides BUY/ADD/REDUCE/SELL/HOLD and a target weight for:"}{" "}
             <span className="font-mono">
               {source.results
                 .map((r) => r.symbol)
                 .filter((s) => state.policy?.policy.allowed_symbols.includes(s))
                 .join(", ")}
             </span>
-            . / 模型将为这些股票给出明确动作与目标仓位。
           </p>
           <label className="block">
             <input
@@ -94,9 +102,10 @@ export function ModelDecisionPanel({
               disabled={decide.isPending}
               onChange={(e) => setConfirmed(e.target.checked)}
             />{" "}
-            Make one paid model call now. The result is a recommendation that I
-            review; nothing is traded. /
-            立即调用一次模型（消耗额度）；结果仅供我审阅，不交易。
+            {bi(
+              "Make one paid model call now. The result is a recommendation that I review; nothing is traded.",
+              "立即发起一次模型调用（消耗额度）；结果仅供我人工审阅，不执行交易。",
+            )}
           </label>
           <button
             type="submit"
@@ -110,8 +119,8 @@ export function ModelDecisionPanel({
             className="rounded border border-indigo-700 px-3 py-1 disabled:opacity-40"
           >
             {decide.isPending
-              ? "Model deciding… / 模型决策中…"
-              : "Get model decision / 获取模型决策"}
+              ? bi("Model deciding…", "模型决策中…")
+              : bi("Get model decision", "获取模型决策")}
           </button>
           {decide.error && (
             <p
@@ -129,23 +138,26 @@ export function ModelDecisionPanel({
           <ModelDecisionReceipt record={view.record} />
           {view.review ? (
             <p className="text-xs" data-testid="model-decision-review-state">
-              Review / 校验: {view.review.readiness} · {view.review.lifecycle}
+              {bi("Review:", "校验状态：")} {view.review.readiness} ·{" "}
+              {view.review.lifecycle}
               {view.review.reasons.length > 0 &&
                 ` · ${view.review.reasons.map((r) => r.code).join(", ")}`}{" "}
-              (see batch below / 见下方批次)
+              ({bi("see batch below", "见下方批次")})
             </p>
           ) : (
             view.record.status === "completed" && (
               <div className="text-xs">
-                <p>{view.review_error ?? "Not yet validated / 尚未校验"}</p>
+                <p>{view.review_error ?? bi("Not yet validated", "尚未校验")}</p>
                 <button
                   type="button"
                   className="rounded border px-2 py-1"
                   disabled={revalidate.isPending}
                   onClick={() => revalidate.mutate(view.record.decision_id)}
                 >
-                  Re-validate stored decision (no model call) /
-                  重新校验（不再调用模型）
+                  {bi(
+                    "Re-validate stored decision (no model call)",
+                    "重新校验已存决策（不调用模型）",
+                  )}
                 </button>
               </div>
             )

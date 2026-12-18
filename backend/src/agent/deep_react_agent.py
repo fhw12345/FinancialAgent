@@ -11,6 +11,12 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ..api.schemas.deep_agent_events import DeepEventEmitter, extract_risk_level
+from ..core.localization import (
+    DEFAULT_LANGUAGE,
+    SupportedLanguage,
+    get_language_instruction,
+    normalize_language_code,
+)
 from ..core.utils.token_utils import extract_token_usage_from_messages
 from .context import AgentContext
 from .debate_types import VerdictAction
@@ -247,6 +253,7 @@ class DeepReActAgent:
         on_event: Callable[[dict[str, Any]], None] | None = None,
         user_message: str | None = None,
         research_context: DeepResearchContext | None = None,
+        language: SupportedLanguage = DEFAULT_LANGUAGE,
     ) -> dict[str, Any]:
         context = AgentContext(
             symbol=symbol,
@@ -284,6 +291,8 @@ class DeepReActAgent:
             current_request=initial_content,
             conversation_history=[],
         )
+        resolved_lang = normalize_language_code(language)
+        lang_instruction = get_language_instruction(resolved_lang).strip()
         snapshot = await build_authoritative_snapshot(
             symbol, data_manager=self._data_manager
         )
@@ -293,12 +302,15 @@ class DeepReActAgent:
             previous_report_char_limit=600,
         )
         rendered_ctx_full = research_context.render(symbol=symbol)
-        if snapshot_block:
-            rendered_ctx = f"{snapshot_block}\n\n{rendered_ctx}"
-            rendered_ctx_full = f"{snapshot_block}\n\n{rendered_ctx_full}"
+        prefix_blocks = [b for b in (snapshot_block, lang_instruction) if b]
+        if prefix_blocks:
+            prefix = "\n\n".join(prefix_blocks)
+            rendered_ctx = f"{prefix}\n\n{rendered_ctx}"
+            rendered_ctx_full = f"{prefix}\n\n{rendered_ctx_full}"
         initial_state: AnalysisState = {
             "messages": [HumanMessage(content=initial_content)],
             "symbol": symbol,
+            "language": resolved_lang,
             "round_count": 0,
             "research_report": "",
             "debate_active": context.enable_debate,

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { X } from "lucide-react";
 import { SymbolSearch } from "../SymbolSearch";
 import type { UserTransaction } from "../../hooks/useUserTransactions";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 const schema = z.object({
   symbol: z
@@ -55,6 +56,7 @@ export function AddTransactionModal({
   onSubmit,
   submitting,
 }: Props) {
+  const { bi } = useLocaleText();
   const isEdit = !!initial;
   const {
     register,
@@ -158,8 +160,11 @@ export function AddTransactionModal({
         <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
           <h3 className="text-base font-semibold text-gray-900">
             {isEdit
-              ? `Edit Transaction — ${initial.symbol}`
-              : "Add Transaction"}
+              ? bi(
+                  `Edit Transaction — ${initial.symbol}`,
+                  `编辑交易 — ${initial.symbol}`,
+                )
+              : bi("Add Transaction", "记录交易")}
           </h3>
           <button
             onClick={onClose}
@@ -182,7 +187,7 @@ export function AddTransactionModal({
               htmlFor="transaction-symbol"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Symbol
+              {bi("Symbol", "股票代码")}
             </label>
             {isEdit ? (
               <input
@@ -224,7 +229,7 @@ export function AddTransactionModal({
               htmlFor="transaction-side"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Side
+              {bi("Side", "买卖方向")}
             </label>
             <select
               {...register("side")}
@@ -232,12 +237,15 @@ export function AddTransactionModal({
               disabled={isEdit}
               className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
             >
-              <option value="buy">BUY</option>
-              <option value="sell">SELL</option>
+              <option value="buy">{bi("BUY", "买入")}</option>
+              <option value="sell">{bi("SELL", "卖出")}</option>
             </select>
             {isEdit && (
               <p className="mt-1 text-xs text-gray-500">
-                Side cannot be changed; delete and re-add to flip.
+                {bi(
+                  "Side cannot be changed; delete and re-add to flip.",
+                  "买卖方向不可修改，如需更改请删除后重新记录。",
+                )}
               </p>
             )}
           </div>
@@ -249,7 +257,7 @@ export function AddTransactionModal({
                 htmlFor="transaction-quantity"
                 className="block text-xs font-medium text-gray-700 mb-1"
               >
-                Quantity
+                {bi("Quantity", "数量")}
               </label>
               <input
                 {...register("quantity", { valueAsNumber: true })}
@@ -272,7 +280,7 @@ export function AddTransactionModal({
                 htmlFor="transaction-price"
                 className="block text-xs font-medium text-gray-700 mb-1"
               >
-                Execution Price ($)
+                {bi("Execution Price ($)", "成交价 ($)")}
               </label>
               <input
                 {...register("price", { valueAsNumber: true })}
@@ -299,7 +307,7 @@ export function AddTransactionModal({
                 htmlFor="transaction-total"
                 className="block text-xs font-medium text-gray-700 mb-1"
               >
-                Total Amount ($)
+                {bi("Total Amount ($)", "成交总额 ($)")}
               </label>
               <input
                 {...register("total_amount")}
@@ -307,12 +315,15 @@ export function AddTransactionModal({
                 type="number"
                 step="0.01"
                 min="0"
-                placeholder="auto = qty × price"
+                placeholder={bi("auto = qty × price", "自动 = 数量 × 价格")}
                 onWheelCapture={(e) => e.preventDefault()}
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Auto-calc; override if fees/rounding differ.
+                {bi(
+                  "Auto-calc; override if fees/rounding differ.",
+                  "自动计算；如有手续费或舍入差异可手动调整。",
+                )}
               </p>
             </div>
             <div>
@@ -320,7 +331,7 @@ export function AddTransactionModal({
                 htmlFor="transaction-executed-at"
                 className="block text-xs font-medium text-gray-700 mb-1"
               >
-                Executed At
+                {bi("Executed At", "成交时间")}
               </label>
               <input
                 {...register("executed_at")}
@@ -342,13 +353,13 @@ export function AddTransactionModal({
               htmlFor="transaction-notes"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Notes (optional)
+              {bi("Notes (optional)", "备注（可选）")}
             </label>
             <input
               {...register("notes")}
               id="transaction-notes"
               type="text"
-              placeholder="e.g. limit order at IBKR"
+              placeholder={bi("e.g. limit order at IBKR", "例如：限价单成交")}
               className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
@@ -359,14 +370,18 @@ export function AddTransactionModal({
               onClick={onClose}
               className="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
             >
-              Cancel
+              {bi("Cancel", "取消")}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-400"
             >
-              {submitting ? "Saving…" : isEdit ? "Save" : "Add Transaction"}
+              {submitting
+                ? bi("Saving…", "保存中…")
+                : isEdit
+                  ? bi("Save", "保存")
+                  : bi("Add Transaction", "保存交易")}
             </button>
           </div>
         </form>
