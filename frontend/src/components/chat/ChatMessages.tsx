@@ -332,15 +332,6 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
           ? "Stage A：以下内容仅为未验证研究，不构成已批准的买卖行动；运行完成不等于投资建议通过验证。"
           : "Stage A: unverified research only, not approved trading actions. A completed run is not a validated investment recommendation."}
       </p>
-      {/* Chat ID Display - Debug info */}
-      {chatId && (
-        <div className="flex justify-center mb-2">
-          <div className="px-3 py-1 text-xs font-mono text-gray-500 bg-gray-100 rounded-md border border-gray-200">
-            {chatId}
-          </div>
-        </div>
-      )}
-
       {/* Infinite scroll sentinel — triggers load when visible */}
       {chatId && hasMore && onLoadMore && (
         <div ref={sentinelRef} className="flex justify-center py-2">

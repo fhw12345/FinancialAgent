@@ -42,5 +42,20 @@
     "load_failed": "Failed to load insights",
     "category_not_found": "Category not found",
     "metric_not_found": "Metric not found"
+  },
+  "category_items": {
+    "ai_sector_risk": {
+      "name": "AI Sector Risk",
+      "description": "Measures bubble risk in the AI sector using price anomalies, sentiment, smart money flow, options positioning, IPO activity, and liquidity signals. Higher scores indicate elevated euphoria and potential correction risk."
+    }
+  },
+  "metric_names": {
+    "ai_price_anomaly": "AI Price Anomaly",
+    "news_sentiment": "News Sentiment",
+    "smart_money_flow": "Smart Money Flow",
+    "options_put_call_ratio": "Options Put/Call Ratio",
+    "ipo_heat": "IPO Heat",
+    "market_liquidity": "Market Liquidity",
+    "fed_expectations": "Fed Expectations"
   }
 }

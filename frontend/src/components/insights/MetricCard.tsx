@@ -80,7 +80,9 @@ export function MetricCard({
               id={`metric-header-${metric.id}`}
               className="font-semibold text-gray-900 group-hover:text-blue-600 transition-colors"
             >
-              {metric.name}
+              {t(`insights:metric_names.${metric.id}`, {
+                defaultValue: metric.name,
+              })}
             </h4>
             <StatusBadge status={metric.status} size="sm" />
           </div>
