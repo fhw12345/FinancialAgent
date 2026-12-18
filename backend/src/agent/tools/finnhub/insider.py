@@ -98,17 +98,27 @@ def create_finnhub_insider_tool(data_manager: object) -> list[typing.Any]:
         # Best-effort SEC Form 4 enrichment (10b5-1 vs discretionary + 12mo pattern)
         summary_line = ""
         try:
-            from ..sec_edgar.form4 import Form4Client
+            from ..sec_edgar.form4 import Form4Client, parse_form4_detail
+            from ..sec_edgar.tools import SUBMISSIONS_URL, extract_form4_xml_urls
             from .insider_enrich import (
                 build_last_12mo_summary,
                 enrich_insider_rows,
                 render_enriched_row,
             )
 
+            f4_txs = []
             async with Form4Client(timeout_sec=8.0) as f4_client:
-                f4_txs = await f4_client.fetch_recent_transactions(  # type: ignore[attr-defined]
-                    symbol, count=6
-                )
+                cik = await f4_client.lookup_cik(symbol)
+                if cik:
+                    sub_resp = await f4_client._request(SUBMISSIONS_URL.format(cik=cik))
+                    for xml_url in extract_form4_xml_urls(
+                        sub_resp.json(), cik=cik, limit=5
+                    ):
+                        try:
+                            xml_resp = await f4_client._request(xml_url)
+                            f4_txs.extend(parse_form4_detail(xml_resp.text))
+                        except Exception:
+                            continue
             if f4_txs:
                 rows = enrich_insider_rows(rows, f4_txs)
                 summary_text = build_last_12mo_summary(f4_txs).render()
