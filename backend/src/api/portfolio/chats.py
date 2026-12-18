@@ -255,8 +255,7 @@ async def get_portfolio_chat_detail(
             if start_idx > end_idx:
                 start_idx, end_idx = end_idx, start_idx
             group_msgs = [
-                enrich_message_for_display(m)
-                for m in all_msgs[start_idx : end_idx + 1]
+                enrich_message_for_display(m) for m in all_msgs[start_idx : end_idx + 1]
             ]
             chat = await chat_service.get_chat(parent_chat_id)
             logger.info(
