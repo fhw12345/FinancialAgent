@@ -20,6 +20,7 @@ from src.agent.tools.categorization import TOOL_CATEGORIES, get_tools_for_subage
 from src.agent.tools.sec_edgar.form4 import PLAN_TYPE_10B5_1, Form4Transaction
 from src.agent.tools.sec_edgar.tools import (
     create_sec_edgar_tools,
+    extract_form4_xml_urls,
     extract_recent_filings,
     extract_xbrl_annual_facts,
     fetch_sec_filings_and_facts,
@@ -120,6 +121,73 @@ class TestSecEdgarTools:
         facts = extract_xbrl_annual_facts(company_facts)
         assert facts["Revenue"][0]["val"] == 130_500_000_000.0
         assert facts["Diluted EPS"][0]["val"] == 2.94
+
+    def test_merges_xbrl_tags_across_fiscal_years_and_strips_form4_xslt(self) -> None:
+        company_facts = {
+            "entityName": "NVIDIA CORP",
+            "facts": {
+                "us-gaap": {
+                    "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "form": "10-K",
+                                    "start": "2021-02-01",
+                                    "end": "2022-01-30",
+                                    "val": 26_914_000_000,
+                                    "filed": "2022-03-18",
+                                }
+                            ]
+                        }
+                    },
+                    "Revenues": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "form": "10-K",
+                                    "start": "2025-01-27",
+                                    "end": "2026-01-25",
+                                    "val": 215_938_000_000,
+                                    "filed": "2026-02-26",
+                                }
+                            ]
+                        }
+                    },
+                    "PaymentsToAcquireProductiveAssets": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "form": "10-K",
+                                    "start": "2025-01-27",
+                                    "end": "2026-01-25",
+                                    "val": 6_042_000_000,
+                                    "filed": "2026-02-26",
+                                }
+                            ]
+                        }
+                    },
+                }
+            },
+        }
+        facts = extract_xbrl_annual_facts(company_facts)
+        assert facts["Revenue"][0]["end"] == "2026-01-25"
+        assert facts["Revenue"][0]["val"] == 215_938_000_000.0
+        assert facts["CapEx"][0]["val"] == 6_042_000_000.0
+
+        submissions = {
+            "filings": {
+                "recent": {
+                    "form": ["4", "10-Q"],
+                    "accessionNumber": ["0001696841-26-000022", "0001045810-26-000101"],
+                    "primaryDocument": ["xslF345X06/wk-form4_1797458686.xml", "nvda.htm"],
+                }
+            }
+        }
+        urls = extract_form4_xml_urls(submissions, cik="0001045810")
+        assert urls == [
+            "https://www.sec.gov/Archives/edgar/data/1045810/"
+            "000169684126000022/wk-form4_1797458686.xml"
+        ]
 
     @pytest.mark.asyncio
     async def test_fetch_sec_filings_and_facts_via_mock_transport(self) -> None:

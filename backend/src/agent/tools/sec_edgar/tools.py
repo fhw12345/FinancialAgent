@@ -23,7 +23,7 @@ import structlog
 from langchain_core.tools import tool
 
 from ..finnhub.insider_enrich import build_last_12mo_summary
-from .form4 import Form4Client, Form4Transaction
+from .form4 import Form4Client, Form4Transaction, parse_form4_detail
 from .form4_transport import get_user_agent
 
 logger = structlog.get_logger()
@@ -34,8 +34,8 @@ COMPANY_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
 # Priority tag candidates for standard US-GAAP concepts across filers
 _XBRL_TAGS: dict[str, tuple[str, ...]] = {
     "Revenue": (
-        "RevenueFromContractWithCustomerExcludingAssessedTax",
         "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
         "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax",
     ),
@@ -43,6 +43,7 @@ _XBRL_TAGS: dict[str, tuple[str, ...]] = {
     "Operating Cash Flow": ("NetCashProvidedByUsedInOperatingActivities",),
     "CapEx": (
         "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
         "PropertyPlantAndEquipmentAdditions",
     ),
     "Cash & Equivalents": (
@@ -125,13 +126,19 @@ def extract_xbrl_annual_facts(
     *,
     max_years: int = 3,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Extract audited 10-K annual US-GAAP facts for the most recent fiscal years."""
+    """Extract audited 10-K annual US-GAAP facts across all candidate tags.
+
+    Merges candidate tags by period-end date (keeping the most recently filed
+    value for each period) so filers that switch US-GAAP tags across years
+    (e.g. NVDA switching to ``Revenues`` and ``PaymentsToAcquireProductiveAssets``)
+    always return the latest audited fiscal years rather than stale legacy tags.
+    """
     us_gaap = (company_facts.get("facts") or {}).get("us-gaap") or {}
     extracted: dict[str, list[dict[str, Any]]] = {}
 
     for label, tag_candidates in _XBRL_TAGS.items():
         unit_key = "USD/shares" if label == "Diluted EPS" else "USD"
-        rows: list[dict[str, Any]] = []
+        by_end: dict[str, dict[str, Any]] = {}
         for tag in tag_candidates:
             tag_obj = us_gaap.get(tag)
             if not isinstance(tag_obj, dict):
@@ -139,12 +146,10 @@ def extract_xbrl_annual_facts(
             units = tag_obj.get("units") or {}
             series = units.get(unit_key)
             if not isinstance(series, list) or not series:
-                # Fallback to first available unit bucket if exact key differs
                 series = next(
                     (v for v in units.values() if isinstance(v, list) and v),
                     [],
                 )
-            by_end: dict[str, dict[str, Any]] = {}
             for item in series:
                 if not isinstance(item, dict):
                     continue
@@ -154,7 +159,6 @@ def extract_xbrl_annual_facts(
                 val = item.get("val")
                 if not end_date or not isinstance(val, int | float):
                     continue
-                # For flow metrics, require ~full-year duration (>= 300 days)
                 start_date = str(item.get("start") or "")
                 if start_date and label in {
                     "Revenue",
@@ -181,13 +185,10 @@ def extract_xbrl_annual_facts(
                         "val": float(val),
                         "filed": filed,
                     }
-            if by_end:
-                rows = sorted(by_end.values(), key=lambda r: r["end"], reverse=True)[
-                    :max_years
-                ]
-                break
-        if rows:
-            extracted[label] = rows
+        if by_end:
+            extracted[label] = sorted(
+                by_end.values(), key=lambda r: r["end"], reverse=True
+            )[:max_years]
     return extracted
 
 
@@ -334,22 +335,70 @@ async def fetch_sec_filings_and_facts(
     )
 
 
+def extract_form4_xml_urls(
+    submissions: dict[str, Any],
+    *,
+    cik: str,
+    limit: int = 8,
+) -> list[str]:
+    """Build raw Form 4 XML archive URLs from modern data.sec.gov submissions JSON.
+
+    SEC submissions list ``primaryDocument`` with an XSLT prefix such as
+    ``xslF345X06/wk-form4_1797458686.xml``; stripping the directory yields the
+    raw ownership XML document accepted by ``parse_form4_detail``.
+    """
+    recent = (submissions.get("filings") or {}).get("recent") or {}
+    forms = recent.get("form") or []
+    accessions = recent.get("accessionNumber") or []
+    primary_docs = recent.get("primaryDocument") or []
+    cik_int = str(int(cik)) if cik.isdigit() else cik.lstrip("0")
+
+    urls: list[str] = []
+    for i, form in enumerate(forms):
+        if form not in {"4", "4/A"}:
+            continue
+        acc = str(accessions[i]) if i < len(accessions) else ""
+        doc = str(primary_docs[i]) if i < len(primary_docs) else ""
+        acc_clean = acc.replace("-", "")
+        xml_name = doc.split("/")[-1] if "/" in doc else doc
+        if acc_clean and xml_name.lower().endswith(".xml"):
+            base = "https://www.sec.gov/Archives/edgar/data"
+            urls.append(f"{base}/{cik_int}/{acc_clean}/{xml_name}")
+        if len(urls) >= limit:
+            break
+    return urls
+
+
 async def fetch_sec_form4_report(
     symbol: str,
     *,
     count: int = 8,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
-    """Fetch official Form 4 XML filings and classify 10b5-1 vs discretionary."""
+    """Fetch official Form 4 XML filings via data.sec.gov submissions JSON."""
     clean_symbol = symbol.strip().upper()
+    txs: list[Form4Transaction] = []
     async with Form4Client(
         user_agent=get_user_agent(),
         transport=transport,
         timeout_sec=15.0,
     ) as client:
-        txs: list[Form4Transaction] = await client.fetch_recent_transactions(  # type: ignore[attr-defined]
-            clean_symbol, count=count
-        )
+        cik = await client.lookup_cik(clean_symbol)
+        if not cik:
+            return f"SEC EDGAR CIK not found for {clean_symbol}."
+        sub_resp = await client._request(SUBMISSIONS_URL.format(cik=cik))
+        xml_urls = extract_form4_xml_urls(sub_resp.json(), cik=cik, limit=count)
+        for url in xml_urls:
+            try:
+                resp = await client._request(url)
+                txs.extend(parse_form4_detail(resp.text))
+            except Exception as exc:
+                logger.debug(
+                    "sec_form4_xml_fetch_failed",
+                    symbol=clean_symbol,
+                    url=url,
+                    error=str(exc),
+                )
     return format_sec_form4_markdown(clean_symbol, txs)
 
 
