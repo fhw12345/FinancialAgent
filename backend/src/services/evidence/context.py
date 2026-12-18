@@ -77,10 +77,40 @@ def frozen_result(name: str, arguments: dict[str, Any]) -> str:
     )
 
 
+# Tools that are supplementary research providers (SEC EDGAR, options positioning,
+# analyst consensus, peer comps, macro regime, valuation engine, web search)
+# rather than sealed core-statement duplicates. They remain callable live during
+# Deep Research so specialist subagents and the debater get real primary data.
+PASSTHROUGH_TOOLS = frozenset(
+    {
+        "get_sec_filings_and_facts",
+        "get_sec_insider_form4",
+        "get_analyst_consensus_and_positioning",
+        "get_options_positioning",
+        "get_put_call_ratio",
+        "get_macro_regime",
+        "get_peer_comparison",
+        "get_earnings_surprises",
+        "get_earnings_call_transcript",
+        "get_revenue_segments",
+        "compute_valuation_model",
+        "fetch_yfinance_news",
+        "search_web_exa",
+        "fibonacci_analysis_tool",
+        "stochastic_analysis_tool",
+        "list_insight_categories",
+        "get_insight_category",
+        "get_insight_metric",
+        "get_insight_trend",
+        "get_market_movers",
+    }
+)
+
+
 def _async_wrapper(fn: Any, name: str) -> Any:
     @wraps(fn)
     async def wrapped(*args: Any, **kwargs: Any) -> Any:
-        if _scope.get() is not None:
+        if _scope.get() is not None and name not in PASSTHROUGH_TOOLS:
             return frozen_result(
                 name,
                 dict(inspect.signature(fn).bind_partial(*args, **kwargs).arguments),
@@ -93,7 +123,7 @@ def _async_wrapper(fn: Any, name: str) -> Any:
 def _sync_wrapper(fn: Any, name: str) -> Any:
     @wraps(fn)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
-        if _scope.get() is not None:
+        if _scope.get() is not None and name not in PASSTHROUGH_TOOLS:
             return frozen_result(
                 name,
                 dict(inspect.signature(fn).bind_partial(*args, **kwargs).arguments),

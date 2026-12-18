@@ -41,6 +41,23 @@ _SKILLS_ROOT = Path(__file__).resolve().parent.parent / "skills"
 _BACKEND_ROOT = str(_SKILLS_ROOT.parent)
 
 
+def _load_domain_skills_prompt(skills_path: Path) -> str:
+    """Inline domain SKILL.md files into system prompt to avoid filesystem tool loops."""
+    if not skills_path.is_dir():
+        return ""
+    blocks: list[str] = []
+    for skill_file in sorted(skills_path.rglob("SKILL.md")):
+        try:
+            text = skill_file.read_text(encoding="utf-8").strip()
+            if text:
+                blocks.append(f"### Skill: {skill_file.parent.name}\n{text}")
+        except OSError:
+            continue
+    if not blocks:
+        return ""
+    return "\n\n## Preloaded Domain Skills\n\n" + "\n\n".join(blocks)
+
+
 @dataclass
 class SubAgentConfig:
     """Configuration for a sub-agent."""
@@ -119,6 +136,20 @@ def create_deep_subagent(
     # Restrict filesystem access to read-only within /skills/** so subagents
     # can load SKILL.md files without running slow/unrelated grep/ls/write calls
     # across the repository source tree.
+    # Also preload domain SKILL.md summaries directly into the system prompt and
+    # explicitly forbid spawning nested `task` subagents or calling `ls`/`glob`/`grep`
+    # so specialist subagents stay fast and focused on financial data tools.
+    skill_guidance = _load_domain_skills_prompt(skills_path)
+    efficiency_guard = (
+        "\n\nRUNTIME EXECUTION DISCIPLINE (STRICT):\n"
+        "- NEVER call `task`, `ls`, `glob`, `grep`, `write_todos`, `write_file`, "
+        "`edit_file`, or `execute` — your domain skill workflows are already "
+        "inlined below.\n"
+        "- Only invoke your financial/market/SEC/search data tools, batching them "
+        "in 1-2 parallel turns (at most 6-8 tool calls total).\n"
+    )
+    full_system_prompt = config.system_prompt + efficiency_guard + skill_guidance
+
     permissions = [
         FilesystemPermission(operations=["read"], paths=["/skills/**"], mode="allow"),
         FilesystemPermission(operations=["read", "write"], paths=["/**"], mode="deny"),
@@ -130,7 +161,7 @@ def create_deep_subagent(
         skills=[virtual_skills_dir],
         permissions=permissions,
         backend=FilesystemBackend(root_dir=_BACKEND_ROOT, virtual_mode=True),
-        system_prompt=config.system_prompt,
+        system_prompt=full_system_prompt,
     )
 
     return DeepSubAgent(config=config, graph=graph, tool_names=tool_names)

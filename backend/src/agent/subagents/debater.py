@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
 
     from ..context import AgentContext
+    from ..tools.analysis_cache import AnalysisToolCache
 
 TERMINATION_SIGNAL = "NO FURTHER CONCERNS"
 
@@ -52,6 +53,7 @@ def create_debater_subagent(
     model: BaseChatModel,
     context: AgentContext | None = None,
     exa_api_key: str = "",
+    cache: AnalysisToolCache | None = None,
 ) -> DeepSubAgent:
     """Create the Debater sub-agent with independent verification tools.
 
@@ -93,6 +95,13 @@ Your tools:
 - get_sec_filings_and_facts: Cross-check audited 10-K/10-Q/8-K filings and XBRL facts on sec.gov
 - get_sec_insider_form4: Verify Form 4 insider selling (10b5-1 vs discretionary) on sec.gov
 
+EFFICIENCY & TOOL BUDGET (STRICT):
+- Make at most 5-8 targeted tool calls total (batch them in 1-2 parallel turns).
+- Do NOT repeat identical queries or read every SKILL.md file sequentially;
+  only read a skill file if you genuinely need it.
+- Synthesize your 3-5 highest-impact concerns immediately once you have concrete
+  counter-evidence so the debate completes quickly and decisively.
+
 Your skills allow you to:
 - FACT CHECK: Verify if claims are actually true against independent data
 - FIND COUNTER-EVIDENCE: Search for contradicting information
@@ -117,6 +126,8 @@ respond with exactly: "{TERMINATION_SIGNAL}"
     debater_tools.extend(create_exa_tools(api_key=exa_api_key))
     # Authoritative SEC EDGAR primary filings & Form 4 for genuine cross-verification
     debater_tools.extend(create_sec_edgar_tools())
+    if cache is not None:
+        debater_tools = cache.wrap_tools(debater_tools)
 
     return create_deep_subagent(
         config=config,

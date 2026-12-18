@@ -222,6 +222,11 @@ async def invoke_subagent(
         configurable["thread_id"] = f"{subagent_name}_{uuid.uuid4().hex[:8]}"
         merged_config["configurable"] = configurable
 
+    # Cap per-subagent ReAct recursion depth so no single specialist can loop
+    # for 50+ tool turns and starve the 10-minute Deep Research budget.
+    if "recursion_limit" not in merged_config:
+        merged_config["recursion_limit"] = 18
+
     # Retry loop with exponential backoff
     last_exception: Exception | None = None
     result: dict[str, Any] | None = None
