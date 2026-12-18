@@ -27,9 +27,14 @@ logger = structlog.get_logger()
 
 @dataclass
 class AnalysisToolCache:
-    """In-memory cache for tool results, scoped to one analysis run."""
+    """In-memory cache for tool results, scoped to one analysis run.
+
+    Includes per-key in-flight deduplication so parallel specialist subagents
+    invoking the same tool with identical arguments share one upstream request.
+    """
 
     _cache: dict[str, str] = field(default_factory=dict, repr=False)
+    _inflight: dict[str, asyncio.Future[str]] = field(default_factory=dict, repr=False)
     _hits: int = field(default=0, repr=False)
     _misses: int = field(default=0, repr=False)
 
@@ -53,7 +58,7 @@ class AnalysisToolCache:
         return [self._wrap_single(tool) for tool in tools]
 
     def _wrap_single(self, tool: Any) -> Any:
-        """Wrap a single LangChain tool with caching."""
+        """Wrap a single LangChain tool with caching and in-flight deduplication."""
         original_fn: Callable[..., typing.Any] = tool.coroutine or tool.func
         is_async = asyncio.iscoroutinefunction(original_fn)
         cache = self
@@ -65,11 +70,36 @@ class AnalysisToolCache:
                 cache._hits += 1
                 logger.debug("Tool cache hit", tool=tool.name)
                 return cache._cache[key]
+
+            existing_future = cache._inflight.get(key)
+            if existing_future is not None:
+                cache._hits += 1
+                logger.debug("Tool in-flight dedup hit", tool=tool.name)
+                return await asyncio.shield(existing_future)
+
             cache._misses += 1
-            result = await original_fn(**kwargs) if is_async else original_fn(**kwargs)
-            text_result = str(result)
-            cache._cache[key] = text_result
-            return text_result
+            loop = asyncio.get_running_loop()
+            future: asyncio.Future[str] = loop.create_future()
+            cache._inflight[key] = future
+            try:
+                result = (
+                    await original_fn(**kwargs) if is_async else original_fn(**kwargs)
+                )
+                text_result = str(result)
+                cache._cache[key] = text_result
+                if not future.done():
+                    future.set_result(text_result)
+                return text_result
+            except BaseException as exc:
+                if not future.done():
+                    future.set_exception(exc)
+                    # Retrieve exception once on the internal future to avoid
+                    # "Future exception was never retrieved" warnings when no
+                    # second caller was awaiting it.
+                    future.exception()
+                raise
+            finally:
+                cache._inflight.pop(key, None)
 
         return StructuredTool(
             name=tool.name,

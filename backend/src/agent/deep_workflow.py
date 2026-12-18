@@ -22,15 +22,21 @@ from ..core.localization import (
 from .context import AgentContext
 from .debate_types import (
     Concern,
+    DebaterOutputValidationError,
     DeepVerdict,
     Rebuttal,
+    RebuttalOutputValidationError,
     merge_facts,
     namespace_concern_ids,
-    parse_debater_output,
-    parse_rebuttal_output,
+    parse_debater_output_tolerant,
+    parse_rebuttal_output_tolerant,
     render_verified_facts_reminder,
     validate_rebuttal_coverage,
     validate_verdict_assessments,
+)
+from .deep_report_slicing import (
+    build_balanced_report_excerpt,
+    route_concerns_to_subagents,
 )
 from .prompt_registry import PromptSpec, get_prompt, render_prompt
 from .subagents.debater import TERMINATION_SIGNAL
@@ -227,31 +233,107 @@ def build_deep_workflow(
             emit(emitter.rebuttal_start(round_count))
         started = time.perf_counter()
         concern_models = [Concern(**item) for item in all_concerns]
-        concern_lines = "\n".join(
-            f"- [{concern.severity}] {concern.id}: "
-            f"{concern.claim} — {concern.challenge}"
-            for concern in concern_models
-        )
         spec = record_prompt("deep-rebuttal")
-        prompt = render_prompt(
-            "deep-rebuttal",
-            research_context=state.get("research_context_with_report", ""),
-            symbol=symbol,
-            concern_lines=concern_lines,
+
+        # Determine which specialist subagents are permitted for rebuttal.
+        from ..services.research_strategy.context import current as current_strategy
+
+        constraints = set(state.get("research_constraints", ()))
+        if current_strategy():
+            allowed_rebuttal = {"financial"}
+        elif "technical_focus" in constraints:
+            allowed_rebuttal = {"technical"}
+        elif {"valuation_focus", "fundamental_focus"} & constraints:
+            allowed_rebuttal = {"financial"}
+        else:
+            allowed_rebuttal = {"technical", "news", "financial"}
+            if "exclude_news" in constraints:
+                allowed_rebuttal.discard("news")
+
+        default_rebuttal_subagent = constrained_subagent(state, "financial")
+        routed = route_concerns_to_subagents(
+            concern_models,
+            allowed_subagents=allowed_rebuttal,
+            default_subagent=default_rebuttal_subagent,
         )
-        subagent_key = constrained_subagent(state, "financial")
-        defense, tool_count = await agent._invoke_with_events(
-            subagents[subagent_key],
-            prompt,
-            config=config,
-            emitter=emitter,
-            on_event=on_event,
-            emit_fn=emit,
-            raise_on_error=False,
-        )
-        output = parse_rebuttal_output(defense)
-        validate_rebuttal_coverage(output.rebuttals, concern_models)
-        rebuttals = [item.model_dump() for item in output.rebuttals]
+
+        async def _defend_bucket(
+            subagent_key: str,
+            bucket_concerns: list[Concern],
+        ) -> tuple[str, str, int, list[Rebuttal]]:
+            lines = "\n".join(
+                f"- [{concern.severity}] {concern.id}: "
+                f"{concern.claim} — {concern.challenge}"
+                for concern in bucket_concerns
+            )
+            bucket_prompt = render_prompt(
+                "deep-rebuttal",
+                research_context=state.get("research_context_with_report", ""),
+                symbol=symbol,
+                concern_lines=lines,
+            )
+            raw_defense, bucket_tools = await agent._invoke_with_events(
+                subagents[subagent_key],
+                bucket_prompt,
+                config=config,
+                emitter=emitter,
+                on_event=on_event,
+                emit_fn=emit,
+                raise_on_error=False,
+            )
+            try:
+                parsed = parse_rebuttal_output_tolerant(raw_defense)
+            except RebuttalOutputValidationError:
+                expected_ids = ", ".join(c.id for c in bucket_concerns)
+                repair_prompt = (
+                    "Your previous rebuttal response did not match the required JSON "
+                    "schema. Return ONLY one valid JSON object with a `rebuttals` "
+                    f"array containing one entry per concern ID ({expected_ids}), "
+                    "with keys `concern_id`, `status` "
+                    "(REFUTED|PARTIALLY_VALID|CONCEDED), `defense`, and `evidence`. "
+                    "No markdown fences or prose.\n\n"
+                    f"Previous response:\n{raw_defense[:3000]}"
+                )
+                raw_defense, retry_tools = await agent._invoke_with_events(
+                    subagents[subagent_key],
+                    repair_prompt,
+                    config=config,
+                    emitter=emitter,
+                    on_event=on_event,
+                    emit_fn=emit,
+                    raise_on_error=False,
+                )
+                bucket_tools += retry_tools
+                parsed = parse_rebuttal_output_tolerant(raw_defense)
+            return subagent_key, raw_defense, bucket_tools, parsed.rebuttals
+
+        if len(routed) == 1:
+            subagent_key, bucket_concerns = next(iter(routed.items()))
+            bucket_results = [await _defend_bucket(subagent_key, bucket_concerns)]
+        else:
+            bucket_results = list(
+                await asyncio.gather(
+                    *(
+                        _defend_bucket(subagent_key, bucket_concerns)
+                        for subagent_key, bucket_concerns in routed.items()
+                    )
+                )
+            )
+
+        all_rebuttal_models: list[Rebuttal] = []
+        defense_sections: list[str] = []
+        tool_count = 0
+        for subagent_key, raw_defense, bucket_tools, bucket_rebuttals in bucket_results:
+            tool_count += bucket_tools
+            all_rebuttal_models.extend(bucket_rebuttals)
+            if len(bucket_results) == 1:
+                defense_sections.append(raw_defense)
+            else:
+                defense_sections.append(f"### {subagent_key}\n{raw_defense}")
+
+        validate_rebuttal_coverage(all_rebuttal_models, concern_models)
+        defense = "\n\n".join(defense_sections)
+        rebuttals = [item.model_dump() for item in all_rebuttal_models]
         duration_ms = int((time.perf_counter() - started) * 1000)
         if emitter:
             emit(
@@ -272,6 +354,7 @@ def build_deep_workflow(
             round=round_count,
             tool_count=tool_count,
             parsed_rebuttals=len(rebuttals),
+            specialists=list(routed.keys()),
             duration_ms=duration_ms,
         )
         return {
@@ -300,16 +383,16 @@ def build_deep_workflow(
         if emitter:
             emit(emitter.debate_start(round_count + 1, agent.max_debate_rounds))
 
-        truncated_report = report[:3000]
-        if len(report) > 3000:
-            last_period = truncated_report.rfind(".")
-            if last_period > 1500:
-                truncated_report = truncated_report[: last_period + 1]
+        balanced_report = build_balanced_report_excerpt(
+            report,
+            per_section_budget=3500,
+            fallback_total_budget=9000,
+        )
         spec = record_prompt("deep-debater")
         prompt = render_prompt(
             "deep-debater",
             research_context=state.get("research_context_with_report", ""),
-            report=truncated_report,
+            report=balanced_report,
             termination_signal=TERMINATION_SIGNAL,
         )
         subagent_key = constrained_subagent(state, "debater")
@@ -322,7 +405,26 @@ def build_deep_workflow(
             emit_fn=emit,
         )
         new_round = round_count + 1
-        output = parse_debater_output(critique)
+        try:
+            output = parse_debater_output_tolerant(critique)
+        except DebaterOutputValidationError:
+            repair_prompt = (
+                "Your previous response did not match the required JSON format. "
+                "Return ONLY one valid JSON object with a non-empty `concerns` array "
+                "(keys: id, claim, category [technical|fundamental|valuation|risk], "
+                "challenge, severity [MAJOR|MINOR], evidence) OR respond with exactly "
+                f'"{TERMINATION_SIGNAL}". No markdown fences or extra prose.\n\n'
+                f"Previous response:\n{critique[:3000]}"
+            )
+            critique, _ = await agent._invoke_with_events(
+                subagents[subagent_key],
+                repair_prompt,
+                config=config,
+                emitter=emitter,
+                on_event=on_event,
+                emit_fn=emit,
+            )
+            output = parse_debater_output_tolerant(critique)
         namespaced_concerns = namespace_concern_ids(
             output.concerns,
             round_number=new_round,
@@ -397,13 +499,17 @@ def build_deep_workflow(
         )
         if emitter:
             emit(emitter.synthesis_start())
-        original_research = report.split("\n\n## Defense (Round")[0].strip()
+        balanced_verdict_report = build_balanced_report_excerpt(
+            report,
+            per_section_budget=4000,
+            fallback_total_budget=12000,
+        )
         spec = record_prompt("deep-verdict")
         prompt = render_prompt(
             "deep-verdict",
             verified_facts=verified_facts,
             research_context=state.get("research_context_with_report", ""),
-            report=original_research[:6000],
+            report=balanced_verdict_report,
         )
         from ..services.evidence.context import reminder
 
