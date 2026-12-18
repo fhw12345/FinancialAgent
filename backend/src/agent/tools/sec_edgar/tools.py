@@ -192,14 +192,93 @@ def extract_xbrl_annual_facts(
     return extracted
 
 
+def extract_xbrl_quarterly_facts(
+    company_facts: dict[str, Any],
+    *,
+    max_quarters: int = 4,
+) -> dict[str, list[dict[str, Any]]]:
+    """Extract recent 10-Q single-quarter (and balance-sheet point-in-time) US-GAAP facts.
+
+    For income-statement flow metrics (Revenue, Net Income, Diluted EPS), filters
+    strictly to single-quarter durations (60-115 days) so YTD cumulative rows do
+    not overwrite standalone quarterly numbers. For balance-sheet items (Cash,
+    Long-Term Debt), uses point-in-time period-end values from 10-Q filings.
+    """
+    us_gaap = (company_facts.get("facts") or {}).get("us-gaap") or {}
+    quarterly_labels = {
+        "Revenue",
+        "Net Income",
+        "Diluted EPS",
+        "Cash & Equivalents",
+        "Long-Term Debt",
+    }
+    flow_labels = {"Revenue", "Net Income", "Diluted EPS"}
+    extracted: dict[str, list[dict[str, Any]]] = {}
+
+    for label, tag_candidates in _XBRL_TAGS.items():
+        if label not in quarterly_labels:
+            continue
+        unit_key = "USD/shares" if label == "Diluted EPS" else "USD"
+        by_end: dict[str, dict[str, Any]] = {}
+        for tag in tag_candidates:
+            tag_obj = us_gaap.get(tag)
+            if not isinstance(tag_obj, dict):
+                continue
+            units = tag_obj.get("units") or {}
+            series = units.get(unit_key)
+            if not isinstance(series, list) or not series:
+                series = next(
+                    (v for v in units.values() if isinstance(v, list) and v),
+                    [],
+                )
+            for item in series:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("form") not in {"10-Q", "10-Q/A"}:
+                    continue
+                end_date = str(item.get("end") or "")
+                val = item.get("val")
+                if not end_date or not isinstance(val, int | float):
+                    continue
+                start_date = str(item.get("start") or "")
+                if label in flow_labels:
+                    if not start_date:
+                        continue
+                    try:
+                        days = (
+                            datetime.strptime(end_date, "%Y-%m-%d")
+                            - datetime.strptime(start_date, "%Y-%m-%d")
+                        ).days
+                        if not (60 <= days <= 115):
+                            continue
+                    except ValueError:
+                        continue
+                filed = str(item.get("filed") or "")
+                existing = by_end.get(end_date)
+                if existing is None or filed > str(existing.get("filed") or ""):
+                    by_end[end_date] = {
+                        "end": end_date,
+                        "fy": item.get("fy"),
+                        "fp": item.get("fp"),
+                        "val": float(val),
+                        "filed": filed,
+                    }
+        if by_end:
+            extracted[label] = sorted(
+                by_end.values(), key=lambda r: r["end"], reverse=True
+            )[:max_quarters]
+    return extracted
+
+
 def format_sec_filings_and_facts_markdown(
     symbol: str,
     cik: str,
     entity_name: str,
     filings: list[dict[str, str]],
     facts: dict[str, list[dict[str, Any]]],
+    quarterly_facts: dict[str, list[dict[str, Any]]] | None = None,
 ) -> str:
-    """Format SEC filings index and XBRL audited financials into clean Markdown."""
+    """Format SEC filings index and XBRL audited annual + 10-Q financials into clean Markdown."""
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     asof = datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ")
     lines = [
@@ -208,12 +287,35 @@ def format_sec_filings_and_facts_markdown(
         "",
     ]
 
+    if quarterly_facts:
+        lines.append("### Recent Quarterly XBRL Financials (10-Q Single Quarter)")
+        lines.append("| Metric | Latest Q | Prior Q | 2Q Ago | 3Q Ago |")
+        lines.append("| --- | ---: | ---: | ---: | ---: |")
+        for metric, items in quarterly_facts.items():
+            cells: list[str] = []
+            for idx in range(4):
+                if idx < len(items):
+                    val = items[idx]["val"]
+                    end = items[idx]["end"]
+                    fmt_val = (
+                        f"${val:,.2f}"
+                        if metric == "Diluted EPS"
+                        else _fmt_usd_compact(val)
+                    )
+                    cells.append(f"{fmt_val} ({end[:7]})")
+                else:
+                    cells.append("N/A")
+            lines.append(
+                f"| {metric} | {cells[0]} | {cells[1]} | {cells[2]} | {cells[3]} |"
+            )
+        lines.append("")
+
     if facts:
         lines.append("### Audited Annual XBRL Financials (10-K)")
         lines.append("| Metric | Latest FY | Prior FY | 2 Years Ago |")
         lines.append("| --- | ---: | ---: | ---: |")
         for metric, items in facts.items():
-            cells: list[str] = []
+            cells = []
             for idx in range(3):
                 if idx < len(items):
                     val = items[idx]["val"]
@@ -242,7 +344,7 @@ def format_sec_filings_and_facts_markdown(
             )
         lines.append("")
 
-    if not facts and not filings:
+    if not facts and not quarterly_facts and not filings:
         lines.append("No recent SEC EDGAR filings or XBRL facts returned.")
         lines.append("")
 
@@ -330,8 +432,14 @@ async def fetch_sec_filings_and_facts(
     )
     filings = extract_recent_filings(submissions, cik=cik)
     facts = extract_xbrl_annual_facts(company_facts)
+    quarterly_facts = extract_xbrl_quarterly_facts(company_facts)
     return format_sec_filings_and_facts_markdown(
-        clean_symbol, cik, entity_name, filings, facts
+        clean_symbol,
+        cik,
+        entity_name,
+        filings,
+        facts,
+        quarterly_facts=quarterly_facts,
     )
 
 

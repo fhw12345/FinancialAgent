@@ -23,7 +23,9 @@ from src.agent.tools.sec_edgar.tools import (
     extract_form4_xml_urls,
     extract_recent_filings,
     extract_xbrl_annual_facts,
+    extract_xbrl_quarterly_facts,
     fetch_sec_filings_and_facts,
+    format_sec_filings_and_facts_markdown,
     format_sec_form4_markdown,
 )
 from src.agent.tools.us_market_intelligence import (
@@ -121,6 +123,94 @@ class TestSecEdgarTools:
         facts = extract_xbrl_annual_facts(company_facts)
         assert facts["Revenue"][0]["val"] == 130_500_000_000.0
         assert facts["Diluted EPS"][0]["val"] == 2.94
+
+    def test_extracts_single_quarter_10q_facts_excluding_ytd_cumulative(self) -> None:
+        company_facts = {
+            "entityName": "NVIDIA CORP",
+            "facts": {
+                "us-gaap": {
+                    "Revenues": {
+                        "units": {
+                            "USD": [
+                                # YTD 9-month row (must be excluded from single-quarter table)
+                                {
+                                    "form": "10-Q",
+                                    "start": "2026-01-26",
+                                    "end": "2026-10-25",
+                                    "fy": 2027,
+                                    "fp": "Q3",
+                                    "val": 293_681_000_000,
+                                    "filed": "2026-12-09",
+                                },
+                                # Standalone Q3 row (90 days)
+                                {
+                                    "form": "10-Q",
+                                    "start": "2026-07-27",
+                                    "end": "2026-10-25",
+                                    "fy": 2027,
+                                    "fp": "Q3",
+                                    "val": 115_844_000_000,
+                                    "filed": "2026-12-09",
+                                },
+                                # Standalone Q2 row (90 days)
+                                {
+                                    "form": "10-Q",
+                                    "start": "2026-04-27",
+                                    "end": "2026-07-26",
+                                    "fy": 2027,
+                                    "fp": "Q2",
+                                    "val": 96_221_000_000,
+                                    "filed": "2026-08-26",
+                                },
+                            ]
+                        }
+                    },
+                    "NetIncomeLoss": {
+                        "units": {
+                            "USD": [
+                                {
+                                    "form": "10-Q",
+                                    "start": "2026-07-27",
+                                    "end": "2026-10-25",
+                                    "fy": 2027,
+                                    "fp": "Q3",
+                                    "val": 65_287_000_000,
+                                    "filed": "2026-12-09",
+                                },
+                            ]
+                        }
+                    },
+                    "EarningsPerShareDiluted": {
+                        "units": {
+                            "USD/shares": [
+                                {
+                                    "form": "10-Q",
+                                    "start": "2026-07-27",
+                                    "end": "2026-10-25",
+                                    "fy": 2027,
+                                    "fp": "Q3",
+                                    "val": 2.70,
+                                    "filed": "2026-12-09",
+                                },
+                            ]
+                        }
+                    },
+                }
+            },
+        }
+        q_facts = extract_xbrl_quarterly_facts(company_facts)
+        assert q_facts["Revenue"][0]["val"] == 115_844_000_000
+        assert q_facts["Revenue"][1]["val"] == 96_221_000_000
+        assert q_facts["Net Income"][0]["val"] == 65_287_000_000
+        assert q_facts["Diluted EPS"][0]["val"] == 2.70
+
+        md = format_sec_filings_and_facts_markdown(
+            "NVDA", "0001045810", "NVIDIA CORP", [], {}, quarterly_facts=q_facts
+        )
+        assert "Recent Quarterly XBRL Financials (10-Q Single Quarter)" in md
+        assert "$115.84B (2026-10)" in md
+        assert "$65.29B (2026-10)" in md
+        assert "$2.70 (2026-10)" in md
 
     def test_merges_xbrl_tags_across_fiscal_years_and_strips_form4_xslt(self) -> None:
         company_facts = {

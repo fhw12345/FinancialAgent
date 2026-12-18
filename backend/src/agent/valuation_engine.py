@@ -92,6 +92,8 @@ class DeterministicValuationSnapshot:
     earnings_growth: float | None = None
     gross_margin: float | None = None
     operating_margin: float | None = None
+    eps_basis_source: str = ""
+    eps_sanity_note: str | None = None
     scenarios: tuple[ValuationScenario, ...] = ()
 
     @property
@@ -153,9 +155,24 @@ class DeterministicValuationSnapshot:
         if growth_parts:
             lines.append("- " + " | ".join(growth_parts))
 
+        eps_parts: list[str] = []
+        if self.eps_ttm is not None:
+            eps_parts.append(f"TTM EPS: ${self.eps_ttm:,.2f}")
+        if self.eps_forward is not None:
+            eps_parts.append(f"Forward EPS (Yahoo): ${self.eps_forward:,.2f}")
+        if self.trailing_pe is not None:
+            eps_parts.append(f"Trailing P/E: {self.trailing_pe:.1f}x")
+        if self.forward_pe is not None:
+            eps_parts.append(f"Forward P/E: {self.forward_pe:.1f}x")
+        if eps_parts:
+            lines.append("- " + " | ".join(eps_parts))
+        if self.eps_sanity_note:
+            lines.append(f"- **EPS Basis Guard**: {self.eps_sanity_note}")
+
         if self.scenarios:
+            basis_label = f" ({self.eps_basis_source})" if self.eps_basis_source else ""
             lines.append(
-                "| Scenario | EPS Basis | Multiple | Implied Price | vs Spot |"
+                f"| Scenario{basis_label} | EPS Basis | Multiple | Implied Price | vs Spot |"
             )
             lines.append("| --- | ---: | ---: | ---: | ---: |")
             for sc in self.scenarios:
@@ -229,11 +246,53 @@ def compute_deterministic_valuation(
         if net_debt is not None and ebitda is not None and ebitda > 0:
             nd_ebitda = net_debt / ebitda
 
-    # Build deterministic 3-scenario valuation matrix anchored to Forward/TTM EPS
-    eps_basis = _safe_float(eps_override) or eps_fwd or eps_ttm
+    # Build deterministic 3-scenario valuation matrix anchored to Forward/TTM EPS,
+    # with an explicit sanity guard against extreme upstream Yahoo forwardEps outliers.
+    override_val = _safe_float(eps_override)
+    eps_basis_source = ""
+    eps_sanity_note: str | None = None
+    eps_basis: float | None = None
+    use_trailing_anchor = False
+
+    if override_val is not None and override_val > 0:
+        eps_basis = override_val
+        eps_basis_source = "Custom EPS Override"
+    elif eps_fwd is not None and eps_fwd > 0:
+        if eps_ttm is not None and eps_ttm > 0:
+            fwd_ratio = eps_fwd / eps_ttm
+            if fwd_ratio > 2.5 or fwd_ratio < 0.35:
+                eps_basis = eps_ttm
+                eps_basis_source = "TTM EPS fallback"
+                use_trailing_anchor = True
+                eps_sanity_note = (
+                    f"Yahoo forwardEps (${eps_fwd:,.2f}) diverges {fwd_ratio:.2f}x "
+                    f"from TTM EPS (${eps_ttm:,.2f}); "
+                    "fell back to TTM EPS for scenario anchoring."
+                )
+            else:
+                eps_basis = eps_fwd
+                eps_basis_source = "Forward EPS"
+                if fwd_ratio > 1.5 or fwd_ratio < 0.65:
+                    eps_sanity_note = (
+                        f"Forward EPS (${eps_fwd:,.2f}) implies "
+                        f"{(fwd_ratio - 1.0) * 100:+.0f}% vs TTM EPS "
+                        f"(${eps_ttm:,.2f}); verify consensus growth assumptions."
+                    )
+        else:
+            eps_basis = eps_fwd
+            eps_basis_source = "Forward EPS"
+    elif eps_ttm is not None and eps_ttm > 0:
+        eps_basis = eps_ttm
+        eps_basis_source = "TTM EPS"
+        use_trailing_anchor = True
+
     scenarios: list[ValuationScenario] = []
     if eps_basis is not None and eps_basis > 0:
-        anchor_mult = forward_pe or trailing_pe
+        anchor_mult = (
+            (trailing_pe or (spot / eps_basis))
+            if use_trailing_anchor
+            else (forward_pe or trailing_pe)
+        )
         if anchor_mult is None or anchor_mult <= 0:
             anchor_mult = 20.0
         # Clamp default anchor multiple into a disciplined institutional range
@@ -286,6 +345,8 @@ def compute_deterministic_valuation(
         earnings_growth=_safe_float(info.get("earningsGrowth")),
         gross_margin=_safe_float(info.get("grossMargins")),
         operating_margin=_safe_float(info.get("operatingMargins")),
+        eps_basis_source=eps_basis_source,
+        eps_sanity_note=eps_sanity_note,
         scenarios=tuple(scenarios),
     )
 

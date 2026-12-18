@@ -5,7 +5,7 @@
  * watchlist. The sidebar shows portfolio-agent analysis history.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient as useReactQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -323,15 +323,38 @@ function ChatMessagesModal({
   const { t } = useTranslation(["portfolio", "common"]);
   const { data: chatDetail, isLoading } = usePortfolioChatDetail(chatId);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
+      <button
+        type="button"
+        aria-label={t("common:buttons.close", { defaultValue: "Close" })}
+        onClick={onClose}
+        className="fixed inset-0 w-full h-full cursor-default"
+        tabIndex={-1}
+      />
+      <div className="relative z-10 bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <h2 className="text-xl font-semibold text-gray-900">
             {chatDetail?.chat?.title || t("portfolio:modal.analysisMessages")}
           </h2>
           <button
+            type="button"
+            aria-label={t("common:buttons.close", { defaultValue: "Close" })}
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 transition-colors p-2"
           >

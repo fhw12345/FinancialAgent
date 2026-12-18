@@ -112,9 +112,15 @@ function CategoryDetail({
           <div>
             <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
               <span className="text-2xl">{category.icon}</span>
-              {category.name}
+              {t(`insights:category_items.${category.id}.name`, {
+                defaultValue: category.name,
+              })}
             </h2>
-            <p className="text-sm text-gray-600 mt-1">{category.description}</p>
+            <p className="text-sm text-gray-600 mt-1">
+              {t(`insights:category_items.${category.id}.description`, {
+                defaultValue: category.description,
+              })}
+            </p>
           </div>
         </div>
         <button
@@ -301,9 +307,13 @@ export default function InsightsPage() {
               {categoriesData.categories.map((cat) => (
                 <CategoryListCard
                   key={cat.id}
-                  name={cat.name}
+                  name={t(`insights:category_items.${cat.id}.name`, {
+                    defaultValue: cat.name,
+                  })}
                   icon={cat.icon}
-                  description={cat.description}
+                  description={t(`insights:category_items.${cat.id}.description`, {
+                    defaultValue: cat.description,
+                  })}
                   metricCount={cat.metric_count}
                   onClick={() => setSelectedCategory(cat.id)}
                 />

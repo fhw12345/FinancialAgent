@@ -112,6 +112,49 @@ class TestDeterministicValuationEngine:
         assert "| Base |" in block
         assert "| Bull |" in block
 
+    def test_guards_against_extreme_yahoo_forward_eps_outlier(self) -> None:
+        # Extreme >2.5x divergence falls back to TTM EPS for scenario anchoring
+        snap = compute_deterministic_valuation(
+            "TEST",
+            price=100.0,
+            info={
+                "currency": "USD",
+                "financialCurrency": "USD",
+                "trailingEps": 4.00,
+                "forwardEps": 16.00,
+                "trailingPE": 25.0,
+                "forwardPE": 6.25,
+            },
+        )
+        assert snap is not None
+        assert snap.eps_basis_source == "TTM EPS fallback"
+        assert snap.eps_sanity_note is not None
+        assert "fell back to TTM EPS" in snap.eps_sanity_note
+        assert snap.scenarios[1].eps_basis == pytest.approx(4.00)
+        assert snap.scenarios[1].multiple == pytest.approx(25.0)
+
+        # Moderate 1.78x divergence keeps Forward EPS but emits explicit guard note
+        snap_mod = compute_deterministic_valuation(
+            "NVDA",
+            price=138.0,
+            info={
+                "currency": "USD",
+                "financialCurrency": "USD",
+                "trailingEps": 9.31,
+                "forwardEps": 16.62,
+                "trailingPE": 14.82,
+                "forwardPE": 8.30,
+            },
+        )
+        assert snap_mod is not None
+        assert snap_mod.eps_basis_source == "Forward EPS"
+        assert snap_mod.eps_sanity_note is not None
+        assert "verify consensus growth assumptions" in snap_mod.eps_sanity_note
+        block = snap_mod.render_prompt_block()
+        assert "TTM EPS: $9.31" in block
+        assert "Forward EPS (Yahoo): $16.62" in block
+        assert "EPS Basis Guard" in block
+
     def test_suppresses_cross_currency_ratios_on_adr_mismatch(self) -> None:
         snap = compute_deterministic_valuation(
             "TSM",

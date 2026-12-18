@@ -42,5 +42,20 @@
     "load_failed": "加载洞察失败",
     "category_not_found": "未找到分类",
     "metric_not_found": "未找到指标"
+  },
+  "category_items": {
+    "ai_sector_risk": {
+      "name": "AI 板块风险指数",
+      "description": "综合价格偏离度、新闻情绪、聪明钱流向、期权看跌/看涨比、IPO 热度及美联储流动性信号，评估 AI 板块的过热与回调风险。分数越高代表情绪越亢奋、潜在回调风险越大。"
+    }
+  },
+  "metric_names": {
+    "ai_price_anomaly": "AI 价格偏离度",
+    "news_sentiment": "AI 新闻情绪",
+    "smart_money_flow": "聪明钱流向",
+    "options_put_call_ratio": "期权看跌/看涨比",
+    "ipo_heat": "科技股 IPO 热度",
+    "market_liquidity": "市场流动性",
+    "fed_expectations": "美联储利率预期"
   }
 }
