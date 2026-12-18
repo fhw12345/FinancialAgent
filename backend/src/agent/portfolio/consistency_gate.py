@@ -149,9 +149,6 @@ async def run_consistency_gate(
         verdict = GateVerdict.model_validate(verdict).model_copy(
             update={"prompt_versions": {prompt.prompt_id: prompt.versioned_id}}
         )
-        verdict = GateVerdict.model_validate(verdict).model_copy(
-            update={"prompt_versions": {prompt.prompt_id: prompt.versioned_id}}
-        )
     except Exception as e:
         logger.warning(
             "consistency_gate_llm_failed",

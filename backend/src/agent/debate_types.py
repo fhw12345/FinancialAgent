@@ -117,7 +117,15 @@ class DeepVerdict(StrictModel):
         normalized = self.report_markdown.replace("**", "")
         actions: set[str] = set()
         found_field = False
-        field_pattern = re.compile(r"(?i)\b(?:Action|Recommendation)\b\s*([:|])")
+        field_pattern = re.compile(
+            r"(?i)(?:\b(?:Action|Recommendation)\b|操作建议|投资建议|投资评级|操作评级)\s*([:|：])"
+        )
+        zh_action_map = {
+            "买入": "BUY",
+            "持有": "HOLD",
+            "观望": "HOLD",
+            "卖出": "SELL",
+        }
         for line in normalized.splitlines():
             matches = list(field_pattern.finditer(line))
             for index, match in enumerate(matches):
@@ -130,17 +138,25 @@ class DeepVerdict(StrictModel):
                 value = line[match.end() : value_end]
                 if match.group(1) == "|":
                     value = value.split("|", maxsplit=1)[0]
-                value = value.strip(" \t:|;,.")
+                value = value.strip(" \t:|：;,.")
                 action_match = re.fullmatch(
                     r"(?i)(BUY|HOLD|SELL)",
                     value,
                 )
-                if action_match is None:
-                    raise ValueError(
-                        "each report Action or Recommendation field must contain "
-                        "exactly one BUY, HOLD, or SELL value"
-                    )
-                actions.add(action_match.group(1).upper())
+                if action_match is not None:
+                    actions.add(action_match.group(1).upper())
+                    continue
+                zh_match = re.fullmatch(
+                    r"(买入|持有|观望|卖出)(?:\s*[（(]\s*(?i:BUY|HOLD|SELL)\s*[)）])?",
+                    value,
+                )
+                if zh_match is not None:
+                    actions.add(zh_action_map[zh_match.group(1)])
+                    continue
+                raise ValueError(
+                    "each report Action or Recommendation field must contain "
+                    "exactly one BUY, HOLD, or SELL value"
+                )
         if not found_field:
             raise ValueError(
                 "report_markdown must include an explicit Action or "
@@ -221,6 +237,45 @@ def parse_rebuttal_output(response: str) -> RebuttalOutput:
     except ValidationError as exc:
         raise RebuttalOutputValidationError("rebuttal", response, exc) from exc
     return RebuttalOutput(rebuttals=payload.rebuttals, raw_text=response)
+
+
+def extract_json_object(raw_text: str) -> str | None:
+    """Extract a single JSON object from markdown fences or prose wrappers."""
+    stripped = raw_text.strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        return stripped
+    fence_match = re.search(
+        r"```(?:json)?\s*(\{.*\})\s*```", stripped, flags=re.DOTALL | re.IGNORECASE
+    )
+    if fence_match is not None:
+        return fence_match.group(1).strip()
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start != -1 and end > start:
+        return stripped[start : end + 1].strip()
+    return None
+
+
+def parse_debater_output_tolerant(response: str) -> DebaterOutput:
+    """Parse debater JSON with fenced/wrapped extraction fallback."""
+    try:
+        return parse_debater_output(response)
+    except DebaterOutputValidationError:
+        extracted = extract_json_object(response)
+        if extracted and extracted != response.strip():
+            return parse_debater_output(extracted)
+        raise
+
+
+def parse_rebuttal_output_tolerant(response: str) -> RebuttalOutput:
+    """Parse rebuttal JSON with fenced/wrapped extraction fallback."""
+    try:
+        return parse_rebuttal_output(response)
+    except RebuttalOutputValidationError:
+        extracted = extract_json_object(response)
+        if extracted and extracted != response.strip():
+            return parse_rebuttal_output(extracted)
+        raise
 
 
 def namespace_concern_ids(

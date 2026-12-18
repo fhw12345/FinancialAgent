@@ -24,7 +24,12 @@ def get_settings() -> Settings:
 
 
 def get_market_service() -> AlphaVantageMarketDataService:
-    """Dependency to get market data service."""
+    """Dependency to get the shared app-state market data service."""
+    from ...main import app
+
+    svc = getattr(getattr(app, "state", None), "market_service", None)
+    if isinstance(svc, AlphaVantageMarketDataService):
+        return svc
     return AlphaVantageMarketDataService(get_settings())
 
 
