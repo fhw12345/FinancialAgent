@@ -240,11 +240,8 @@ async def get_portfolio_chat_detail(
             parent_chat_id, first_id, last_id = parsed_group
             messages_coll = mongodb.get_collection("messages")
             query = {"chat_id": parent_chat_id, "role": "assistant"}
-            all_msgs = (
-                await messages_coll.find(query)
-                .sort("timestamp", 1)
-                .to_list(length=None)
-            )
+            cursor = messages_coll.find(query).sort("timestamp", 1)
+            all_msgs = await cursor.to_list(length=None)
             for m in all_msgs:
                 m.pop("_id", None)
             ids = [str(m.get("message_id") or "") for m in all_msgs]
@@ -337,11 +334,8 @@ async def delete_portfolio_chat(
             parent_chat_id, first_id, last_id = parsed_group
             messages_coll = mongodb.get_collection("messages")
             query = {"chat_id": parent_chat_id, "role": "assistant"}
-            all_msgs = (
-                await messages_coll.find(query)
-                .sort("timestamp", 1)
-                .to_list(length=None)
-            )
+            cursor = messages_coll.find(query).sort("timestamp", 1)
+            all_msgs = await cursor.to_list(length=None)
             ids = [str(m.get("message_id") or "") for m in all_msgs]
             if first_id not in ids or last_id not in ids:
                 raise HTTPException(
