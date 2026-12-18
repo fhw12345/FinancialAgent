@@ -516,11 +516,34 @@ def build_deep_workflow(
         prompt += reminder(state.get("symbol"))
         lang = normalize_language_code(state.get("language") or DEFAULT_LANGUAGE)
         prompt += f"\n\n{get_brief_language_instruction(lang)}"
-        structured_llm = agent.verdict_llm.with_structured_output(DeepVerdict)
-        raw_verdict = await structured_llm.ainvoke(
-            [HumanMessage(content=prompt)],
-            config=config,
+        prompt += (
+            "\n\nKeep `report_markdown` crisp and well-structured (~1200-2200 words) "
+            "so the entire structured verdict completes cleanly without truncation."
         )
+        structured_llm = agent.verdict_llm.with_structured_output(DeepVerdict)
+        try:
+            raw_verdict = await structured_llm.ainvoke(
+                [HumanMessage(content=prompt)],
+                config=config,
+            )
+        except Exception as exc:
+            if "response_incomplete" not in str(exc).lower():
+                raise
+            logger.warning(
+                "verdict_response_incomplete_retrying_concise",
+                symbol=state.get("symbol"),
+                error=str(exc),
+            )
+            concise_prompt = (
+                prompt
+                + "\n\nCRITICAL: Your previous attempt hit the output token limit. "
+                "Keep `report_markdown` concise (under 900 words) and keep each "
+                "`concern_assessments` entry to 1-2 short sentences."
+            )
+            raw_verdict = await structured_llm.ainvoke(
+                [HumanMessage(content=concise_prompt)],
+                config=config,
+            )
         verdict = (
             raw_verdict
             if isinstance(raw_verdict, DeepVerdict)

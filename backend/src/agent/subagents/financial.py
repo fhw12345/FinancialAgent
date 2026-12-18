@@ -68,6 +68,9 @@ Your analysis should be:
 - Numbers-driven with specific metrics
 - Comparative (vs sector, historical)
 - Forward-looking with emphasis on sustainability
+- Efficient: call at most 5-7 targeted tools in 1-2 parallel batches; rely on
+  the Authoritative Market Snapshot and Deterministic Valuation Baseline already
+  in context instead of re-fetching basic overview or quote fields.
 
 You have access to SKILL.md files with detailed workflows.
 Use `read_file` to load a skill workflow when you need step-by-step guidance.

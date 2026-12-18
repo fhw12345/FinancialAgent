@@ -262,7 +262,7 @@ async def stream_with_deep_agent(
                                 current_symbol=request.current_symbol,
                                 resolved_symbol=resolution.symbol,
                             ),
-                            timeout=600.0,
+                            timeout=900.0,
                         )
                         result_holder.update(r)
                     finally:
@@ -305,7 +305,7 @@ async def stream_with_deep_agent(
                             current_symbol=request.current_symbol,
                             resolved_symbol=resolution.symbol,
                         ),
-                        timeout=600.0,
+                        timeout=900.0,
                     ),
                 )
                 result = await await_task_or_disconnect(
@@ -346,16 +346,16 @@ async def stream_with_deep_agent(
             logger.error(
                 "Deep agent timeout",
                 chat_id=lifecycle.chat_id,
-                timeout_seconds=600,
+                timeout_seconds=900,
             )
             # Persist partial report + events so specialist research is preserved.
             if collected_events and lifecycle.chat_id:
                 partial_report = _compile_partial_deep_report(
                     collected_events,
                     reason_banner=(
-                        "深度分析超时（10 分钟限制）。"
+                        "深度分析超时（15 分钟限制）。"
                         if request.language == "zh-CN"
-                        else "Deep analysis timed out (10 min limit)."
+                        else "Deep analysis timed out (15 min limit)."
                     ),
                     language=request.language,
                 )
@@ -385,7 +385,7 @@ async def stream_with_deep_agent(
                     error_code="AGENT_TIMEOUT",
                     error_message="Deep analysis timed out",
                     client_message=(
-                        "Deep analysis timed out (10 min limit). "
+                        "Deep analysis timed out (15 min limit). "
                         "Completed specialist reports were preserved."
                     ),
                 )

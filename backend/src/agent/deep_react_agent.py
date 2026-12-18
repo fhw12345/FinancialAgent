@@ -34,7 +34,7 @@ from .tools.categorization import get_all_tools_dict
 
 logger = structlog.get_logger()
 
-DEFAULT_MAX_DEBATE_ROUNDS = 2
+DEFAULT_MAX_DEBATE_ROUNDS = 1
 
 
 class DeepReActAgent:
@@ -65,7 +65,7 @@ class DeepReActAgent:
             "deep_planner", temperature=temperature, max_tokens=16384, timeout=180
         )
         self.verdict_llm = get_llm(
-            "verdict", temperature=temperature, max_tokens=16384, timeout=180
+            "verdict", temperature=temperature, max_tokens=32768, timeout=240
         )
         self._llm_technical = get_llm(
             "sub_technical",
@@ -126,6 +126,7 @@ class DeepReActAgent:
                 model=self._llm_debater,
                 context=context,
                 exa_api_key=self.exa_api_key,
+                cache=cache,
             ),
         }
 
