@@ -8,7 +8,7 @@ Provides:
 """
 
 import typing
-from datetime import UTC, datetime
+from datetime import datetime
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,6 +18,11 @@ from ...services.chat_service import ChatService
 from ..dependencies.chat_deps import get_chat_service
 from ..dependencies.rate_limit import limiter
 from ..dependencies.storage import get_mongodb
+from .history_consolidation import (
+    build_consolidated_cards,
+    enrich_message_for_display,
+    parse_group_card_id,
+)
 
 logger = structlog.get_logger()
 
@@ -89,10 +94,11 @@ async def get_portfolio_chat_history(
                     status_code=400, detail="Invalid end_date format. Use YYYY-MM-DD."
                 ) from e
 
-        # Get all portfolio-agent style chats (identified by title pattern)
+        # Get all portfolio-agent style chats (identified by title pattern,
+        # including numbered variants such as "NVDA, AI Analysis (2)").
         chat_query: dict[str, typing.Any] = {
             "$or": [
-                {"title": {"$regex": r"\sAnalysis$", "$options": "i"}},
+                {"title": {"$regex": r"\sAnalysis(?:\s*\(\d+\))?$", "$options": "i"}},
                 {"title": "Portfolio Decisions"},
             ]
         }
@@ -104,7 +110,7 @@ async def get_portfolio_chat_history(
             # OR the "Portfolio Decisions" chat (filtered at message level)
             chat_query = {
                 "$or": [
-                    {"title": {"$regex": f"^{symbol}\\s", "$options": "i"}},
+                    {"title": {"$regex": f"^{symbol}[,\\s]", "$options": "i"}},
                     {"title": "Portfolio Decisions"},
                 ]
             }
@@ -127,18 +133,9 @@ async def get_portfolio_chat_history(
             end_date=end_date,
         )
 
-        # Build result: ONE CARD PER MESSAGE.
-        #
-        # Old behaviour grouped messages under their parent chat ("Portfolio
-        # Decisions" or "<SYMBOL> Analysis"), so 12 reruns of portfolio
-        # analysis collapsed into 1 sidebar card. Users expect one card per
-        # analysis run, so we now flatten: each portfolio/analysis message
-        # becomes its own card. The frontend's chat_id/messages contract is
-        # preserved by mapping `chat_id := message_id` and putting the
-        # single message into a one-element `messages` list.
-        #
-        # The DELETE /chats/{chat_id} route below was updated alongside this
-        # to interpret chat_id as a message_id when it starts with "msg_".
+        # Build consolidated cards: one card per logical analysis run/session.
+        # User-only prompts without assistant outputs are excluded, and
+        # multi-tool bursts within the same chat/run collapse into one card.
         result_chats: list[dict[str, typing.Any]] = []
 
         for chat in portfolio_chats:
@@ -146,8 +143,12 @@ async def get_portfolio_chat_history(
             title = chat.get("title", "Unknown")
             is_portfolio_decisions_chat = title == "Portfolio Decisions"
 
-            # Build message query
-            message_query: dict[str, typing.Any] = {"chat_id": chat_id}
+            # Build message query (assistant outputs only so bare user prompts
+            # never masquerade as standalone analysis reports).
+            message_query: dict[str, typing.Any] = {
+                "chat_id": chat_id,
+                "role": "assistant",
+            }
             if date_start and date_end:
                 message_query["timestamp"] = {"$gte": date_start, "$lt": date_end}
             elif date_start:
@@ -172,80 +173,24 @@ async def get_portfolio_chat_history(
             if is_portfolio_decisions_chat and symbol:
                 message_query["metadata.raw_data.symbols_analyzed"] = symbol
 
-            # Newest first so the chronological-newest card appears first.
             messages = (
                 await messages_collection.find(message_query)
-                .sort("timestamp", -1)
+                .sort("timestamp", 1)
                 .to_list(length=None)
             )
             for msg in messages:
                 msg.pop("_id", None)
 
-            for msg in messages:
-                msg_id = msg.get("message_id") or ""
-                msg_meta = msg.get("metadata") or {}
-                msg_ts = msg.get("timestamp", datetime.min)
-                # Mongo stores BSON UTC; Motor returns naive datetimes by
-                # default. Tag them as UTC so downstream `.isoformat()` emits
-                # `+00:00` and the browser can convert to the user's locale.
-                if isinstance(msg_ts, datetime) and msg_ts.tzinfo is None:
-                    msg_ts = msg_ts.replace(tzinfo=UTC)
-                ts_iso = (
-                    msg_ts.isoformat() if isinstance(msg_ts, datetime) else str(msg_ts)
+            result_chats.extend(
+                build_consolidated_cards(
+                    chat_id=chat_id,
+                    title=title,
+                    is_portfolio_decisions_chat=is_portfolio_decisions_chat,
+                    messages=messages,
                 )
+            )
 
-                # Card title — use Chinese category prefix:
-                #   持仓分析 (holdings flow) / 今日推荐 (picks flow) /
-                #   个股分析 (single-symbol Phase 2 / non-portfolio chats).
-                # The category comes from metadata.raw_data.flow which the
-                # phase2_decisions writer stamps on holdings + picks runs.
-                # Embed the full tz-aware ISO so the frontend renders it in
-                # the user's locale; raw `HH:MM` would freeze the value as UTC.
-                if is_portfolio_decisions_chat:
-                    raw_data = msg_meta.get("raw_data") or {}
-                    syms = raw_data.get("symbols_analyzed") or []
-                    flow = raw_data.get("flow")
-                    sym_str = ", ".join(syms[:3]) if syms else "Portfolio"
-                    if len(syms) > 3:
-                        sym_str += f" +{len(syms) - 3}"
-                    if flow == "holdings":
-                        category = "持仓分析"
-                    elif flow == "picks":
-                        category = "今日推荐"
-                    else:
-                        category = "个股分析" if len(syms) == 1 else "Analysis"
-                    card_title = (
-                        f"{category} · {sym_str} · {ts_iso}"
-                        if isinstance(msg_ts, datetime)
-                        else f"{category} · {sym_str}"
-                    )
-                    card_symbol = syms[0] if len(syms) == 1 else None
-                else:
-                    parent_symbol = title.split(" ")[0] if " " in title else title
-                    card_title = (
-                        f"个股分析 · {parent_symbol} · {ts_iso}"
-                        if isinstance(msg_ts, datetime)
-                        else f"个股分析 · {parent_symbol}"
-                    )
-                    card_symbol = parent_symbol
-
-                result_chats.append(
-                    {
-                        # chat_id contract preserved; frontend uses it as
-                        # React key + DELETE target. The trailing message_id
-                        # makes each card unique even when many cards share
-                        # the same parent chat.
-                        "chat_id": msg_id or chat_id,
-                        "parent_chat_id": chat_id,
-                        "symbol": card_symbol,
-                        "title": card_title,
-                        "message_count": 1,
-                        "messages": [msg],
-                        "latest_timestamp": ts_iso,
-                    }
-                )
-
-        # Sort cards globally by their (single) message timestamp, newest first.
+        # Sort cards globally by their latest message timestamp, newest first.
         result_chats.sort(key=lambda c: c.get("latest_timestamp", ""), reverse=True)
 
         logger.info(
@@ -289,7 +234,44 @@ async def get_portfolio_chat_detail(
     chat-level fetch (returns the whole chat with up to `limit` messages).
     """
     try:
-        # Per-message detail path — what the sidebar uses now.
+        # Consolidated multi-message run path: grp_<chat_id>:<first_id>:<last_id>
+        parsed_group = parse_group_card_id(chat_id)
+        if parsed_group is not None:
+            parent_chat_id, first_id, last_id = parsed_group
+            messages_coll = mongodb.get_collection("messages")
+            all_msgs = (
+                await messages_coll.find(
+                    {"chat_id": parent_chat_id, "role": "assistant"}
+                )
+                .sort("timestamp", 1)
+                .to_list(length=None)
+            )
+            for m in all_msgs:
+                m.pop("_id", None)
+            ids = [str(m.get("message_id") or "") for m in all_msgs]
+            if first_id not in ids or last_id not in ids:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Portfolio analysis group not found",
+                )
+            start_idx = ids.index(first_id)
+            end_idx = ids.index(last_id)
+            if start_idx > end_idx:
+                start_idx, end_idx = end_idx, start_idx
+            group_msgs = [
+                enrich_message_for_display(m)
+                for m in all_msgs[start_idx : end_idx + 1]
+            ]
+            chat = await chat_service.get_chat(parent_chat_id)
+            logger.info(
+                "Portfolio analysis group retrieved",
+                card_id=chat_id,
+                parent_chat_id=parent_chat_id,
+                message_count=len(group_msgs),
+            )
+            return {"chat": chat, "messages": group_msgs}
+
+        # Per-message detail path — single-message card.
         if chat_id.startswith("msg_"):
             messages_coll = mongodb.get_collection("messages")
             msg = await messages_coll.find_one({"message_id": chat_id})
@@ -299,6 +281,7 @@ async def get_portfolio_chat_detail(
                     detail="Portfolio analysis card not found",
                 )
             msg.pop("_id", None)
+            msg = enrich_message_for_display(msg)
             chat = await chat_service.get_chat(msg["chat_id"])
             logger.info(
                 "Portfolio analysis card retrieved",
@@ -349,6 +332,37 @@ async def delete_portfolio_chat(
     **Admin only**.
     """
     try:
+        # Consolidated multi-message run delete path.
+        parsed_group = parse_group_card_id(chat_id)
+        if parsed_group is not None:
+            parent_chat_id, first_id, last_id = parsed_group
+            messages_coll = mongodb.get_collection("messages")
+            all_msgs = (
+                await messages_coll.find(
+                    {"chat_id": parent_chat_id, "role": "assistant"}
+                )
+                .sort("timestamp", 1)
+                .to_list(length=None)
+            )
+            ids = [str(m.get("message_id") or "") for m in all_msgs]
+            if first_id not in ids or last_id not in ids:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Portfolio analysis group not found",
+                )
+            start_idx = ids.index(first_id)
+            end_idx = ids.index(last_id)
+            if start_idx > end_idx:
+                start_idx, end_idx = end_idx, start_idx
+            target_ids = ids[start_idx : end_idx + 1]
+            await messages_coll.delete_many({"message_id": {"$in": target_ids}})
+            logger.info(
+                "Portfolio analysis group deleted",
+                card_id=chat_id,
+                deleted_count=len(target_ids),
+            )
+            return
+
         # Per-message delete path — what the sidebar uses now.
         if chat_id.startswith("msg_"):
             messages_coll = mongodb.get_collection("messages")

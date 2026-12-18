@@ -46,6 +46,7 @@ interface SymbolChat {
   symbol: string;
   title: string;
   message_count: number;
+  preview?: string;
   messages: Message[];
   latest_timestamp: string;
 }
@@ -76,16 +77,17 @@ async function fetchPortfolioChats(date?: string, analysisType?: string): Promis
   // from ChatListItem's <Translated> wrapper.
   const chats: Chat[] = data.chats.map((symbolChat) => {
     const last = symbolChat.messages[symbolChat.messages.length - 1];
-    const lastEn = last?.content ?? "";
-    const lastZh = last?.content_zh ?? null;
+    const lastEn = symbolChat.preview || last?.content || "";
+    const lastZh =
+      symbolChat.message_count > 1 ? null : (last?.content_zh ?? null);
     return {
       chat_id: symbolChat.chat_id,
       title: symbolChat.title,
       created_at: symbolChat.latest_timestamp,
       updated_at: symbolChat.latest_timestamp,
       is_archived: false,
-      last_message_preview: lastEn.substring(0, 100),
-      last_message_preview_zh: lastZh ? lastZh.substring(0, 100) : null,
+      last_message_preview: lastEn.substring(0, 120),
+      last_message_preview_zh: lastZh ? lastZh.substring(0, 120) : null,
       last_message_at: symbolChat.latest_timestamp,
     };
   });

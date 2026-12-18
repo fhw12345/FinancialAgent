@@ -37,6 +37,11 @@ export function ChatListItem({
       .replace(/^个股分析\s*·\s*/, "Stock Analysis · ");
   };
 
+  const localizeCardPreview = (raw: string): string => {
+    if (!isZh) return raw;
+    return raw.replace(/^(\d+)\s+analyses:\s*/i, "$1 项分析：");
+  };
+
   // Format timestamp
   const formatTime = (timestamp: string | null) => {
     if (!timestamp) return t("chat:sidebar.noMessages");
@@ -124,6 +129,7 @@ export function ChatListItem({
               <Translated
                 text={chat.last_message_preview}
                 precomputed={chat.last_message_preview_zh ?? null}
+                render={(translated) => localizeCardPreview(translated)}
               />
             </p>
           )}
