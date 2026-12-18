@@ -48,9 +48,7 @@ test.describe("Post-cost targets @real-stack", () => {
     ).toBeLessThanOrEqual(0.3);
     const batch = page.getByTestId("review-batch").first();
     await expect(batch).toHaveAttribute("data-readiness", "ready");
-    await batch
-      .getByText("Account/constraint receipt / 账户与限制回执", { exact: true })
-      .click();
+    await batch.getByTestId("review-account-receipt-summary").click();
     await expect(batch.getByTestId("allocation-target-basis")).toContainText(
       "post-cost-targets@1",
     );

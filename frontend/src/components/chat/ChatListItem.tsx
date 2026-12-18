@@ -24,6 +24,19 @@ export function ChatListItem({
 }: ChatListItemProps) {
   const { t, i18n } = useTranslation(["chat", "common"]);
 
+  const isZh = i18n.language.startsWith("zh");
+  const localizeCardTitle = (raw: string): string => {
+    const localized = localizeTimestamps(raw, i18n.language, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    if (isZh) return localized;
+    return localized
+      .replace(/^持仓分析\s*·\s*/, "Holdings Analysis · ")
+      .replace(/^今日推荐\s*·\s*/, "Today's Picks · ")
+      .replace(/^个股分析\s*·\s*/, "Stock Analysis · ");
+  };
+
   // Format timestamp
   const formatTime = (timestamp: string | null) => {
     if (!timestamp) return t("chat:sidebar.noMessages");
@@ -101,12 +114,7 @@ export function ChatListItem({
             <Translated
               text={chat.title}
               precomputed={chat.title_zh ?? null}
-              render={(translated) =>
-                localizeTimestamps(translated, i18n.language, {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              }
+              render={(translated) => localizeCardTitle(translated)}
             />
           </h3>
 

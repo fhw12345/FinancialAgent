@@ -171,6 +171,26 @@ TOOL_DISPLAY_NAMES: dict[str, dict[str, str]] = {
         "zh-CN": "获取资产负债表",
         "en": "Get Balance Sheet",
     },
+    "get_stock_quote": {
+        "zh-CN": "股票行情",
+        "en": "Stock Quote",
+    },
+    "get_company_earnings": {
+        "zh-CN": "公司盈利",
+        "en": "Company Earnings",
+    },
+    "get_insider_activity": {
+        "zh-CN": "内部交易",
+        "en": "Insider Activity",
+    },
+    "get_peer_comparison": {
+        "zh-CN": "同行估值对比",
+        "en": "Peer Comparison",
+    },
+    "get_earnings_surprises": {
+        "zh-CN": "盈利超预期历史",
+        "en": "Earnings Surprises",
+    },
 }
 
 

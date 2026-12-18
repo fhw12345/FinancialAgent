@@ -3,6 +3,16 @@ import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import HttpBackend from "i18next-http-backend";
 
+// Respect persisted user language preference; default to Simplified Chinese on first visit.
+const persistedLanguage =
+  typeof window !== "undefined"
+    ? window.localStorage.getItem("i18nextLng")
+    : null;
+const initialLanguage =
+  persistedLanguage === "en" || persistedLanguage === "zh-CN"
+    ? persistedLanguage
+    : "zh-CN";
+
 // Initialize i18next
 i18n
   // Load translations from /public/locales
@@ -15,8 +25,8 @@ i18n
   .init({
     // Default language
     fallbackLng: "en",
-    // Default to Chinese for our target users
-    lng: "zh-CN",
+    // Respect saved preference; default to Chinese for first-time users
+    lng: initialLanguage,
     // Only fetch exact language folders (zh-CN / en), avoiding 404/HTML parse warnings on /locales/zh/*.json
     load: "currentOnly",
 

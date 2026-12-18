@@ -7,7 +7,6 @@
  */
 
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { ArrowDownCircle, ArrowUpCircle, Pencil, Trash2 } from "lucide-react";
 import {
   useDeleteUserTransaction,
@@ -20,6 +19,7 @@ import {
   type TransactionFormValues,
 } from "./AddTransactionModal";
 import { formatTimestamp } from "../../utils/timeFormatter";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 function formatTxDate(s: string, locale: string): string {
   try {
@@ -29,25 +29,31 @@ function formatTxDate(s: string, locale: string): string {
   }
 }
 
-function SideBadge({ side }: { side: UserTransaction["side"] }) {
+function SideBadge({
+  side,
+  isZh,
+}: {
+  side: UserTransaction["side"];
+  isZh: boolean;
+}) {
   if (side === "buy") {
     return (
       <span className="inline-flex items-center gap-1 rounded bg-green-100 text-green-800 px-2 py-0.5 text-xs font-medium">
         <ArrowUpCircle className="h-3 w-3" />
-        BUY
+        {isZh ? "买入" : "BUY"}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded bg-red-100 text-red-800 px-2 py-0.5 text-xs font-medium">
       <ArrowDownCircle className="h-3 w-3" />
-      SELL
+      {isZh ? "卖出" : "SELL"}
     </span>
   );
 }
 
 export function RecentTransactions() {
-  const { i18n } = useTranslation();
+  const { isZh, language, bi } = useLocaleText();
   const { data: txs = [], isLoading, error } = useUserTransactions();
   const updateMut = useUpdateUserTransaction();
   const deleteMut = useDeleteUserTransaction();
@@ -76,17 +82,20 @@ export function RecentTransactions() {
   };
 
   const handleDelete = async (tx: UserTransaction) => {
-    if (
-      !window.confirm(
-        `Delete ${tx.side.toUpperCase()} ${tx.quantity} ${tx.symbol} @ $${tx.price}?`,
-      )
-    ) {
+    const confirmMsg = isZh
+      ? `确认删除 ${tx.side === "buy" ? "买入" : "卖出"} ${tx.quantity} 股 ${tx.symbol} @ $${tx.price}？`
+      : `Delete ${tx.side.toUpperCase()} ${tx.quantity} ${tx.symbol} @ $${tx.price}?`;
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     try {
       await deleteMut.mutateAsync(tx.transaction_id);
     } catch (e) {
-      alert(`Delete failed: ${(e as Error).message}`);
+      alert(
+        isZh
+          ? `删除失败：${(e as Error).message}`
+          : `Delete failed: ${(e as Error).message}`,
+      );
     }
   };
 
@@ -94,28 +103,37 @@ export function RecentTransactions() {
     <div className="bg-white rounded-lg shadow p-6 mt-6">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-semibold text-gray-900">
-          Recent Transactions
+          {bi("Recent Transactions", "近期交易记录")}
           <span className="ml-2 text-xs font-normal text-gray-500">
-            (your manual buy/sell records)
+            {bi("(your manual buy/sell records)", "（您的手动买卖成交记录）")}
           </span>
         </h2>
       </div>
 
       {isLoading && (
-        <div className="text-sm text-gray-500">Loading…</div>
+        <div className="text-sm text-gray-500">{bi("Loading…", "加载中…")}</div>
       )}
       {error && (
         <div className="text-sm text-red-600">
-          Failed to load: {(error).message}
+          {bi("Failed to load:", "加载失败：")} {error.message}
         </div>
       )}
 
       {!isLoading && txs.length === 0 && (
         <div className="text-center text-gray-500 py-6">
-          <p>No transactions yet.</p>
+          <p>{bi("No transactions yet.", "暂无交易记录。")}</p>
           <p className="text-sm mt-1">
-            Click <span className="font-medium">Add Transaction</span> on the
-            Portfolio Holdings card to record a buy or sell.
+            {isZh ? (
+              <>
+                在持仓卡片点击 <span className="font-medium">记录交易</span>{" "}
+                登记买入或卖出。
+              </>
+            ) : (
+              <>
+                Click <span className="font-medium">Add Transaction</span> on
+                the Portfolio Holdings card to record a buy or sell.
+              </>
+            )}
           </p>
         </div>
       )}
@@ -125,13 +143,13 @@ export function RecentTransactions() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase text-gray-500 border-b border-gray-200">
-                <th className="py-2 pr-3">Date</th>
-                <th className="py-2 pr-3">Symbol</th>
-                <th className="py-2 pr-3">Side</th>
-                <th className="py-2 pr-3 text-right">Qty</th>
-                <th className="py-2 pr-3 text-right">Price</th>
-                <th className="py-2 pr-3 text-right">Total</th>
-                <th className="py-2 pr-3">Notes</th>
+                <th className="py-2 pr-3">{bi("Date", "日期")}</th>
+                <th className="py-2 pr-3">{bi("Symbol", "代码")}</th>
+                <th className="py-2 pr-3">{bi("Side", "方向")}</th>
+                <th className="py-2 pr-3 text-right">{bi("Qty", "数量")}</th>
+                <th className="py-2 pr-3 text-right">{bi("Price", "价格")}</th>
+                <th className="py-2 pr-3 text-right">{bi("Total", "总额")}</th>
+                <th className="py-2 pr-3">{bi("Notes", "备注")}</th>
                 <th className="py-2 pr-3 w-20"></th>
               </tr>
             </thead>
@@ -142,13 +160,13 @@ export function RecentTransactions() {
                   className="border-b border-gray-100 hover:bg-gray-50"
                 >
                   <td className="py-2 pr-3 text-xs text-gray-500">
-                    {formatTxDate(tx.executed_at, i18n.language)}
+                    {formatTxDate(tx.executed_at, language)}
                   </td>
                   <td className="py-2 pr-3 font-mono font-medium text-gray-900">
                     {tx.symbol}
                   </td>
                   <td className="py-2 pr-3">
-                    <SideBadge side={tx.side} />
+                    <SideBadge side={tx.side} isZh={isZh} />
                   </td>
                   <td className="py-2 pr-3 text-right text-gray-700">
                     {tx.quantity}

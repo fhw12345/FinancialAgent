@@ -15,6 +15,7 @@ import { z } from "zod";
 import { X } from "lucide-react";
 import type { Holding } from "../../types/portfolio";
 import { SymbolSearch } from "../SymbolSearch";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 const schema = z.object({
   symbol: z
@@ -43,6 +44,7 @@ export function HoldingFormModal({
   onSubmit,
   submitting,
 }: Props) {
+  const { bi } = useLocaleText();
   const isEdit = !!initial;
   const {
     register,
@@ -104,7 +106,9 @@ export function HoldingFormModal({
       <div className="relative w-full max-w-md rounded-lg bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
           <h3 className="text-base font-semibold text-gray-900">
-            {isEdit ? `Edit ${initial.symbol}` : "Add Holding"}
+            {isEdit
+              ? bi(`Edit ${initial.symbol}`, `编辑持仓 ${initial.symbol}`)
+              : bi("Add Holding", "添加持仓")}
           </h3>
           <button
             onClick={onClose}
@@ -126,7 +130,7 @@ export function HoldingFormModal({
               htmlFor="holding-symbol"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Symbol
+              {bi("Symbol", "股票代码")}
             </label>
             {isEdit ? (
               // Edit mode: locked plain input (symbol is the row identity)
@@ -165,7 +169,10 @@ export function HoldingFormModal({
             )}
             {isEdit && (
               <p className="mt-1 text-xs text-gray-500">
-                Symbol cannot be changed; delete and re-add to rename.
+                {bi(
+                  "Symbol cannot be changed; delete and re-add to rename.",
+                  "股票代码不可直接修改，如需更改请删除后重新添加。",
+                )}
               </p>
             )}
           </div>
@@ -175,7 +182,7 @@ export function HoldingFormModal({
               htmlFor="holding-quantity"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Quantity
+              {bi("Quantity", "持仓股数")}
             </label>
             <input
               {...register("quantity")}
@@ -204,7 +211,7 @@ export function HoldingFormModal({
               htmlFor="holding-average-cost"
               className="block text-xs font-medium text-gray-700 mb-1"
             >
-              Average Cost ($)
+              {bi("Average Cost ($)", "平均成本价 ($)")}
             </label>
             <input
               {...register("avg_price")}
@@ -223,8 +230,10 @@ export function HoldingFormModal({
             )}
             {!isEdit && (
               <p className="mt-1 text-xs text-gray-500">
-                Same symbol added twice = quantities merged with
-                weighted-average cost.
+                {bi(
+                  "Same symbol added twice = quantities merged with weighted-average cost.",
+                  "重复添加同一股票时，系统将自动合并股数并按加权平均计算成本。",
+                )}
               </p>
             )}
           </div>
@@ -235,14 +244,18 @@ export function HoldingFormModal({
               onClick={onClose}
               className="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
             >
-              Cancel
+              {bi("Cancel", "取消")}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-400"
             >
-              {submitting ? "Saving…" : isEdit ? "Save" : "Add"}
+              {submitting
+                ? bi("Saving…", "保存中…")
+                : isEdit
+                  ? bi("Save", "保存")
+                  : bi("Add", "添加")}
             </button>
           </div>
         </form>

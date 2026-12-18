@@ -18,6 +18,7 @@ import {
 import { ReviewPolicyPanel } from "./ReviewPolicyPanel";
 import { ReviewBatchCard } from "./ReviewBatchCard";
 import { ModelDecisionPanel } from "./ModelDecisionPanel";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 function TargetForm({
   source,
@@ -28,6 +29,7 @@ function TargetForm({
   state: ReviewSettings;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [requestId] = useState(createRequestId);
   const [invalid, setInvalid] = useState(false);
   const create = useMutation({
@@ -67,13 +69,14 @@ function TargetForm({
       }}
     >
       <p>
-        Enter account-equity target fractions yourself. Blank = omitted; 0 =
-        request exit, still subject to gates. No confidence sizing or inferred
-        target. / 手动填写目标权重比例；留空不纳入，0 为退出请求，仍需校验。
+        {bi(
+          "Enter account-equity target fractions yourself. Blank = omitted; 0 = request exit, still subject to gates. No confidence sizing or inferred target.",
+          "请手动填写目标权重比例；留空不纳入，填 0 表示退出请求，仍须通过风控校验。",
+        )}
       </p>
       {source.results.map((row) => (
         <label key={row.symbol} className="block">
-          {row.symbol} target weight / 目标权重
+          {row.symbol} {bi("target weight", "目标权重")}
           <input
             name={row.symbol}
             data-testid={`review-target-${row.symbol}`}
@@ -91,17 +94,19 @@ function TargetForm({
         className="rounded border px-3 py-1 disabled:opacity-40"
         disabled={create.isPending || state.in_flight > 0 || state.uncertain}
       >
-        Validate target proposal / 校验权重提案
+        {bi("Validate target proposal", "校验权重提案")}
       </button>
       <p className="text-xs">
-        Explicit validation refreshes market inputs, but never calls a model or
-        submits a trade. / 校验会读取市场数据，不调用模型或下单。
+        {bi(
+          "Explicit validation refreshes market inputs, but never calls a model or submits a trade.",
+          "显式校验会刷新市场输入数据，但不会调用模型或提交交易。",
+        )}
       </p>
       {(invalid || create.error) && (
         <p role="alert" className="text-red-700">
           {create.error
             ? reviewError(create.error)
-            : "Enter 1–20 finite target weights / 请填写有效权重"}
+            : bi("Enter 1–20 finite target weights", "请填写 1–20 个有效目标权重")}
         </p>
       )}
     </form>
@@ -109,6 +114,7 @@ function TargetForm({
 }
 
 export function PaperReviewPanel() {
+  const { bi } = useLocaleText();
   const client = useQueryClient();
   const [selected, setSelected] = useState("");
   const state = useQuery({
@@ -138,39 +144,44 @@ export function PaperReviewPanel() {
       data-testid="paper-review-panel"
     >
       <h3 className="font-semibold">
-        Model decisions, manual targets & paper review /
-        模型决策、人工目标与审阅
+        {bi(
+          "Model decisions, manual targets & paper review",
+          "模型决策、人工目标与模拟审阅",
+        )}
       </h3>
       <p className="text-sm text-amber-900">
-        Research stance ≠ proposal ≠ human approval ≠ fill. Nothing here changes
-        real holdings/cash or creates a paper trade. /
-        研究倾向、提案、人工批准和成交是不同记录；这里不交易，也不模拟成交。
+        {bi(
+          "Research stance ≠ proposal ≠ human approval ≠ fill. Nothing here changes real holdings/cash or creates a paper trade.",
+          "研究倾向、提案、人工批准和实际成交相互独立；此处不会改动真实持仓/现金，也不会自动生成模拟成交。",
+        )}
       </p>
       {(state.isLoading || batches.isLoading) && (
-        <p role="status">Loading review state / 加载审阅状态…</p>
+        <p role="status">{bi("Loading review state…", "正在加载审阅状态…")}</p>
       )}
       {(state.error || batches.error || sources.error) && (
         <p role="alert">
-          Review/source unavailable; no permission implied. /
-          读取失败，不代表符合批准条件。
+          {bi(
+            "Review/source unavailable; no permission implied.",
+            "审阅或研究来源不可用，不代表满足批准条件。",
+          )}
         </p>
       )}
       {state.data && <ReviewPolicyPanel state={state.data} changed={changed} />}
       <p className="text-xs text-gray-600">
-        Older/Deep records without a positive consistency-check receipt are not
-        upgraded. Run fresh Portfolio research explicitly before proposing. /
-        缺少明确检查通过记录的旧研究或 Deep 结果不会自动升级；请主动运行新的
-        Portfolio 研究。
+        {bi(
+          "Older/Deep records without a positive consistency-check receipt are not upgraded. Run fresh Portfolio research explicitly before proposing.",
+          "缺少一致性校验通过回执的旧记录或 Deep 研究结果不会自动升级；请先显式运行新的 Portfolio 研究。",
+        )}
       </p>
       <label className="block text-sm">
-        Research source / 选择研究来源
+        {bi("Research source", "选择研究来源")}
         <select
           value={selected}
           data-testid="review-source"
           onChange={(event) => setSelected(event.target.value)}
           className="ml-2 max-w-full rounded border p-1"
         >
-          <option value="">Select explicitly / 请明确选择</option>
+          <option value="">{bi("Select explicitly", "请明确选择")}</option>
           {sources.data?.map((record) => (
             <option key={record.assessment_id} value={record.assessment_id}>
               {record.results.map((r) => r.symbol).join(", ")} ·{" "}

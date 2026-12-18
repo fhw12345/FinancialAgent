@@ -11,6 +11,7 @@ import {
   type ReviewSettings,
   type ReviewPolicyInput,
 } from "../../services/decisionReviews";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 /** No default: the user must explicitly choose whether the model may decide. */
 function modelChoice(data: FormData): Partial<ReviewPolicyInput> {
@@ -31,6 +32,7 @@ function modelChoice(data: FormData): Partial<ReviewPolicyInput> {
 }
 
 function ModelChoice() {
+  const { bi } = useLocaleText();
   const [mode, setMode] = useState("");
   const radio = (
     name: string,
@@ -55,32 +57,32 @@ function ModelChoice() {
       className="space-y-1 rounded border p-2"
       data-testid="review-model-choice"
     >
-      <legend>Model investment decisions / 模型投资决策</legend>
+      <legend>{bi("Model investment decisions", "模型投资决策")}</legend>
       <div>
         {radio(
           "model_mode",
           "disabled",
-          "Disabled / 不启用",
+          bi("Disabled", "不启用"),
           "review-model-disabled",
         )}
         {radio(
           "model_mode",
           "model",
-          "Model proposes, I approve / 模型建议，我审批",
+          bi("Model proposes, I approve", "模型建议，我审批"),
           "review-model-enabled",
         )}
       </div>
       {mode === "model" && (
         <>
           <div>
-            May open new positions / 允许建议新开仓:{" "}
-            {radio("model_open", "yes", "Yes / 是", "review-model-open-yes")}
-            {radio("model_open", "no", "No / 否", "review-model-open-no")}
+            {bi("May open new positions:", "允许建议新开仓：")}{" "}
+            {radio("model_open", "yes", bi("Yes", "是"), "review-model-open-yes")}
+            {radio("model_open", "no", bi("No", "否"), "review-model-open-no")}
           </div>
           <div>
-            May propose full exits / 允许建议清仓:{" "}
-            {radio("model_exit", "yes", "Yes / 是", "review-model-exit-yes")}
-            {radio("model_exit", "no", "No / 否", "review-model-exit-no")}
+            {bi("May propose full exits:", "允许建议清仓：")}{" "}
+            {radio("model_exit", "yes", bi("Yes", "是"), "review-model-exit-yes")}
+            {radio("model_exit", "no", bi("No", "否"), "review-model-exit-no")}
           </div>
           <label className="block">
             <input
@@ -89,9 +91,10 @@ function ModelChoice() {
               required
               data-testid="review-model-ack"
             />{" "}
-            The model gives explicit decisions; code checks limits and never
-            resizes them; I decide; nothing is traded. /
-            模型给出明确决策，代码校验且不改写，由我决定，不交易。
+            {bi(
+              "The model gives explicit decisions; code checks limits and never resizes them; I decide; nothing is traded.",
+              "模型给出明确决策，代码校验且不改写，由我最终决定，不执行实盘交易。",
+            )}
           </label>
         </>
       )}
@@ -106,6 +109,7 @@ function PolicyForm({
   state: ReviewSettings;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [requestId] = useState(createRequestId);
   const [confirmed, setConfirmed] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -154,14 +158,14 @@ function PolicyForm({
       }}
     >
       <p>
-        Bound cost/risk revision / 绑定风险成本版本:{" "}
+        {bi("Bound cost/risk revision:", "绑定风险成本版本：")}{" "}
         {state.risk_policy_revision}
       </p>
       <p className="break-all text-xs">
-        Strategy / 策略: {state.strategy_version}
+        {bi("Strategy:", "策略：")} {state.strategy_version}
       </p>
       <label className="block">
-        Permitted targets and peers / 允许的研究目标与同行
+        {bi("Permitted targets and peers", "允许的研究目标与同行")}
         <input
           name="symbols"
           required
@@ -171,7 +175,7 @@ function PolicyForm({
         />
       </label>
       <label className="block">
-        Maximum account sigma / 账户年化波动率上限 (fraction)
+        {bi("Maximum account sigma (fraction)", "账户年化波动率上限（小数）")}
         <input
           name="sigma"
           type="number"
@@ -185,7 +189,7 @@ function PolicyForm({
         />
       </label>
       <label className="block">
-        Evidence/proposal lifetime / 证据与提案最长有效分钟数
+        {bi("Evidence/proposal lifetime (minutes)", "证据与提案最长有效分钟数")}
         <input
           name="lifetime"
           type="number"
@@ -199,23 +203,22 @@ function PolicyForm({
         />
       </label>
       <p>
-        252-session fundamental pilot · USD · long-only · no borrowing. No
-        automatic sizing or stance→BUY. Unfilled SELL proceeds cannot finance
-        BUYs. / 不自动配仓，不以未成交卖出融资。
+        {bi(
+          "252-session fundamental pilot · USD · long-only · no borrowing. No automatic sizing or stance→BUY. Unfilled SELL proceeds cannot finance BUYs.",
+          "252 交易日基本面试点 · 美元 · 仅做多 · 不融资；不自动配仓，不以未成交卖出资金买入。",
+        )}
       </p>
       <p className="text-xs" data-testid="review-target-basis-notice">
-        This confirmation binds post-cost-targets@1: requested weights use total
-        equity after declared fees/slippage. Code solves the batch and rounds
-        trade deltas on the lot grid, showing the achieved weight separately;
-        the target itself is not changed or clipped to a limit. Older policies
-        keep their legacy sizing until you explicitly reconfirm. /
-        确认费用后的账户权益口径；股数按批次费用与交易精度计算，目标权重不被改写。
+        {bi(
+          "This confirmation binds post-cost-targets@1: requested weights use total equity after declared fees/slippage. Code solves the batch and rounds trade deltas on the lot grid, showing the achieved weight separately; the target itself is not changed or clipped to a limit. Older policies keep their legacy sizing until you explicitly reconfirm.",
+          "本确认绑定费用后目标口径（post-cost-targets@1）：目标权重基于扣除声明费用与滑点后的账户总权益计算，股数按批次与最小步长取整，目标权重不被系统改写。",
+        )}
       </p>
       <p className="text-xs">
-        Target-only sizing has no stop-loss plan or maximum-loss guarantee. The
-        preview policy’s stop-risk budget is not applied without a stop; this
-        gate uses account sigma and exposure/cash/turnover limits. /
-        本版本不设置止损，不把预览止损预算当作最大亏损保证。
+        {bi(
+          "Target-only sizing has no stop-loss plan or maximum-loss guarantee. The preview policy’s stop-risk budget is not applied without a stop; this gate uses account sigma and exposure/cash/turnover limits.",
+          "本版本不设置止损计划，不把预览止损预算当作最大亏损保证；闸门仅校验账户波动率及仓位/现金/换手限制。",
+        )}
       </p>
       <ModelChoice />
       <label className="block">
@@ -225,9 +228,10 @@ function PolicyForm({
           required
           data-testid="review-instrument-ack"
         />{" "}
-        I attest the targets and declared peers are USD US non-financial common
-        equities. Provider labels alone do not prove this. /
-        我核对上述标的范围。
+        {bi(
+          "I attest the targets and declared peers are USD US non-financial common equities. Provider labels alone do not prove this.",
+          "我已核对所填标的与同行均为美元计价的美国非金融普通股。",
+        )}
       </label>
       <label className="block">
         <input
@@ -236,9 +240,10 @@ function PolicyForm({
           required
           data-testid="review-evidence-ack"
         />{" "}
-        Forward daily-close references only. Typed matches/conditional estimates
-        are not source truth, historical PIT, prose verification or guaranteed
-        returns. / 理解数据与估值局限。
+        {bi(
+          "Forward daily-close references only. Typed matches/conditional estimates are not source truth, historical PIT, prose verification or guaranteed returns.",
+          "仅基于日收盘参考数据；字段匹配与条件估值不代表来源真实性或收益保证。",
+        )}
       </label>
       <label className="block">
         <input
@@ -247,8 +252,10 @@ function PolicyForm({
           data-testid="review-policy-ack"
           onChange={(e) => setConfirmed(e.target.checked)}
         />{" "}
-        Confirm post-cost target paper review only; no broker call or fill. /
-        仅确认人工审阅政策，不执行交易。
+        {bi(
+          "Confirm post-cost target paper review only; no broker call or fill.",
+          "仅确认人工审阅政策，不连接券商或执行成交。",
+        )}
       </label>
       <button
         type="submit"
@@ -256,13 +263,16 @@ function PolicyForm({
         disabled={!confirmed || save.isPending}
         className="rounded border px-3 py-1 disabled:opacity-40"
       >
-        Confirm review policy / 确认审阅政策
+        {bi("Confirm review policy", "确认审阅政策")}
       </button>
       {(invalid || save.error) && (
         <p role="alert" className="text-red-700">
           {save.error
             ? reviewError(save.error)
-            : "Explicit valid values and acknowledgments required / 请填写并确认所有字段"}
+            : bi(
+                "Explicit valid values and acknowledgments required",
+                "请填写有效数值并勾选所有确认项",
+              )}
         </p>
       )}
     </form>
@@ -276,6 +286,7 @@ export function ReviewPolicyPanel({
   state: ReviewSettings;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [open, setOpen] = useState(false);
   const [inspected, setInspected] = useState(false);
   const disable = useMutation({
@@ -294,18 +305,18 @@ export function ReviewPolicyPanel({
   return (
     <div className="space-y-2 border-b pb-3" data-testid="review-policy-panel">
       <p className="break-all text-xs" data-testid="active-review-policy">
-        {state.policy?.version_id ?? "Not confirmed / 尚未确认"}
+        {state.policy?.version_id ?? bi("Not confirmed", "尚未确认")}
       </p>
       <p className="text-xs">
-        Revision {state.revision} · generation {state.generation} ·{" "}
-        {state.reasons.join(" / ")}
+        {bi("Revision", "版本")} {state.revision} · {bi("generation", "代数")}{" "}
+        {state.generation} · {state.reasons.join(" · ")}
       </p>
       <button
         className="rounded border px-2 py-1"
         onClick={() => setOpen((v) => !v)}
         data-testid="configure-review-policy"
       >
-        Configure review policy / 配置审阅政策
+        {bi("Configure review policy", "配置审阅政策")}
       </button>
       {state.policy && (
         <button
@@ -313,7 +324,7 @@ export function ReviewPolicyPanel({
           disabled={disable.isPending}
           onClick={() => disable.mutate()}
         >
-          Deactivate review policy / 停用
+          {bi("Deactivate review policy", "停用审阅政策")}
         </button>
       )}
       {open &&
@@ -325,33 +336,36 @@ export function ReviewPolicyPanel({
           />
         ) : (
           <p role="alert">
-            Confirm risk costs and an active research strategy first /
-            请先确认风险成本和研究契约
+            {bi(
+              "Confirm risk costs and an active research strategy first",
+              "请先确认风险成本和生效中的研究契约",
+            )}
           </p>
         ))}
       {state.uncertain && (
         <div className="space-y-2 rounded border border-amber-500 p-2">
           <p>
-            Account mutation failed; review is paused, not manual bookkeeping.
-            Inspect holdings, transactions and declared cash before
-            reconciliation. Abandoned in-flight writes require offline
-            investigation; no force-unlock. /
-            核对账户后才能恢复审阅，手动记账不受阻。
+            {bi(
+              "Account mutation failed; review is paused, not manual bookkeeping. Inspect holdings, transactions and declared cash before reconciliation. Abandoned in-flight writes require offline investigation; no force-unlock.",
+              "账户变更异常，已暂停审阅（手动记账不受影响）。请先核对持仓、交易记录与现金余额后再登记核对。",
+            )}
           </p>
           <label className="block">
             <input
               type="checkbox"
+              data-testid="reconcile-account-ack"
               checked={inspected}
               onChange={(e) => setInspected(e.target.checked)}
             />{" "}
-            I inspected the declared account / 我已核对账户
+            {bi("I inspected the declared account", "我已核对声明账户")}
           </label>
           <button
+            data-testid="record-reconciliation"
             disabled={!inspected || state.in_flight > 0 || reconcile.isPending}
             onClick={() => reconcile.mutate()}
             className="rounded border p-1 disabled:opacity-40"
           >
-            Record reconciliation / 登记核对
+            {bi("Record reconciliation", "登记核对")}
           </button>
         </div>
       )}
@@ -360,7 +374,8 @@ export function ReviewPolicyPanel({
       )}
       <details>
         <summary>
-          Immutable policy history / 政策历史 ({state.versions.length})
+          {bi("Immutable policy history", "不可变政策历史")} (
+          {state.versions.length})
         </summary>
         {state.versions.map((version) => (
           <details key={version.version_id} className="text-xs">

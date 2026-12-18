@@ -33,12 +33,7 @@ async function shot(page: Page, name: string) {
 }
 async function confirm(page: Page) {
   const panel = page.getByTestId("portfolio-risk-panel");
-  await panel
-    .getByRole("button", {
-      name: "Risk preview policy / 预览限额",
-      exact: true,
-    })
-    .click();
+  await panel.getByTestId("toggle-risk-policy").click();
   for (const [key, value] of Object.entries({
     max_position_weight: ".1",
     max_sector_weight: ".15",
@@ -54,16 +49,9 @@ async function confirm(page: Page) {
   const response = page.waitForResponse(
     (r) => r.url().endsWith("/risk-policy") && r.request().method() === "PUT",
   );
-  await panel
-    .getByRole("button", { name: "Confirm risk policy", exact: true })
-    .click();
+  await panel.getByTestId("confirm-risk-policy").click();
   expect((await response).status()).toBe(200);
-  await panel
-    .getByRole("button", {
-      name: "Risk preview policy / 预览限额",
-      exact: true,
-    })
-    .click();
+  await panel.getByTestId("toggle-risk-policy").click();
 }
 test.describe("Portfolio risk @real-stack", () => {
   test.setTimeout(120000);

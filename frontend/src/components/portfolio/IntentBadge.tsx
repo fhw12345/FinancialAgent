@@ -14,29 +14,37 @@
  * the entire row.
  */
 import type { OrderIntent } from "../../hooks/useDecisions";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
-const STYLES: Record<OrderIntent, { label: string; className: string }> = {
+const STYLES: Record<
+  OrderIntent,
+  { zh: string; en: string; className: string }
+> = {
   open_long: {
-    label: "建多",
+    zh: "建多",
+    en: "Open Long",
     className:
       "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
   },
   close_long: {
-    label: "平多",
+    zh: "平多",
+    en: "Close Long",
     className:
       "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   },
   open_short: {
-    label: "做空",
+    zh: "做空",
+    en: "Open Short",
     className:
       "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300",
   },
   close_short: {
-    label: "平空",
+    zh: "平空",
+    en: "Close Short",
     className:
       "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   },
-  hold: { label: "", className: "" },
+  hold: { zh: "", en: "", className: "" },
 };
 
 export function IntentBadge({
@@ -44,6 +52,7 @@ export function IntentBadge({
 }: {
   intent: OrderIntent | null | undefined;
 }) {
+  const { isZh } = useLocaleText();
   if (!intent || intent === "hold") return null;
   const style =
     intent === "open_long"
@@ -53,14 +62,15 @@ export function IntentBadge({
         : intent === "open_short"
           ? STYLES.open_short
           : STYLES.close_short;
-  if (!style || !style.label) return null;
+  const label = isZh ? style.zh : style.en;
+  if (!style || !label) return null;
   return (
     <span
       data-testid="intent-badge"
       data-intent={intent}
       className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${style.className}`}
     >
-      {style.label}
+      {label}
     </span>
   );
 }

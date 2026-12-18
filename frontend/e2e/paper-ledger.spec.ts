@@ -54,8 +54,8 @@ async function trade(
     const result = (await response.json()) as PaperView;
     // API completion precedes query invalidation/form remount; do not select
     // the next entry in the old sequence's form and lose it on replacement.
-    await expect(page.getByTestId("paper-details")).toContainText(
-      `Sequence / 修订 ${result.experiment.sequence} · USD`,
+    await expect(page.getByTestId("paper-sequence")).toContainText(
+      new RegExp(`(?:Sequence|修订) ${result.experiment.sequence} · USD`),
     );
     await expect(page.getByTestId("paper-entry-kind")).toHaveValue("");
   }

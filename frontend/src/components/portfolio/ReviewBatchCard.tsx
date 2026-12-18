@@ -8,6 +8,7 @@ import {
   type ReviewView,
 } from "../../services/decisionReviews";
 import { RiskReceipt } from "./RiskReceipt";
+import { useLocaleText } from "../../utils/i18n/localeText";
 
 function ApprovalForm({
   view,
@@ -16,6 +17,7 @@ function ApprovalForm({
   view: ReviewView;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [selected, setSelected] = useState(() =>
     view.batch.trades
       .filter((t) => t.delta_quantity !== 0)
@@ -44,8 +46,10 @@ function ApprovalForm({
       className="mt-3 space-y-2 border-t pt-2"
     >
       <p className="text-sm">
-        Approve only the checked subset; all constraints are recomputed. /
-        仅批准勾选子集，重新校验所有限制。
+        {bi(
+          "Approve only the checked subset; all constraints are recomputed.",
+          "仅批准勾选的子集，所有风控限制将重新计算。",
+        )}
       </p>
       {view.batch.trades
         .filter((t) => t.delta_quantity !== 0)
@@ -78,16 +82,17 @@ function ApprovalForm({
           data-testid="approve-review-ack"
           onChange={(e) => setConfirmed(e.target.checked)}
         />{" "}
-        I reviewed this subset and its limits. This records human paper-review
-        approval only, no real or simulated fill. /
-        我已审阅子集与限制；仅登记批准，不修改真实账户，也不模拟成交。
+        {bi(
+          "I reviewed this subset and its limits. This records human paper-review approval only, no real or simulated fill.",
+          "我已审阅所选子集与风控限制；此处仅登记人工审阅批准，不修改真实账户，也不执行模拟成交。",
+        )}
       </label>
       <button
         data-testid="approve-review"
         disabled={!confirmed || !selected.length || approve.isPending}
         className="rounded border border-emerald-700 px-3 py-1 disabled:opacity-40"
       >
-        Approve paper review / 批准人工审阅
+        {bi("Approve paper review", "批准人工审阅")}
       </button>
       {approve.error && (
         <p
@@ -109,6 +114,7 @@ export function ReviewBatchCard({
   view: ReviewView;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const cancel = useMutation({
     mutationFn: () =>
       cancelReview(view.batch.batch_id, {
@@ -130,14 +136,18 @@ export function ReviewBatchCard({
         {view.readiness} · {view.lifecycle}
       </h4>
       <p className="text-sm">
-        Ready = eligible for defined human paper review, not a good-investment
-        certificate. / ready 仅表示符合既定人工审阅规则，不保证投资质量。
+        {bi(
+          "Ready = eligible for defined human paper review, not a good-investment certificate.",
+          "Ready 仅表示符合既定人工审阅规则，不代表投资质量或收益保证。",
+        )}
       </p>
       <p className="break-all text-xs">{view.batch.batch_id}</p>
       <p className="text-xs">
-        Expires / 到期: {view.batch.expires_at} · idq-001-b@1
+        {bi("Expires:", "到期时间：")} {view.batch.expires_at} · idq-001-b@1
       </p>
-      <p className="text-xs">Source / 研究: {view.batch.run_id ?? "missing"}</p>
+      <p className="text-xs">
+        {bi("Source:", "研究来源：")} {view.batch.run_id ?? bi("missing", "缺失")}
+      </p>
       {view.reasons.map((reason, index) => (
         <p
           key={`${reason.code}:${reason.symbol}:${index}`}
@@ -157,24 +167,27 @@ export function ReviewBatchCard({
           {trade.action === "HOLD" && trade.exposure === "flat"
             ? "WAIT"
             : trade.action}{" "}
-          · {trade.intent} · Δ {trade.delta_quantity} shares · close reference $
-          {trade.reference_price} (not an execution price / 不是成交价)
+          · {trade.intent} · Δ {trade.delta_quantity} {bi("shares", "股")} ·{" "}
+          {bi("close reference", "收盘参考价")} ${trade.reference_price} (
+          {bi("not an execution price", "非成交价")})
         </p>
       ))}
       <details>
-        <summary>Account/constraint receipt / 账户与限制回执</summary>
+        <summary data-testid="review-account-receipt-summary">
+          {bi("Account/constraint receipt", "账户与限制回执")}
+        </summary>
         {view.batch.risk && <RiskReceipt review={view.batch.risk} />}
       </details>
       {view.batch.model_decision && (
         <p className="text-sm" data-testid="batch-model-decision">
-          Source: model recommendation / 来源：模型决策{" "}
+          {bi("Source: model recommendation", "来源：模型决策")}{" "}
           <span className="break-all text-xs">
             {view.batch.model_decision.decision_id}
           </span>
         </p>
       )}
       <details>
-        <summary>Sealed source and policy IDs / 证据与政策版本</summary>
+        <summary>{bi("Sealed source and policy IDs", "封存证据与政策版本")}</summary>
         <p className="break-all text-xs">{view.batch.policy?.version_id}</p>
         {view.batch.proofs.map((proof) => (
           <div key={proof.symbol} className="break-all text-xs">
@@ -183,7 +196,9 @@ export function ReviewBatchCard({
             </p>
             <p>{proof.dossier_id}</p>
             <p>{proof.strategy_review_id}</p>
-            <p>Unverified / 未认证: {proof.unverified_context.join(", ")}</p>
+            <p>
+              {bi("Unverified:", "未认证：")} {proof.unverified_context.join(", ")}
+            </p>
             <p>
               {Object.entries(proof.monitoring)
                 .map(([rule, result]) => `${rule}: ${result}`)
@@ -198,23 +213,28 @@ export function ReviewBatchCard({
           data-current={String(view.approval_current)}
           className="rounded border border-emerald-600 p-2 text-sm"
         >
-          <strong>Human review recorded / 人工审阅已登记</strong>
+          <strong>{bi("Human review recorded", "人工审阅已登记")}</strong>
           <p>
             {view.approval_current
-              ? "Currently valid / 当前有效"
-              : "Historical only — stale, superseded or cancelled / 仅历史记录，已失效"}
+              ? bi("Currently valid", "当前有效")
+              : bi(
+                  "Historical only — stale, superseded or cancelled",
+                  "仅作历史记录（已过期、被替代或已撤销）",
+                )}
           </p>
           <p>
-            Approved subset / 已批准子集:{" "}
+            {bi("Approved subset:", "已批准子集：")}{" "}
             {view.approval.request.symbols.join(", ")}
           </p>
           <p>
-            No account mutation, broker call, paper fill or measured return. /
-            未修改账户、下单或模拟成交。
+            {bi(
+              "No account mutation, broker call, paper fill or measured return.",
+              "未修改真实账户，未调用券商下单，也未执行模拟成交。",
+            )}
           </p>
           <p className="break-all text-xs">{view.approval.approval_id}</p>
           <details>
-            <summary>Approved subset receipt / 批准子集回执</summary>
+            <summary>{bi("Approved subset receipt", "批准子集回执")}</summary>
             {view.approval_receipt?.evaluation.risk && (
               <RiskReceipt review={view.approval_receipt.evaluation.risk} />
             )}
@@ -234,7 +254,7 @@ export function ReviewBatchCard({
           disabled={cancel.isPending}
           onClick={() => cancel.mutate()}
         >
-          Cancel / withdraw review · 取消或撤回
+          {bi("Cancel or withdraw review", "取消或撤回审阅")}
         </button>
       )}
       {cancel.error && <p role="alert">{reviewError(cancel.error)}</p>}

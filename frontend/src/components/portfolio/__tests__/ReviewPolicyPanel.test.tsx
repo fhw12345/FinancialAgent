@@ -153,11 +153,7 @@ it("cannot silently create a strategy or costs and cannot force-unlock an in-fli
     "Confirm risk costs and an active research strategy first",
   );
   expect(screen.queryByTestId("review-policy-form")).toBeNull();
-  fireEvent.click(
-    screen.getByLabelText("I inspected the declared account / 我已核对账户"),
-  );
-  expect(
-    screen.getByRole("button", { name: "Record reconciliation / 登记核对" }),
-  ).toBeDisabled();
+  fireEvent.click(screen.getByTestId("reconcile-account-ack"));
+  expect(screen.getByTestId("record-reconciliation")).toBeDisabled();
   expect(confirmReviewPolicy).not.toHaveBeenCalled();
 });

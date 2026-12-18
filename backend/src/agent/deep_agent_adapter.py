@@ -226,6 +226,7 @@ class DeepAgentAdapter:
                 on_event=track_event,
                 user_message=user_message,
                 research_context=research_context,
+                language=language,
             )
 
             # Extract final answer from research report or last message

@@ -10,12 +10,14 @@ import {
   type NewPaperSettings,
   type PaperView,
 } from "../../../services/paperLedger";
+import { useLocaleText } from "../../../utils/i18n/localeText";
 
 export function CreatePaperForm({
   saved,
 }: {
   saved: (view: PaperView) => void;
 }) {
+  const { bi } = useLocaleText();
   const [ack, setAck] = useState(false);
   const [requestId] = useState(createRequestId);
   const mutation = useMutation({
@@ -44,11 +46,13 @@ export function CreatePaperForm({
       }}
     >
       <p>
-        New cash-only PAPER scenario. Nothing is copied from real holdings. /
-        新建纯现金模拟账户，不复制真实账户。
+        {bi(
+          "New cash-only PAPER scenario. Nothing is copied from real holdings.",
+          "新建纯现金模拟账户，不复制真实持仓或现金。",
+        )}
       </p>
       <label className="block">
-        Name / 名称{" "}
+        {bi("Name", "名称")}{" "}
         <input
           name="name"
           required
@@ -58,7 +62,7 @@ export function CreatePaperForm({
         />
       </label>
       <label className="block">
-        Initial USD cash / 初始美元现金{" "}
+        {bi("Initial USD cash", "初始美元现金")}{" "}
         <input
           name="cash"
           required
@@ -68,7 +72,7 @@ export function CreatePaperForm({
         />
       </label>
       <label className="block">
-        Allowed symbols / 允许标的{" "}
+        {bi("Allowed symbols", "允许标的")}{" "}
         <input
           name="symbols"
           required
@@ -77,7 +81,7 @@ export function CreatePaperForm({
         />
       </label>
       <label className="block">
-        Commission bps / 手续费基点{" "}
+        {bi("Commission bps", "手续费基点 (bps)")}{" "}
         <input
           name="fees"
           required
@@ -87,7 +91,7 @@ export function CreatePaperForm({
         />
       </label>
       <label className="block">
-        Directional slippage bps / 买卖滑点基点{" "}
+        {bi("Directional slippage bps", "买卖滑点基点 (bps)")}{" "}
         <input
           name="slip"
           required
@@ -97,10 +101,10 @@ export function CreatePaperForm({
         />
       </label>
       <p className="text-xs">
-        Enter zero explicitly if intended. FIFO includes buy fees; cents round
-        half-even. Manual prices/actions are unverified scenario assumptions,
-        not profitability evidence. / 零费用需明确填
-        0；先进先出成本包含买入费用，金额按分取偶舍入。
+        {bi(
+          "Enter zero explicitly if intended. FIFO includes buy fees; cents round half-even. Manual prices/actions are unverified scenario assumptions, not profitability evidence.",
+          "零费用请明确填写 0；先进先出成本包含买入费用，金额按分银行家舍入。手动价格与分录仅为未经验证的情景假设。",
+        )}
       </p>
       <label className="block">
         <input
@@ -109,15 +113,17 @@ export function CreatePaperForm({
           checked={ack}
           onChange={(e) => setAck(e.target.checked)}
         />{" "}
-        Create a manual PAPER scenario only, with no real trade or AI approval.
-        / 仅创建人工模拟情景，不是真实交易或 AI 批准。
+        {bi(
+          "Create a manual PAPER scenario only, with no real trade or AI approval.",
+          "仅创建人工模拟情景，不涉及真实交易或 AI 批准。",
+        )}
       </label>
       <button
         disabled={!ack || mutation.isPending}
         data-testid="paper-create"
         className="rounded border px-2 py-1 disabled:opacity-40"
       >
-        Create PAPER / 创建模拟账户
+        {bi("Create PAPER", "创建模拟账户")}
       </button>
       {mutation.error && (
         <p role="alert" className="text-red-700">
@@ -135,6 +141,7 @@ export function PaperJournalForm({
   view: PaperView;
   changed: () => void;
 }) {
+  const { bi } = useLocaleText();
   const [ack, setAck] = useState(false);
   const [kind, setKind] = useState("");
   const [requestId] = useState(createRequestId);
@@ -183,9 +190,11 @@ export function PaperJournalForm({
         else if (kind === "close") mutation.mutate({ kind });
       }}
     >
-      <h4 className="font-semibold">Manual scenario journal / 人工模拟分录</h4>
+      <h4 className="font-semibold">
+        {bi("Manual scenario journal", "人工模拟分录")}
+      </h4>
       <label className="block">
-        Entry / 分录{" "}
+        {bi("Entry", "分录类型")}{" "}
         <select
           data-testid="paper-entry-kind"
           required
@@ -196,23 +205,23 @@ export function PaperJournalForm({
           }}
           className="rounded border p-1"
         >
-          <option value="">Choose explicitly / 请明确选择</option>
-          <option value="trade">Manual trade / 人工模拟买卖</option>
-          <option value="split">Manual split / 人工拆股核对</option>
-          <option value="dividend">Manual dividend / 人工分红核对</option>
-          <option value="close">Close read-only / 关闭为只读</option>
+          <option value="">{bi("Choose explicitly", "请明确选择")}</option>
+          <option value="trade">{bi("Manual trade", "人工模拟买卖")}</option>
+          <option value="split">{bi("Manual split", "人工拆股核对")}</option>
+          <option value="dividend">{bi("Manual dividend", "人工分红核对")}</option>
+          <option value="close">{bi("Close read-only", "关闭为只读")}</option>
         </select>
       </label>
       {kind && kind !== "close" && (
         <label className="block">
-          Symbol / 标的{" "}
+          {bi("Symbol", "标的")}{" "}
           <select
             name="symbol"
             data-testid="paper-entry-symbol"
             required
             className="rounded border p-1"
           >
-            <option value="">Choose / 选择</option>
+            <option value="">{bi("Choose", "请选择")}</option>
             {view.settings.symbols.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -224,20 +233,20 @@ export function PaperJournalForm({
       {kind === "trade" && (
         <>
           <label className="block">
-            Side / 方向{" "}
+            {bi("Side", "方向")}{" "}
             <select
               name="side"
               required
               data-testid="paper-trade-side"
               className="rounded border p-1"
             >
-              <option value="">Choose / 选择</option>
-              <option value="buy">Buy / 买入</option>
-              <option value="sell">Sell / 卖出</option>
+              <option value="">{bi("Choose", "请选择")}</option>
+              <option value="buy">{bi("Buy", "买入")}</option>
+              <option value="sell">{bi("Sell", "卖出")}</option>
             </select>
           </label>
           <label className="block">
-            Shares (≤6 decimals) / 股数{" "}
+            {bi("Shares (≤6 decimals)", "股数（最多 6 位小数）")}{" "}
             <input
               name="quantity"
               required
@@ -247,7 +256,7 @@ export function PaperJournalForm({
             />
           </label>
           <label className="block">
-            Scenario reference USD/share / 情景参考价{" "}
+            {bi("Scenario reference USD/share", "情景参考价 (USD/股)")}{" "}
             <input
               name="price"
               required
@@ -257,16 +266,17 @@ export function PaperJournalForm({
             />
           </label>
           <p className="text-xs">
-            Server records this now; not a market fill or an AI-approved trade.
-            Slippage/fees apply to your price. No backdated entry or automatic
-            stop. / 按当前时间登记，输入价不是已证实成交价，不补记过去成交。
+            {bi(
+              "Server records this now; not a market fill or an AI-approved trade. Slippage/fees apply to your price. No backdated entry or automatic stop.",
+              "系统按当前时间登记，输入价格不代表真实成交价，不支持补记历史成交或自动止损。",
+            )}
           </p>
         </>
       )}
       {kind === "split" && (
         <>
           <label className="block">
-            New shares / 新股数比例{" "}
+            {bi("New shares", "新股数比例")}{" "}
             <input
               name="numerator"
               type="number"
@@ -279,7 +289,7 @@ export function PaperJournalForm({
             />
           </label>
           <label className="block">
-            Old shares / 旧股数比例{" "}
+            {bi("Old shares", "旧股数比例")}{" "}
             <input
               name="denominator"
               type="number"
@@ -292,15 +302,17 @@ export function PaperJournalForm({
             />
           </label>
           <p className="text-xs">
-            Basis and cash unchanged; no inferred price adjustment. /
-            现金及总成本不变，不自动调整价格。
+            {bi(
+              "Basis and cash unchanged; no inferred price adjustment.",
+              "现金及总成本不变，系统不会自动调整历史价格。",
+            )}
           </p>
         </>
       )}
       {kind === "dividend" && (
         <>
           <label className="block">
-            Gross USD per current share / 每股毛分红{" "}
+            {bi("Gross USD per current share", "每股税前分红 (USD)")}{" "}
             <input
               name="gross"
               required
@@ -310,7 +322,7 @@ export function PaperJournalForm({
             />
           </label>
           <label className="block">
-            Total withholding USD / 总扣税额{" "}
+            {bi("Total withholding USD", "总代扣税额 (USD)")}{" "}
             <input
               name="tax"
               required
@@ -320,16 +332,19 @@ export function PaperJournalForm({
             />
           </label>
           <p className="text-xs">
-            Applies to current PAPER quantity, not claimed ex-date entitlement.
-            Do not credit an adjusted-price dividend twice. /
-            按当前模拟股数登记，不证明历史除息资格，请勿重复计入。
+            {bi(
+              "Applies to current PAPER quantity, not claimed ex-date entitlement. Do not credit an adjusted-price dividend twice.",
+              "按当前模拟持仓股数登记，不构成历史除息日资格证明，请勿重复计入。",
+            )}
           </p>
         </>
       )}
       {kind === "close" && (
         <p className="text-amber-900">
-          Close permanently read-only; history is retained. Mistakes cannot be
-          edited away. / 关闭后仅能读取历史，不能删除或修改分录。
+          {bi(
+            "Close permanently read-only; history is retained. Mistakes cannot be edited away.",
+            "关闭后将永久变为只读状态；历史记录保留且无法删除或修改。",
+          )}
         </p>
       )}
       <label className="block">
@@ -339,15 +354,17 @@ export function PaperJournalForm({
           data-testid="paper-entry-ack"
           onChange={(e) => setAck(e.target.checked)}
         />{" "}
-        I explicitly record this manual scenario, not an actual or AI-validated
-        transaction. / 明确登记人工模拟情景，不是真实或 AI 验证交易。
+        {bi(
+          "I explicitly record this manual scenario, not an actual or AI-validated transaction.",
+          "我明确登记此条人工模拟分录，并非真实成交或 AI 认证交易。",
+        )}
       </label>
       <button
         disabled={!ack || !kind || mutation.isPending}
         data-testid="paper-journal-submit"
         className="rounded border px-2 py-1 disabled:opacity-40"
       >
-        Record PAPER entry / 登记模拟分录
+        {bi("Record PAPER entry", "登记模拟分录")}
       </button>
       {mutation.error && (
         <p

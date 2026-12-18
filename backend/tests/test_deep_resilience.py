@@ -87,6 +87,25 @@ def test_compile_partial_deep_report_preserves_completed_specialist_sections() -
     assert "timeout" not in report
 
 
+def test_compile_partial_deep_report_supports_chinese_locale() -> None:
+    events = [
+        {
+            "type": "deep_subagent_result",
+            "subagent_name": "technical_analyst",
+            "status": "success",
+            "result_summary": "支撑位 $118.25。",
+        },
+    ]
+    report = _compile_partial_deep_report(
+        events,
+        reason_banner="深度分析超时（10 分钟限制）。",
+        language="zh-CN",
+    )
+    assert "已保留部分研究结果" in report
+    assert "技术面分析（已完成）" in report
+    assert "支撑位 $118.25" in report
+
+
 def test_compile_partial_deep_report_returns_empty_when_no_specialist_finished() -> (
     None
 ):
