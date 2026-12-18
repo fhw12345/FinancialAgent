@@ -17,6 +17,7 @@ from typing import Any
 from src.services.alphavantage_market_data import AlphaVantageMarketDataService
 from src.services.alphavantage_response_formatter import AlphaVantageResponseFormatter
 
+from ...valuation_engine import create_valuation_tools
 from ..fmp_tools import create_fmp_tools
 from ..institutional_tools import create_institutional_tools
 from ..sec_edgar.tools import create_sec_edgar_tools
@@ -70,6 +71,9 @@ def create_alpha_vantage_tools(
 
     # Optional FMP tools (earnings call transcripts & product/geo segments)
     tools.extend(create_fmp_tools())
+
+    # Deterministic Python valuation calculator (EV/EBITDA, FCF Yield, 3-scenario matrix)
+    tools.extend(create_valuation_tools())
 
     # Zero-key US consensus/short interest, options positioning, and macro regime
     fred_key = str(

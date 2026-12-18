@@ -13,6 +13,7 @@ from .paper import router as paper_router
 from .reviews import router as reviews_router
 from .risk import router as risk_router
 from .strategies import router as strategies_router
+from .thesis_ledger import router as thesis_ledger_router
 from .transactions import router as transactions_router
 from .user_transactions import router as user_transactions_router
 
@@ -33,5 +34,6 @@ router.include_router(reviews_router)
 router.include_router(model_decisions_router)
 router.include_router(user_transactions_router)
 router.include_router(paper_router)
+router.include_router(thesis_ledger_router)
 
 __all__ = ["router"]
