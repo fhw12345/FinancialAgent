@@ -297,12 +297,39 @@ class DeepReActAgent:
             symbol, data_manager=self._data_manager
         )
         snapshot_block = snapshot.render_prompt_block() if snapshot else ""
+        thesis_block = ""
+        if self._order_repo is not None:
+            try:
+                from ..services.thesis_ledger import (
+                    ThesisLedgerService,
+                    render_thesis_history_block,
+                )
+
+                db = getattr(
+                    getattr(self._order_repo, "collection", None), "database", None
+                )
+                if db is not None:
+                    ledger = ThesisLedgerService(db)
+                    prior_entries = await ledger.get_recent(symbol, limit=3)
+                    thesis_block = render_thesis_history_block(
+                        symbol,
+                        prior_entries,
+                        current_price=(
+                            snapshot.regular_price if snapshot is not None else None
+                        ),
+                    )
+            except Exception as exc:
+                logger.debug(
+                    "thesis_ledger_load_skipped", symbol=symbol, error=str(exc)
+                )
         rendered_ctx = research_context.render(
             symbol=symbol,
             previous_report_char_limit=600,
         )
         rendered_ctx_full = research_context.render(symbol=symbol)
-        prefix_blocks = [b for b in (snapshot_block, lang_instruction) if b]
+        prefix_blocks = [
+            b for b in (snapshot_block, thesis_block, lang_instruction) if b
+        ]
         if prefix_blocks:
             prefix = "\n\n".join(prefix_blocks)
             rendered_ctx = f"{prefix}\n\n{rendered_ctx}"
@@ -367,6 +394,34 @@ class DeepReActAgent:
             analysis_cache.log_stats()
 
         final_state: dict[str, Any] = dict(raw_final_state)
+        # Best-effort Thesis Ledger persistence when a structured verdict completed.
+        verdict_payload = final_state.get("verdict")
+        if isinstance(verdict_payload, dict) and self._order_repo is not None:
+            try:
+                from ..services.decision_policy.context import current_run_id
+                from ..services.thesis_ledger import ThesisLedgerService
+
+                db = getattr(
+                    getattr(self._order_repo, "collection", None), "database", None
+                )
+                run_id = current_run_id() or context.session_id
+                if db is not None and run_id:
+                    val = snapshot.valuation if snapshot is not None else None
+                    await ThesisLedgerService(db).record_verdict(
+                        symbol=symbol,
+                        run_id=run_id,
+                        verdict=verdict_payload,
+                        anchor_price=(
+                            snapshot.regular_price if snapshot is not None else None
+                        ),
+                        bear_target=val.bear_target if val is not None else None,
+                        base_target=val.base_target if val is not None else None,
+                        bull_target=val.bull_target if val is not None else None,
+                    )
+            except Exception as exc:
+                logger.debug(
+                    "thesis_ledger_record_skipped", symbol=symbol, error=str(exc)
+                )
         duration_ms = int((time.perf_counter() - started) * 1000)
         messages = final_state.get("messages", [])
         input_tokens, output_tokens, total_tokens = extract_token_usage_from_messages(

@@ -14,6 +14,11 @@ from typing import Any
 
 import structlog
 
+from .valuation_engine import (
+    DeterministicValuationSnapshot,
+    compute_deterministic_valuation,
+)
+
 logger = structlog.get_logger()
 
 
@@ -34,6 +39,7 @@ class AuthoritativeMarketSnapshot:
     sector: str | None = None
     industry: str | None = None
     source: str = "yfinance"
+    valuation: DeterministicValuationSnapshot | None = None
 
     def render_prompt_block(self) -> str:
         """Render a concise, authoritative valuation anchor block for all nodes."""
@@ -77,6 +83,9 @@ class AuthoritativeMarketSnapshot:
             "tables (e.g. `Fair Value = EPS * FCF_Ratio * 20x`); do NOT use raw "
             "LaTeX delimiters like `\\[` or `\\]`."
         )
+        if self.valuation is not None:
+            lines.append("")
+            lines.append(self.valuation.render_prompt_block())
         return "\n".join(lines)
 
 
@@ -143,6 +152,12 @@ async def build_authoritative_snapshot(
     if trailing_pe is None and regular_price and eps_ttm and eps_ttm > 0:
         trailing_pe = regular_price / eps_ttm
 
+    valuation = compute_deterministic_valuation(
+        clean_symbol,
+        price=regular_price,
+        info=overview,
+    )
+
     return AuthoritativeMarketSnapshot(
         symbol=clean_symbol,
         as_of=now_iso,
@@ -159,4 +174,5 @@ async def build_authoritative_snapshot(
         sector=str(overview.get("Sector")) if overview.get("Sector") else None,
         industry=str(overview.get("Industry")) if overview.get("Industry") else None,
         source=source,
+        valuation=valuation,
     )

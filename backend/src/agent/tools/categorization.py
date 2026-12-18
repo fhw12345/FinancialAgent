@@ -39,6 +39,7 @@ TOOL_CATEGORIES: dict[str, str] = {
     "get_analyst_consensus_and_positioning": "financial",
     "get_earnings_call_transcript": "financial",
     "get_revenue_segments": "financial",
+    "compute_valuation_model": "financial",
     # Market Insights & Macro Regime Tools
     "list_insight_categories": "insights",
     "get_insight_category": "insights",
