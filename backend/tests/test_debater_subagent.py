@@ -98,4 +98,3 @@ class TestDebaterSubagent:
         ):
             preloaded = _load_domain_skills_prompt(_SKILLS_ROOT / domain)
             assert preloaded.count("### Skill:") >= expected_min
-

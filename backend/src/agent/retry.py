@@ -42,7 +42,9 @@ def is_retryable_llm_error(exc: BaseException) -> bool:
     return any(keyword in err_str for keyword in RETRYABLE_ERROR_KEYWORDS)
 
 
-async def retry_transient_async[T](
+async def retry_transient_async[
+    T
+](
     operation: Callable[[], Awaitable[T]],
     *,
     operation_name: str,
@@ -94,5 +96,6 @@ async def retry_transient_async[T](
                 **ctx,
             )
             await asyncio.sleep(delay)
-    assert last_exc is not None
-    raise last_exc
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"{operation_name} failed without capturing an exception")

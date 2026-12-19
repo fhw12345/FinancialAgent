@@ -69,9 +69,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "get_etf_holdings": ToolSpec("get_etf_holdings", "financial", "live"),
     "search_ticker": ToolSpec("search_ticker", "financial", "live"),
     "finnhub_quote": ToolSpec("finnhub_quote", "financial", "sealed"),
-    "finnhub_insider_trades": ToolSpec(
-        "finnhub_insider_trades", "financial", "sealed"
-    ),
+    "finnhub_insider_trades": ToolSpec("finnhub_insider_trades", "financial", "sealed"),
     "get_stock_quote": ToolSpec("get_stock_quote", "financial", "sealed"),
     "get_peer_comparison": ToolSpec("get_peer_comparison", "financial", "live"),
     "get_earnings_surprises": ToolSpec("get_earnings_surprises", "financial", "live"),

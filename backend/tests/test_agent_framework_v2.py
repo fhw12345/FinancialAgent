@@ -64,7 +64,9 @@ class TestDeclarativeToolRegistry:
 class TestSharedTransientRetry:
     def test_classifies_transient_vs_fatal_errors(self) -> None:
         assert is_retryable_llm_error(TimeoutError("timed out")) is True
-        assert is_retryable_llm_error(RuntimeError("HTTP 503 Service Unavailable")) is True
+        assert (
+            is_retryable_llm_error(RuntimeError("HTTP 503 Service Unavailable")) is True
+        )
         assert is_retryable_llm_error(RuntimeError("429 Too Many Requests")) is True
         assert is_retryable_llm_error(ValueError("invalid tool schema")) is False
 
