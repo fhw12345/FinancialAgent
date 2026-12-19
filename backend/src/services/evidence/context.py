@@ -10,6 +10,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool
 
+from ...agent.tools.registry import get_live_passthrough_tool_names
 from ...models.evidence import EvidenceSnapshot
 from .claims import CLAIM_INSTRUCTION
 
@@ -76,8 +77,6 @@ def frozen_result(name: str, arguments: dict[str, Any]) -> str:
         ensure_ascii=False,
     )
 
-
-from ...agent.tools.registry import get_live_passthrough_tool_names
 
 # Derived from declarative TOOL_SPECS in agent/tools/registry.py so adding a
 # tool no longer requires editing a second hard-coded passthrough list.

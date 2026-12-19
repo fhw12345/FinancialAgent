@@ -92,6 +92,4 @@ def create_alpha_vantage_tools(
 
     from ..registry import filter_available_tools
 
-    return filter_available_tools(
-        tools, settings=getattr(service, "settings", None)
-    )
+    return filter_available_tools(tools, settings=getattr(service, "settings", None))

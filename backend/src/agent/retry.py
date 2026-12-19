@@ -5,13 +5,10 @@ from __future__ import annotations
 import asyncio
 import random
 from collections.abc import Awaitable, Callable
-from typing import TypeVar
 
 import structlog
 
 logger = structlog.get_logger()
-
-T = TypeVar("T")
 
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BASE_DELAY = 2.0
@@ -45,7 +42,7 @@ def is_retryable_llm_error(exc: BaseException) -> bool:
     return any(keyword in err_str for keyword in RETRYABLE_ERROR_KEYWORDS)
 
 
-async def retry_transient_async(
+async def retry_transient_async[T](
     operation: Callable[[], Awaitable[T]],
     *,
     operation_name: str,

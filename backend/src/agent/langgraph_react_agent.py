@@ -272,7 +272,10 @@ class FinancialAnalysisReActAgent:
         # date never goes stale across multi-day container uptimes.
         def _build_dynamic_messages(state: dict[str, Any]) -> list[BaseMessage]:
             existing = list(state.get("messages") or [])
-            return [SystemMessage(content=get_financial_agent_system_prompt()), *existing]
+            return [
+                SystemMessage(content=get_financial_agent_system_prompt()),
+                *existing,
+            ]
 
         self.agent = create_react_agent(
             self.llm,

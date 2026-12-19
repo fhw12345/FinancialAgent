@@ -42,7 +42,9 @@ class ToolSpec:
         if not self.requires_settings_key:
             return True
         active_settings = settings or get_settings()
-        return bool(str(getattr(active_settings, self.requires_settings_key, "") or "").strip())
+        return bool(
+            str(getattr(active_settings, self.requires_settings_key, "") or "").strip()
+        )
 
 
 # Single source of truth for all agent tool metadata.
