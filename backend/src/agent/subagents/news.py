@@ -69,8 +69,7 @@ Your analysis should be:
 - Balanced showing both positive and negative news
 - Contextual within broader market environment
 
-You have access to SKILL.md files with detailed workflows.
-Use `read_file` to load a skill workflow when you need step-by-step guidance.
+Follow the preloaded domain skill workflows appended below.
 """,
         metadata={"domain": "news"},
     )

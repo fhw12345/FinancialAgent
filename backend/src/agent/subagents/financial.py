@@ -72,8 +72,7 @@ Your analysis should be:
   the Authoritative Market Snapshot and Deterministic Valuation Baseline already
   in context instead of re-fetching basic overview or quote fields.
 
-You have access to SKILL.md files with detailed workflows.
-Use `read_file` to load a skill workflow when you need step-by-step guidance.
+Follow the preloaded domain skill workflows appended below.
 """,
         metadata={"domain": "financial"},
     )

@@ -70,6 +70,8 @@ def create_alpha_vantage_tools(
     tools.extend(create_sec_edgar_tools())
 
     # Optional FMP tools (earnings call transcripts & product/geo segments)
+    # Gated by declarative registry: skipped automatically when FMP_API_KEY is unset
+    # so LLMs never waste tool turns or schema tokens on unconfigured endpoints.
     tools.extend(create_fmp_tools())
 
     # Deterministic Python valuation calculator (EV/EBITDA, FCF Yield, 3-scenario matrix)
@@ -88,4 +90,6 @@ def create_alpha_vantage_tools(
         )
     )
 
-    return tools
+    from ..registry import filter_available_tools
+
+    return filter_available_tools(tools, settings=getattr(service, "settings", None))

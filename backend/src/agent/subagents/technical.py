@@ -69,8 +69,7 @@ Your analysis should be:
 - Actionable with clear implications
 - Concise and focused on key takeaways
 
-You have access to SKILL.md files with detailed workflows.
-Use `read_file` to load a skill workflow when you need step-by-step guidance.
+Follow the preloaded domain skill workflows appended below.
 """,
         metadata={"domain": "technical"},
     )

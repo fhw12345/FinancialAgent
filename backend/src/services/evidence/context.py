@@ -10,6 +10,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool
 
+from ...agent.tools.registry import get_live_passthrough_tool_names
 from ...models.evidence import EvidenceSnapshot
 from .claims import CLAIM_INSTRUCTION
 
@@ -77,34 +78,9 @@ def frozen_result(name: str, arguments: dict[str, Any]) -> str:
     )
 
 
-# Tools that are supplementary research providers (SEC EDGAR, options positioning,
-# analyst consensus, peer comps, macro regime, valuation engine, web search)
-# rather than sealed core-statement duplicates. They remain callable live during
-# Deep Research so specialist subagents and the debater get real primary data.
-PASSTHROUGH_TOOLS = frozenset(
-    {
-        "get_sec_filings_and_facts",
-        "get_sec_insider_form4",
-        "get_analyst_consensus_and_positioning",
-        "get_options_positioning",
-        "get_put_call_ratio",
-        "get_macro_regime",
-        "get_peer_comparison",
-        "get_earnings_surprises",
-        "get_earnings_call_transcript",
-        "get_revenue_segments",
-        "compute_valuation_model",
-        "fetch_yfinance_news",
-        "search_web_exa",
-        "fibonacci_analysis_tool",
-        "stochastic_analysis_tool",
-        "list_insight_categories",
-        "get_insight_category",
-        "get_insight_metric",
-        "get_insight_trend",
-        "get_market_movers",
-    }
-)
+# Derived from declarative TOOL_SPECS in agent/tools/registry.py so adding a
+# tool no longer requires editing a second hard-coded passthrough list.
+PASSTHROUGH_TOOLS = get_live_passthrough_tool_names()
 
 
 def _async_wrapper(fn: Any, name: str) -> Any:

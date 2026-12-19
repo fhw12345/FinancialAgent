@@ -8,8 +8,6 @@ Includes DeepToolStreamingCallback for real-time tool event emission
 during sub-agent execution.
 """
 
-import asyncio
-import random
 import time
 import uuid
 from collections.abc import Callable
@@ -22,27 +20,12 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from ..api.schemas.deep_agent_events import DeepEventEmitter
+from .retry import DEFAULT_MAX_RETRIES, retry_transient_async
 from .subagents import DeepSubAgent
 
 logger = structlog.get_logger()
 
-# Retry configuration for Agent Maestro
-MAX_RETRIES = 3
-_BASE_DELAY = 2.0
-_MAX_DELAY = 30.0
-_JITTER_FACTOR = 0.25
-_RETRYABLE_KEYWORDS = [
-    "ssl",
-    "certificate",
-    "connection",
-    "timeout",
-    "max retries",
-    "eof occurred",
-    "rate limit",
-    "service unavailable",
-    "bad gateway",
-    "gateway timeout",
-]
+MAX_RETRIES = DEFAULT_MAX_RETRIES
 
 
 class DeepToolStreamingCallback(AsyncCallbackHandler):
@@ -227,51 +210,16 @@ async def invoke_subagent(
     if "recursion_limit" not in merged_config:
         merged_config["recursion_limit"] = 18
 
-    # Retry loop with exponential backoff
-    last_exception: Exception | None = None
-    result: dict[str, Any] | None = None
-    for attempt in range(MAX_RETRIES):
-        try:
-            result = await subagent.graph.ainvoke(
-                {"messages": [HumanMessage(content=prompt)]},
-                config=merged_config,
-            )
-            if attempt > 0:
-                logger.info(
-                    "Subagent retry succeeded",
-                    subagent_name=subagent_name,
-                    attempt=attempt + 1,
-                )
-            break
-        except Exception as e:
-            last_exception = e
-            error_str = str(e).lower()
-            is_retryable = any(kw in error_str for kw in _RETRYABLE_KEYWORDS)
-
-            if not is_retryable or attempt == MAX_RETRIES - 1:
-                logger.error(
-                    "Subagent invocation failed",
-                    subagent_name=subagent_name,
-                    attempt=attempt + 1,
-                    error=str(e),
-                    retryable=is_retryable,
-                )
-                raise
-
-            delay = min(_BASE_DELAY * (2**attempt), _MAX_DELAY)
-            jitter = delay * _JITTER_FACTOR * random.random()
-            wait_time = delay + jitter
-            logger.warning(
-                "Subagent retrying after transient error",
-                subagent_name=subagent_name,
-                attempt=attempt + 1,
-                error=str(e),
-                wait_seconds=round(wait_time, 2),
-            )
-            await asyncio.sleep(wait_time)
-    else:
-        if last_exception:
-            raise last_exception
+    # Shared retry helper with exponential backoff + jitter
+    result = await retry_transient_async(
+        lambda: subagent.graph.ainvoke(
+            {"messages": [HumanMessage(content=prompt)]},
+            config=merged_config,
+        ),
+        operation_name="subagent_invocation",
+        max_retries=MAX_RETRIES,
+        log_context={"subagent_name": subagent_name},
+    )
 
     if result is None:
         msg = f"Subagent {subagent_name} returned no result"

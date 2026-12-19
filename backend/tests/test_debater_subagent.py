@@ -58,48 +58,43 @@ class TestDebaterSubagent:
             assert "Return one JSON object only, without Markdown fences:" in content
             assert "```" not in content
 
-    def test_create_deep_subagent_uses_virtual_skills_path_and_readonly_permissions(
+    def test_create_deep_subagent_uses_native_react_agent_with_preloaded_skills(
         self,
     ) -> None:
-        """Virtual FilesystemBackend must receive virtual /skills/... path and deny repo-wide grep."""
-        from deepagents.backends import FilesystemBackend
-        from deepagents.middleware.skills import _list_skills
+        """Native LangGraph subagent preloads domain SKILL.md files and binds only domain tools."""
         from src.agent.subagents import (
-            _BACKEND_ROOT,
             _SKILLS_ROOT,
             SubAgentConfig,
+            _load_domain_skills_prompt,
             create_deep_subagent,
         )
 
-        with patch("src.agent.subagents.create_deep_agent") as mock_deep:
-            mock_deep.return_value = MagicMock()
+        with patch("src.agent.subagents.create_react_agent") as mock_react:
+            mock_react.return_value = MagicMock()
             create_deep_subagent(
                 config=SubAgentConfig(
                     name="technical_analyst",
                     description="tech",
-                    system_prompt="prompt",
+                    system_prompt="base prompt",
                 ),
                 model=MagicMock(),
                 tools=[],
                 skills_dir=str(_SKILLS_ROOT / "technical"),
             )
 
-        kwargs = mock_deep.call_args.kwargs
-        assert kwargs["skills"] == ["/skills/technical"]
-        assert len(kwargs["permissions"]) == 2
-        assert kwargs["permissions"][0].paths == ["/skills/**"]
-        assert kwargs["permissions"][0].mode == "allow"
-        assert kwargs["permissions"][1].paths == ["/**"]
-        assert kwargs["permissions"][1].mode == "deny"
+        kwargs = mock_react.call_args.kwargs
+        assert kwargs["name"] == "technical_analyst"
+        assert kwargs["tools"] == []
+        assert "base prompt" in kwargs["prompt"]
+        assert "Preloaded Domain Skills" in kwargs["prompt"]
+        assert "read_file" not in kwargs["prompt"]
 
-        # Verify actual deepagents skill loader discovers all domain SKILL.md files
-        backend = FilesystemBackend(root_dir=_BACKEND_ROOT, virtual_mode=True)
+        # Verify all 4 domain skill directories load cleanly
         for domain, expected_min in (
             ("technical", 3),
             ("news", 3),
             ("financial", 3),
             ("debater", 4),
         ):
-            skills = _list_skills(backend, f"/skills/{domain}")
-            assert len(skills) >= expected_min
-
+            preloaded = _load_domain_skills_prompt(_SKILLS_ROOT / domain)
+            assert preloaded.count("### Skill:") >= expected_min

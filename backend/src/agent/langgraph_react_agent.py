@@ -32,16 +32,14 @@ Design Philosophy:
 """
 
 import asyncio
-import random
 import time
 import typing
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import structlog
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 from pydantic import BaseModel
 
@@ -62,9 +60,16 @@ from ..services.market_data import FREDService
 from ..services.tool_cache_wrapper import ToolCacheWrapper
 from .llm_client import get_financial_agent_system_prompt
 from .llm_factory import get_llm
+from .retry import retry_transient_async
 from .tools.alpha_vantage_tools import create_alpha_vantage_tools
 from .tools.insights_tools import create_insights_tools
+from .tools.local_technical import (
+    create_fibonacci_tool,
+    create_historical_prices_tool,
+    create_stochastic_tool,
+)
 from .tools.pcr_tools import create_pcr_tools
+from .tools.registry import collect_local_analysis_tools, filter_available_tools
 
 logger = structlog.get_logger()
 
@@ -196,13 +201,12 @@ class FinancialAnalysisReActAgent:
         )
 
         # Create compressed local tools (Fibonacci + Stochastic + Historical Prices)
-        # Only create analysis tools if DataManager is available
-        base_tools = []
-        if self.fibonacci_analyzer:
-            base_tools.append(self._create_fibonacci_tool())
-        if self.stochastic_analyzer:
-            base_tools.append(self._create_stochastic_tool())
-        base_tools.append(self._create_historical_prices_tool())
+        base_tools = collect_local_analysis_tools(
+            fibonacci_analyzer=self.fibonacci_analyzer,
+            stochastic_analyzer=self.stochastic_analyzer,
+            data_manager=self.data_manager,
+            market_service=self.market_service,
+        )
         self.tools = base_tools.copy()
 
         # Create formatter for Alpha Vantage responses
@@ -260,24 +264,23 @@ class FinancialAnalysisReActAgent:
         insights_tool_count = len(insights_tools)
         pcr_tool_count = len(pcr_tools)
 
-        # Create a per-invocation ReAct graph. Cross-request conversation
-        # history is prepared from MongoDB and passed explicitly to ainvoke().
-        #
-        # Previously used a callable `prompt=_dynamic_system_prompt` to inject
-        # fresh date on each invocation. langgraph 0.x's create_react_agent
-        # expected (state, runtime) -> list[BaseMessage] but our callable
-        # returned a plain string — silently treated as a user-role utterance,
-        # so the actual system prompt never reached the LLM. Result: model
-        # decoded the request as a generic chitchat session and refused to
-        # call tools (observed Apr 2026). We now pass a static string built at
-        # init; date drift across a 24h cycle is acceptable since the agent
-        # restarts at deploy time.
-        _system_prompt_str = get_financial_agent_system_prompt()
+        # Gate optional-credential tools via declarative ToolRegistry
+        self.tools = filter_available_tools(self.tools, settings=self.settings)
+
+        # Create a per-invocation ReAct graph with a dynamic prompt callable
+        # returning [SystemMessage(fresh_date_prompt), *messages] so the current
+        # date never goes stale across multi-day container uptimes.
+        def _build_dynamic_messages(state: dict[str, Any]) -> list[BaseMessage]:
+            existing = list(state.get("messages") or [])
+            return [
+                SystemMessage(content=get_financial_agent_system_prompt()),
+                *existing,
+            ]
 
         self.agent = create_react_agent(
             self.llm,
             self.tools,
-            prompt=_system_prompt_str,  # Static string — see comment above
+            prompt=_build_dynamic_messages,
         )
 
         logger.info(
@@ -291,341 +294,16 @@ class FinancialAnalysisReActAgent:
         )
 
     def _create_fibonacci_tool(self) -> Any:
-        """
-        Create compressed Fibonacci analysis tool.
-
-        Returns tool that outputs actionable golden zone analysis.
-        Focus: 61.5%-61.8% golden ratio zone (the key Fibonacci level).
-        """
-        analyzer = self.fibonacci_analyzer
-        if analyzer is None:
-            raise RuntimeError("Fibonacci analyzer requires DataManager")
-
-        @tool
-        async def fibonacci_analysis_tool(
-            symbol: str,
-            timeframe: str = "1d",
-            start_date: str | None = None,
-            end_date: str | None = None,
-        ) -> str:
-            """
-            Analyze stock using Fibonacci retracement with focus on golden ratio zone.
-
-            Detects major trends and calculates the 61.5%-61.8% golden pressure zone,
-            which is the most significant Fibonacci level for trading decisions.
-
-            IMPORTANT: Use the current date from system prompt to calculate dates.
-            For "past 6 months": end_date = today, start_date = today - 180 days.
-            Always use YYYY-MM-DD format for dates.
-
-            Args:
-                symbol: Stock ticker symbol (e.g., "AAPL", "TSLA")
-                timeframe: Time interval - "1d" (daily), "1w" (weekly), "1M" (monthly)
-                start_date: Start date in YYYY-MM-DD format (calculate from current date)
-                end_date: End date in YYYY-MM-DD format (usually today's date)
-
-            Returns:
-                Actionable Fibonacci analysis with golden zone context
-            """
-            try:
-                result = await analyzer.analyze(
-                    symbol=symbol,
-                    timeframe=timeframe,
-                    start_date=start_date,
-                    end_date=end_date,
-                )
-
-                # Extract trend info
-                top_trends = result.raw_data.get("top_trends", [])
-                if not top_trends:
-                    return f"Fibonacci: {symbol} - No significant trends detected"
-
-                trend = top_trends[0]
-                trend_type = trend["type"]
-                is_uptrend = "Uptrend" in trend_type
-                high, low = trend["high"], trend["low"]
-                period = trend.get("period", "N/A")
-
-                # Golden zone (61.5%-61.8%) - the key level
-                pz = result.pressure_zone
-                current = result.current_price
-                if pz is None:
-                    return f"Fibonacci: {symbol} - No pressure zone available"
-                zone_upper = pz["upper_bound"]
-                zone_lower = pz["lower_bound"]
-
-                # SANITY GATE (W1.9): swing-range freshness.
-                # A Fibonacci retracement only makes sense while the price
-                # is still inside the structure that defines it. When the
-                # price has broken out of the [low, high] swing by more
-                # than 5%, the levels are stale and MUST NOT be cited as
-                # support/resistance — the prior reviewer caught AAPL
-                # (price 9% above swing high) and CRWV (price 36% above
-                # swing high) being quoted as "support at $264 / $95".
-                breakout_pct = 0.0
-                if current > high:
-                    breakout_pct = (current - high) / high * 100
-                    range_position = "above_range"
-                elif current < low:
-                    breakout_pct = (low - current) / low * 100
-                    range_position = "below_range"
-                else:
-                    range_position = "in_range"
-
-                stale_warning = ""
-                if range_position != "in_range" and breakout_pct > 5.0:
-                    stale_warning = (
-                        f"\n⚠️ STALE FIB SWING: current ${current:.2f} is "
-                        f"{breakout_pct:.1f}% {range_position.split('_')[0]} the "
-                        f"${low:.2f}-${high:.2f} range. The levels below are "
-                        f"reference only — DO NOT cite them as support/"
-                        f"resistance in the analysis. Re-run with a wider "
-                        f"date window or switch to fib extension targets."
-                    )
-
-                # Determine price position relative to golden zone
-                # For uptrend: golden zone is SUPPORT (price retraces down to it)
-                # For downtrend: golden zone is RESISTANCE (price bounces up to it)
-                if current > zone_upper:
-                    if is_uptrend:
-                        zone_status = (
-                            f"above golden zone → ${zone_upper:.2f} is support"
-                        )
-                    else:
-                        zone_status = (
-                            "above golden zone → broke resistance, trend may reverse"
-                        )
-                elif current < zone_lower:
-                    if is_uptrend:
-                        zone_status = (
-                            "below golden zone → support broken, trend weakening"
-                        )
-                    else:
-                        zone_status = (
-                            f"below golden zone → ${zone_lower:.2f} is resistance"
-                        )
-                else:
-                    zone_status = "⚠️ IN GOLDEN ZONE - key decision area"
-
-                return f"""Fibonacci: {symbol} | {timeframe} | {period}
-Trend: {trend_type} ${low:.2f}→${high:.2f}
-Golden Zone (61.5%-61.8%): ${zone_lower:.2f}-${zone_upper:.2f}
-Current ${current:.2f} → {zone_status}
-range_position: {range_position}{stale_warning}"""
-
-            except Exception as e:
-                logger.error("Fibonacci tool failed", symbol=symbol, error=str(e))
-                return f"Fibonacci analysis error for {symbol}: {str(e)}"
-
-        return fibonacci_analysis_tool
+        """Backward-compatible delegate to ``tools.local_technical.create_fibonacci_tool``."""
+        return create_fibonacci_tool(self.fibonacci_analyzer)
 
     def _create_stochastic_tool(self) -> Any:
-        """
-        Create compressed Stochastic analysis tool.
-
-        Returns tool that outputs 2-3 line summary instead of full result dict.
-        """
-        analyzer = self.stochastic_analyzer
-        if analyzer is None:
-            raise RuntimeError("Stochastic analyzer requires DataManager")
-
-        @tool
-        async def stochastic_analysis_tool(
-            symbol: str,
-            timeframe: str = "1d",
-            k_period: int = 14,
-            d_period: int = 3,
-            start_date: str | None = None,
-            end_date: str | None = None,
-        ) -> str:
-            """
-            Analyze stock using Stochastic Oscillator.
-
-            Identifies overbought/oversold conditions, bullish/bearish crossovers,
-            and divergence patterns using %K and %D lines.
-
-            IMPORTANT: Use the current date from system prompt to calculate dates.
-            For recent analysis, use end_date = today. Always use YYYY-MM-DD format.
-
-            Args:
-                symbol: Stock ticker symbol (e.g., "AAPL", "TSLA")
-                timeframe: Time interval - "1h", "1d", "1w", "1M" (default: "1d")
-                k_period: Period for %K calculation (default: 14)
-                d_period: Period for %D calculation (default: 3)
-                start_date: Start date in YYYY-MM-DD format (calculate from current date)
-                end_date: End date in YYYY-MM-DD format (usually today's date)
-
-            Returns:
-                Compressed 2-3 line Stochastic analysis summary
-            """
-            try:
-                result = await analyzer.analyze(
-                    symbol=symbol,
-                    timeframe=timeframe,
-                    k_period=k_period,
-                    d_period=d_period,
-                    start_date=start_date,
-                    end_date=end_date,
-                )
-
-                return f"""Stochastic Analysis: {symbol} @ ${result.current_price:.2f}
-Oscillator: %K={result.current_k:.1f}, %D={result.current_d:.1f}, Signal: {result.current_signal.upper()}
-Summary: {result.analysis_summary}"""
-
-            except Exception as e:
-                logger.error("Stochastic tool failed", symbol=symbol, error=str(e))
-                return f"Stochastic analysis error for {symbol}: {str(e)}"
-
-        return stochastic_analysis_tool
+        """Backward-compatible delegate to ``tools.local_technical.create_stochastic_tool``."""
+        return create_stochastic_tool(self.stochastic_analyzer)
 
     def _create_historical_prices_tool(self) -> Any:
-        """
-        Create historical OHLC prices tool.
-
-        Returns actual historical prices with specific dates to prevent LLM hallucination.
-        Uses DataManager for cached OHLCV access, falls back to market_service if unavailable.
-        """
-        data_manager = self.data_manager
-        market_service = self.market_service
-
-        @tool
-        async def get_historical_prices(
-            symbol: str,
-            period: str = "1mo",
-            interval: str = "daily",
-        ) -> str:
-            """
-            Get historical OHLC prices with specific dates.
-
-            Use this tool when users ask about specific price history, date ranges,
-            or when you need to verify/cite actual historical prices.
-
-            Args:
-                symbol: Stock ticker symbol (e.g., "AAPL", "TSLA")
-                period: Lookback period - "1wk", "2wk", "1mo", "3mo" (default: "1mo")
-                interval: Data interval - "daily", "weekly", "monthly" (default: "daily")
-
-            Returns:
-                Table of recent OHLC prices with dates (max 30 data points)
-            """
-            from datetime import datetime, timedelta
-
-            import pandas as pd
-
-            try:
-                # Map period to number of days
-                period_days = {
-                    "1wk": 7,
-                    "2wk": 14,
-                    "1mo": 30,
-                    "3mo": 90,
-                }
-                days = period_days.get(period, 30)
-                cutoff_date = datetime.now(UTC) - timedelta(days=days)
-
-                # Use DataManager for cached access if available
-                if data_manager:
-                    granularity_map = {
-                        "daily": "daily",
-                        "weekly": "weekly",
-                        "monthly": "monthly",
-                    }
-                    granularity = granularity_map.get(interval, "daily")
-
-                    ohlcv_list = await data_manager.get_ohlcv(
-                        symbol=symbol,
-                        granularity=granularity,
-                        outputsize="compact",
-                    )
-
-                    if not ohlcv_list:
-                        return f"No historical data available for {symbol}"
-
-                    # Convert to DataFrame
-                    df = pd.DataFrame(
-                        [
-                            {
-                                "Open": d.open,
-                                "High": d.high,
-                                "Low": d.low,
-                                "Close": d.close,
-                                "Volume": d.volume,
-                            }
-                            for d in ohlcv_list
-                        ],
-                        index=pd.DatetimeIndex([d.date for d in ohlcv_list]),
-                    )
-                    df = df.sort_index()
-                else:
-                    # Fallback to direct market_service
-                    if interval == "weekly":
-                        df = await market_service.get_weekly_bars(
-                            symbol, outputsize="compact"
-                        )
-                    elif interval == "monthly":
-                        df = await market_service.get_monthly_bars(
-                            symbol, outputsize="compact"
-                        )
-                    else:
-                        df = await market_service.get_daily_bars(
-                            symbol, outputsize="compact"
-                        )
-
-                if df.empty:
-                    return f"No historical data available for {symbol}"
-
-                # market_service may return a naive DatetimeIndex; cutoff_date is
-                # tz-aware (UTC). Localize the index so the comparison matches.
-                if df.index.tz is None:
-                    df.index = df.index.tz_localize("UTC")
-
-                # Filter to requested period
-                df_filtered = df[df.index >= pd.Timestamp(cutoff_date)]
-
-                # Limit to max 30 data points (most recent)
-                df_limited = df_filtered.tail(30)
-
-                if df_limited.empty:
-                    return f"No data in the requested period for {symbol}"
-
-                # Format as readable table for the agent
-                lines = [f"Historical Prices for {symbol} ({interval}, last {period}):"]
-                lines.append(
-                    "Date        | Open    | High    | Low     | Close   | Volume"
-                )
-                lines.append(
-                    "------------|---------|---------|---------|---------|----------"
-                )
-
-                for date, row in df_limited.iterrows():
-                    date_str = date.strftime("%Y-%m-%d")
-                    lines.append(
-                        f"{date_str} | ${row['Open']:7.2f} | ${row['High']:7.2f} | "
-                        f"${row['Low']:7.2f} | ${row['Close']:7.2f} | {int(row['Volume']):,}"
-                    )
-
-                # Add summary stats
-                latest = df_limited.iloc[-1]  # Most recent
-                high_in_period = df_limited["High"].max()
-                low_in_period = df_limited["Low"].min()
-
-                lines.append("")
-                lines.append(f"Period Summary ({len(df_limited)} trading days):")
-                lines.append(f"- Period High: ${high_in_period:.2f}")
-                lines.append(f"- Period Low: ${low_in_period:.2f}")
-                lines.append(
-                    f"- Latest Close: ${latest['Close']:.2f} ({latest.name.strftime('%Y-%m-%d')})"
-                )
-
-                return "\n".join(lines)
-
-            except Exception as e:
-                logger.error(
-                    "Historical prices tool failed", symbol=symbol, error=str(e)
-                )
-                return f"Historical prices error for {symbol}: {str(e)}"
-
-        return get_historical_prices
+        """Backward-compatible delegate to ``tools.local_technical.create_historical_prices_tool``."""
+        return create_historical_prices_tool(self.data_manager, self.market_service)
 
     def _get_langfuse_handler(self) -> "CallbackHandler | None":
         """
@@ -706,6 +384,35 @@ Summary: {result.analysis_summary}"""
         "meta",
         "nflx",
         "netflix",
+        # Chinese financial/market keywords for bilingual zero-tool guard
+        "股价",
+        "行情",
+        "财报",
+        "营收",
+        "净利润",
+        "现金流",
+        "估值",
+        "市盈率",
+        "目标价",
+        "期权",
+        "看跌",
+        "看涨",
+        "最大痛点",
+        "内部交易",
+        "技术分析",
+        "基本面",
+        "支撑位",
+        "阻力位",
+        "值得买",
+        "能买吗",
+        "怎么看",
+        "走势",
+        "英伟达",
+        "苹果",
+        "微软",
+        "特斯拉",
+        "谷歌",
+        "亚马逊",
     ]
 
     def _query_likely_needs_tools(self, query: str) -> bool:
@@ -841,93 +548,11 @@ Summary: {result.analysis_summary}"""
             )
 
         try:
-            # ===== RETRY CONFIGURATION (Story 1.4: Retry Logic Optimization) =====
-            # Exponential backoff with jitter for transient gateway failures.
-            max_retries = 3
-            base_delay = 2.0  # seconds
-            max_delay = 30.0  # seconds
-            jitter_factor = 0.25  # Add 0-25% random jitter to prevent thundering herd
-
-            # Retryable error keywords (network and transient errors)
-            retryable_keywords = [
-                "ssl",
-                "certificate",
-                "connection",
-                "timeout",
-                "max retries",
-                "eof occurred",
-                "rate limit",
-                "service unavailable",
-                "bad gateway",
-                "gateway timeout",
-            ]
-
-            last_exception = None
-            for attempt in range(max_retries):
-                try:
-                    # Run ReAct loop (auto-loop handles tool calling)
-                    result = await self.agent.ainvoke(
-                        {"messages": messages}, config=config
-                    )
-                    # A previous transient failure must not survive a successful
-                    # retry and get re-raised by the post-loop guard.
-                    last_exception = None
-                    # Success - break out of retry loop
-                    if attempt > 0:
-                        logger.info(
-                            "ReAct agent retry succeeded",
-                            trace_id=trace_id,
-                            attempt=attempt + 1,
-                            recovery_after_retries=attempt,
-                        )
-                    break
-                except Exception as e:
-                    last_exception = e
-                    # Check if this is a retryable error
-                    error_str = str(e).lower()
-                    is_retryable = any(
-                        keyword in error_str for keyword in retryable_keywords
-                    )
-
-                    if not is_retryable or attempt == max_retries - 1:
-                        # Non-retryable error or last attempt - raise immediately
-                        logger.error(
-                            "ReAct agent invocation failed (non-retryable or max retries exhausted)",
-                            trace_id=trace_id,
-                            attempt=attempt + 1,
-                            max_retries=max_retries,
-                            error=str(e),
-                            error_type=type(e).__name__,
-                            is_retryable=is_retryable,
-                            total_attempts=attempt + 1,
-                        )
-                        raise
-
-                    # Calculate exponential backoff with jitter (Story 1.4)
-                    # Jitter prevents thundering herd problem when many requests retry simultaneously
-                    base_wait = min(base_delay * (2**attempt), max_delay)
-                    jitter = random.uniform(0, jitter_factor * base_wait)
-                    delay = base_wait + jitter
-
-                    logger.warning(
-                        "ReAct agent retry scheduled",
-                        trace_id=trace_id,
-                        attempt=attempt + 1,
-                        max_retries=max_retries,
-                        remaining_attempts=max_retries - attempt - 1,
-                        error=str(e),
-                        error_type=type(e).__name__,
-                        retry_delay_seconds=round(delay, 2),
-                        base_delay=base_wait,
-                        jitter_applied=round(jitter, 2),
-                    )
-
-                    # Wait before retrying
-                    await asyncio.sleep(delay)
-
-            # If we exhausted all retries, raise the last exception
-            if last_exception:
-                raise last_exception
+            result = await retry_transient_async(
+                lambda: self.agent.ainvoke({"messages": messages}, config=config),
+                operation_name="react_agent",
+                log_context={"trace_id": trace_id},
+            )
 
             # Extract final answer (last message)
             final_message = result["messages"][-1]
@@ -1136,76 +761,12 @@ Summary: {result.analysis_summary}"""
             if context:
                 full_prompt = f"{context}\n\n---\n\n{prompt}"
 
-            # ===== RETRY CONFIGURATION (Story 1.4: Retry Logic Optimization) =====
-            # Same pattern as ainvoke - exponential backoff with jitter
-            max_retries = 3
-            base_delay = 2.0
-            max_delay = 30.0
-            jitter_factor = 0.25
-
-            retryable_keywords = [
-                "ssl",
-                "certificate",
-                "connection",
-                "timeout",
-                "max retries",
-                "eof occurred",
-                "rate limit",
-                "service unavailable",
-            ]
-
-            last_exception: Exception | None = None
-            raw_result: object | None = None
-            for attempt in range(max_retries):
-                try:
-                    raw_result = await structured_llm.ainvoke(full_prompt)
-                    if attempt > 0:
-                        logger.info(
-                            "Structured output retry succeeded",
-                            schema=schema.__name__,
-                            attempt=attempt + 1,
-                            recovery_after_retries=attempt,
-                        )
-                    break
-                except Exception as e:
-                    last_exception = e
-                    error_str = str(e).lower()
-                    is_retryable = any(
-                        keyword in error_str for keyword in retryable_keywords
-                    )
-
-                    if not is_retryable or attempt == max_retries - 1:
-                        logger.error(
-                            "Structured output invocation failed (non-retryable or max retries exhausted)",
-                            schema=schema.__name__,
-                            attempt=attempt + 1,
-                            max_retries=max_retries,
-                            error=str(e),
-                            error_type=type(e).__name__,
-                            is_retryable=is_retryable,
-                        )
-                        raise
-
-                    # Calculate exponential backoff with jitter (Story 1.4)
-                    base_wait = min(base_delay * (2**attempt), max_delay)
-                    jitter = random.uniform(0, jitter_factor * base_wait)
-                    delay = base_wait + jitter
-
-                    logger.warning(
-                        "Structured output retry scheduled",
-                        schema=schema.__name__,
-                        attempt=attempt + 1,
-                        max_retries=max_retries,
-                        remaining_attempts=max_retries - attempt - 1,
-                        error=str(e),
-                        error_type=type(e).__name__,
-                        retry_delay_seconds=round(delay, 2),
-                    )
-                    await asyncio.sleep(delay)
-
+            raw_result = await retry_transient_async(
+                lambda: structured_llm.ainvoke(full_prompt),
+                operation_name="structured_output",
+                log_context={"schema": schema.__name__},
+            )
             if raw_result is None:
-                if last_exception is not None:
-                    raise last_exception
                 raise ValueError("Structured output returned no result")
 
             result = schema.model_validate(raw_result)

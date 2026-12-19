@@ -16,49 +16,10 @@ Categories:
 import typing
 from collections.abc import Callable
 
-# Tool name to category mapping
-TOOL_CATEGORIES: dict[str, str] = {
-    # Technical Analysis Tools
-    "fibonacci_analysis_tool": "technical",
-    "stochastic_analysis_tool": "technical",
-    "get_historical_prices": "technical",
-    # News/Sentiment Tools
-    "get_news_sentiment": "news",
-    "get_market_movers": "news",
-    # Financial/Fundamental Tools
-    "get_company_overview": "financial",
-    "get_financial_statements": "financial",
-    "get_company_earnings": "financial",
-    "get_insider_activity": "financial",
-    "get_etf_holdings": "financial",
-    "search_ticker": "financial",
-    "get_peer_comparison": "financial",
-    "get_earnings_surprises": "financial",
-    "get_sec_filings_and_facts": "financial",
-    "get_sec_insider_form4": "financial",
-    "get_analyst_consensus_and_positioning": "financial",
-    "get_earnings_call_transcript": "financial",
-    "get_revenue_segments": "financial",
-    "compute_valuation_model": "financial",
-    # Market Insights & Macro Regime Tools
-    "list_insight_categories": "insights",
-    "get_insight_category": "insights",
-    "get_insight_metric": "insights",
-    "get_insight_trend": "insights",
-    "get_macro_regime": "insights",
-    # Options Tools
-    "get_put_call_ratio": "options",
-    "get_options_positioning": "options",
-    # Commodities Tools
-    "get_copper_commodity": "commodities",
-    # Independent Verification Tools (debater only)
-    "fetch_yfinance_news": "independent",
-    "search_web_exa": "independent",
-    # Finnhub-backed tools (route via DataManager fallback chain)
-    "finnhub_quote": "financial",
-    "finnhub_news": "news",
-    "finnhub_insider_trades": "financial",
-}
+from .registry import build_category_map
+
+# Derived from declarative TOOL_SPECS in tools/registry.py (single source of truth)
+TOOL_CATEGORIES: dict[str, str] = build_category_map()
 
 
 def categorize_tools(
