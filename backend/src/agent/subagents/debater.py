@@ -97,8 +97,7 @@ Your tools:
 
 EFFICIENCY & TOOL BUDGET (STRICT):
 - Make at most 5-8 targeted tool calls total (batch them in 1-2 parallel turns).
-- Do NOT repeat identical queries or read every SKILL.md file sequentially;
-  only read a skill file if you genuinely need it.
+- Do NOT repeat identical queries.
 - Synthesize your 3-5 highest-impact concerns immediately once you have concrete
   counter-evidence so the debate completes quickly and decisively.
 
@@ -108,8 +107,7 @@ Your skills allow you to:
 - ASSESS RISKS: Identify what the thesis ignored
 - TEST ASSUMPTIONS: Challenge what the thesis takes for granted
 
-You have access to SKILL.md files with detailed workflows.
-Use `read_file` to load a skill workflow when you need step-by-step guidance.
+Follow the preloaded domain skill workflows appended below.
 
 {STRUCTURED_OUTPUT_INSTRUCTION.format(termination=TERMINATION_SIGNAL)}
 

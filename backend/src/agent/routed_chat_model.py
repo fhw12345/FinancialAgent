@@ -22,6 +22,7 @@ from ..core.llm_roles import effective_role
 from ..services.llm.context import ResolvedTarget, current_llm_target
 from ..services.llm.service import get_llm_service
 from ..services.llm.types import ALL_PROVIDERS, LLMConfigError, ProviderId
+from .retry import retry_transient_async
 
 
 class RoutedChatModel(BaseChatModel):
@@ -183,10 +184,21 @@ class RoutedChatModel(BaseChatModel):
         target = self._resolve_target(messages)
         self._verify_generation(target)
         delegate = self._prepare_delegate(target, kwargs)
-        if stop:
-            ai_message = await delegate.ainvoke(messages, stop=stop)
-        else:
-            ai_message = await delegate.ainvoke(messages)
+
+        async def _invoke() -> Any:
+            if stop:
+                return await delegate.ainvoke(messages, stop=stop)
+            return await delegate.ainvoke(messages)
+
+        ai_message = await retry_transient_async(
+            _invoke,
+            operation_name="routed_llm_generate",
+            log_context={
+                "role": target.role,
+                "provider": target.provider,
+                "model": target.model,
+            },
+        )
         self._verify_generation(target)
         self._stamp_metadata(ai_message, target)
         from langchain_core.outputs import ChatGeneration
