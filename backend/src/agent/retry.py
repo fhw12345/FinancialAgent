@@ -35,7 +35,7 @@ RETRYABLE_ERROR_KEYWORDS: tuple[str, ...] = (
 
 
 def is_retryable_llm_error(exc: BaseException) -> bool:
-    """Return True when an exception looks like a transient transport/provider failure."""
+    """Return True when exc looks like a transient transport or provider failure."""
     if isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return True
     err_str = str(exc).lower()
@@ -52,7 +52,7 @@ async def retry_transient_async[T](
     jitter_factor: float = DEFAULT_JITTER_FACTOR,
     log_context: dict[str, object] | None = None,
 ) -> T:
-    """Execute an async operation with exponential backoff + jitter on transient errors."""
+    """Run an async operation with exponential backoff + jitter on transient errors."""
     ctx = dict(log_context or {})
     last_exc: Exception | None = None
     for attempt in range(max_retries):

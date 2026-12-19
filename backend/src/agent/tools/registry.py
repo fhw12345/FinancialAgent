@@ -51,7 +51,9 @@ class ToolSpec:
 TOOL_SPECS: dict[str, ToolSpec] = {
     # Technical Analysis Tools
     "fibonacci_analysis_tool": ToolSpec("fibonacci_analysis_tool", "technical", "live"),
-    "stochastic_analysis_tool": ToolSpec("stochastic_analysis_tool", "technical", "live"),
+    "stochastic_analysis_tool": ToolSpec(
+        "stochastic_analysis_tool", "technical", "live"
+    ),
     "get_historical_prices": ToolSpec("get_historical_prices", "technical", "sealed"),
     # News / Sentiment Tools
     "get_news_sentiment": ToolSpec("get_news_sentiment", "news", "sealed"),
@@ -117,7 +119,7 @@ def get_tool_spec(tool_name: str) -> ToolSpec | None:
 
 
 def get_live_passthrough_tool_names() -> frozenset[str]:
-    """Return all registered tool names allowed to run live inside sealed evidence scopes."""
+    """Return registered tool names permitted to run live inside sealed scopes."""
     return frozenset(
         name for name, spec in TOOL_SPECS.items() if spec.evidence_mode == "live"
     )
