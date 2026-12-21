@@ -213,10 +213,12 @@
       "conceptExplanation": "属于无需实时数据的概念解释",
       "classifier": "由轻量路由模型判断",
       "classifierFallback": "路由判断失败，使用安全的代理流程",
-      "explicitOverride": "调试请求指定了处理流程",
+      "explicitOverride": "已手动开启深度辩论模式",
       "restoredDeep": "从历史记录恢复深度分析",
       "default": "根据问题内容自动选择"
-    }
+    },
+    "deepToggle": "深度辩论",
+    "deepToggleTooltip": "开启后将启动多智能体并行研究 + 跨厂商多空辩论验证（v4-deep），关闭则由系统自动路由"
   },
   "welcome": {
     "title": "🎯 欢迎使用 Financial Agent",

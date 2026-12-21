@@ -213,10 +213,12 @@
       "conceptExplanation": "This is a conceptual question that does not require live data",
       "classifier": "Selected by the lightweight routing model",
       "classifierFallback": "Routing classification failed; using the safe Agent flow",
-      "explicitOverride": "A debugging request explicitly selected the flow",
+      "explicitOverride": "Deep Debate mode enabled manually",
       "restoredDeep": "Restored from a previous deep-analysis result",
       "default": "Selected automatically from the request"
-    }
+    },
+    "deepToggle": "Deep Debate",
+    "deepToggleTooltip": "Force multi-agent parallel research + cross-vendor adversarial debate (v4-deep); off uses automatic routing"
   },
   "welcome": {
     "title": "🎯 Welcome to Financial Agent",

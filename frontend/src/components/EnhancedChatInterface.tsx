@@ -60,6 +60,7 @@ export function EnhancedChatInterface({
   >(null);
   const [runInfo, setRunInfo] = useState<RunStateEvent | null>(null);
   const [thinkingStage, setThinkingStage] = useState<string | null>(null);
+  const [isDeepMode, setIsDeepMode] = useState(false);
 
   const { state: deepState, dispatch: deepDispatch } = useDeepAccordionState();
 
@@ -256,6 +257,7 @@ export function EnhancedChatInterface({
     setCreatedChatId,
     handleThinkingStage,
     handleSymbolDetected,
+    isDeepMode ? "v4-deep" : "auto",
   );
 
   // Button analysis mutation for quick analysis buttons
@@ -640,11 +642,18 @@ export function EnhancedChatInterface({
                   onSymbolCandidateSelect={handleSymbolCandidateSelect}
                 />
 
-                {/* Automatic flow routing status */}
+                {/* Automatic flow routing status & Deep Debate toggle */}
                 <ChatStatusBar
                   routeInfo={routeInfo}
                   responseStreamMode={responseStreamMode}
                   runInfo={runInfo}
+                  isDeepMode={isDeepMode}
+                  onToggleDeepMode={() => setIsDeepMode((prev) => !prev)}
+                  disabled={
+                    isRestoringChat ||
+                    chatMutation.isPending ||
+                    buttonMutation.isPending
+                  }
                 />
 
                 <ChatInput

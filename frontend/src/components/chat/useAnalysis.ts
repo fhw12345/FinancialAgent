@@ -81,6 +81,7 @@ export const useAnalysis = (
   onChatCreated?: (id: string) => void,
   onThinkingStage?: (stage: string | null) => void,
   onSymbolDetected?: (symbol: string) => void,
+  agentVersion: "auto" | "v4-deep" = "auto",
 ) => {
   const queryClient = useQueryClient();
   const abortActiveRef = useRef<(() => void) | null>(null);
@@ -280,7 +281,7 @@ export const useAnalysis = (
           onDeepEvent,
           // LLM Configuration options
           {
-            agent_version: "auto",
+            agent_version: agentVersion,
             onRouteSelected,
             onStreamMode,
             onThinkingStage: (stage: string) => {

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Scale } from "lucide-react";
 import { getRecordValue } from "../../utils/safeRecord";
 import type {
   AgentFlow,
@@ -40,18 +41,46 @@ interface ChatStatusBarProps {
   routeInfo: RouteSelectedEvent | null;
   responseStreamMode: ResponseStreamModeEvent["mode"] | null;
   runInfo: RunStateEvent | null;
+  isDeepMode: boolean;
+  onToggleDeepMode: () => void;
+  disabled?: boolean;
 }
 
 export function ChatStatusBar({
   routeInfo,
   responseStreamMode,
   runInfo,
+  isDeepMode,
+  onToggleDeepMode,
+  disabled = false,
 }: ChatStatusBarProps) {
   const { t } = useTranslation(["chat", "common"]);
 
   return (
     <div className="flex-shrink-0 px-4 py-2 border-t border-gray-100 bg-gray-50/50">
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button
+          type="button"
+          data-testid="deep-debate-toggle"
+          aria-pressed={isDeepMode}
+          disabled={disabled}
+          onClick={onToggleDeepMode}
+          title={t("chat:routing.deepToggleTooltip")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+            isDeepMode
+              ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
+              : "bg-white text-gray-600 border-gray-200 hover:bg-gray-100"
+          }`}
+        >
+          <Scale className="h-3.5 w-3.5" />
+          <span>{t("chat:routing.deepToggle")}</span>
+          <span
+            className={`ml-0.5 inline-block h-2 w-2 rounded-full ${
+              isDeepMode ? "bg-amber-500" : "bg-gray-300"
+            }`}
+          />
+        </button>
+        <span className="text-gray-300">|</span>
         <span className="text-gray-600 font-medium">
           {t("chat:routing.label")}:
         </span>
