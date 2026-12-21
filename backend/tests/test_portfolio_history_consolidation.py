@@ -188,7 +188,21 @@ async def test_portfolio_chat_history_strictly_excludes_research_workbench_chats
         _FakeCollection(chats) if name == "chats" else _FakeCollection(messages)
     )
 
-    resp = await get_portfolio_chat_history(request=MagicMock(), mongodb=mongodb)
+    from starlette.requests import Request
+
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/portfolio/chat-history",
+            "headers": [],
+            "query_string": b"",
+            "client": ("127.0.0.1", 12345),
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    resp = await get_portfolio_chat_history(request=req, mongodb=mongodb)
     assert len(resp["chats"]) == 1
     assert resp["chats"][0]["chat_id"] == "msg_portfolio"
     assert "持仓分析 · SNDK" in resp["chats"][0]["title"]
