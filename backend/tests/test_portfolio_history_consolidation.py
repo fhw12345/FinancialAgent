@@ -304,6 +304,41 @@ def test_portfolio_progress_formats_rich_tool_debate_and_verdict_events() -> Non
     assert "snapshot_abc" not in (snap_end["detail_zh"] or "")
     assert "content=" not in (snap_end["detail_zh"] or "")
 
+    # Search / news raw JSON payloads (e.g., Exa / yfinance+rss / Yahoo error)
+    # must render clean human summaries, never raw JSON brackets or source keys.
+    exa_end = format_deep_event_for_portfolio(
+        "NVDA",
+        {
+            "type": "deep_tool_end",
+            "subagent_name": "debater",
+            "tool_name": "search_web_exa",
+            "status": "success",
+            "duration_ms": 510,
+            "output_preview": (
+                '{"source": "yfinance+rss", "results": [{"title": '
+                '"Nvidia: The Market Is Pricing A Peak", "url": "https://example.com"}]}'
+            ),
+        },
+    )
+    assert exa_end is not None
+    assert not (exa_end["detail_zh"] or "").startswith("{")
+    assert "Nvidia: The Market Is Pricing A Peak" in (exa_end["detail_zh"] or "")
+
+    yf_err = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_tool_end",
+            "subagent_name": "debater",
+            "tool_name": "fetch_yfinance_news",
+            "status": "success",
+            "duration_ms": 220,
+            "output_preview": '{"source": "yahoo finance", "error": "YAHOO! FINANCE IS DOWN"}',
+        },
+    )
+    assert yf_err is not None
+    assert "数据源暂不可用" in (yf_err["detail_zh"] or "")
+    assert "{" not in (yf_err["detail_zh"] or "")
+
     tool_end = format_deep_event_for_portfolio(
         "SNDK",
         {

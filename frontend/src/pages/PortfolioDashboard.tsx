@@ -24,6 +24,7 @@ import { RecentTransactions } from "../components/portfolio/RecentTransactions";
 import { DecisionTracker } from "../components/portfolio/DecisionTracker";
 import { SettingsPanel } from "../components/portfolio/SettingsPanel";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
+import { usePortfolioChats } from "../hooks/usePortfolioChats";
 import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
 import { ChatSidebar } from "../components/chat/ChatSidebar";
 import { ChatMessages } from "../components/chat/ChatMessages";
@@ -173,7 +174,14 @@ export default function PortfolioDashboard() {
 
             {/* Portfolio Preferences + v4-deep Holdings Analysis */}
             <div className="mt-6">
-              <PortfolioSettingsAndAnalysis />
+              <PortfolioSettingsAndAnalysis
+                onViewLatestReport={(chatId) => {
+                  if (chatId) {
+                    setIsSidebarCollapsed(false);
+                    setActiveChatId(chatId);
+                  }
+                }}
+              />
             </div>
 
             {/* Collapsible Advanced Risk, Governance & Stage-A Lab Drawer */}
@@ -363,12 +371,19 @@ function ChatMessagesModal({
   );
 }
 
-function PortfolioSettingsAndAnalysis() {
+function PortfolioSettingsAndAnalysis({
+  onViewLatestReport,
+}: {
+  onViewLatestReport?: (chatId?: string) => void;
+}) {
   const settings = usePortfolioSettings();
   const ready = !!settings.data;
   const qc = useReactQueryClient();
   const refreshMut = useRefreshHoldingPrices();
   const refreshPrices = refreshMut.mutate;
+  const { data: portfolioChatsData } = usePortfolioChats();
+  const latestReportId = portfolioChatsData?.chats?.[0]?.chat_id ?? null;
+
   const onRunComplete = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["decisions"] });
     qc.invalidateQueries({ queryKey: ["portfolio-chats"] });
@@ -380,6 +395,8 @@ function PortfolioSettingsAndAnalysis() {
       <AnalysisButtons
         settingsReady={ready}
         onRunComplete={onRunComplete}
+        onViewLatestReport={onViewLatestReport}
+        latestReportId={latestReportId}
         mode="holdings"
       />
     </>

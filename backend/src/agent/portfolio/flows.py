@@ -404,6 +404,16 @@ async def _research_and_assess(
         evidence=evidence,
         strategy=strategy_result,
     )
+    if pa is not None and not results:
+        err_syms = ", ".join(symbols)
+        portfolio_progress_hub.finish_run(
+            progress_key,
+            status="error",
+            message=f"深度研报生成失败（{err_syms}），请查看后端日志或重试。",
+        )
+        raise RuntimeError(
+            f"All symbol research tasks failed for {err_syms}; no report archived."
+        )
     if results and not phase2_stored_history:
         await _persist_portfolio_history_entry(
             pa,

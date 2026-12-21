@@ -570,6 +570,9 @@ def build_deep_workflow(
             "\n\nKeep `report_markdown` crisp and well-structured (~1200-2200 words) "
             "so the entire structured verdict completes cleanly without truncation."
         )
+        # 1) Fast structured verdict with a bounded 45s timeout; thinking models
+        #    can burn their output budget escaping a 1500-word Markdown report
+        #    inside a single JSON tool argument, so fail fast into clean Markdown.
         structured_llm = agent.verdict_llm.with_structured_output(DeepVerdict)
         verdict: DeepVerdict | None = None
         try:
@@ -578,7 +581,7 @@ def build_deep_workflow(
                     [HumanMessage(content=prompt)],
                     config=config,
                 ),
-                timeout=70,
+                timeout=45,
             )
             verdict = (
                 raw_verdict
@@ -614,28 +617,50 @@ def build_deep_workflow(
                 "each specialist's evidence and the key debate resolutions, and "
                 "keep the report structured (~1000-1800 words)."
             )
-            try:
-                prose_msg = await asyncio.wait_for(
-                    agent.verdict_llm.ainvoke(
-                        [HumanMessage(content=prose_prompt)],
-                        config=config,
-                        reasoning_effort="medium",
-                    ),
-                    timeout=90,
+            prose_text = ""
+            for effort_try, wait_sec in (("low", 110), ("medium", 110), (None, 110)):
+                try:
+                    invoke_kwargs: dict[str, Any] = {"config": config}
+                    if effort_try is not None:
+                        invoke_kwargs["reasoning_effort"] = effort_try
+                    prose_msg = await asyncio.wait_for(
+                        agent.verdict_llm.ainvoke(
+                            [HumanMessage(content=prose_prompt)],
+                            **invoke_kwargs,
+                        ),
+                        timeout=wait_sec,
+                    )
+                    prose_text = (
+                        prose_msg.content
+                        if isinstance(getattr(prose_msg, "content", None), str)
+                        else str(getattr(prose_msg, "content", "") or "")
+                    ).strip()
+                    if prose_text:
+                        break
+                except Exception as prose_exc:
+                    logger.warning(
+                        "verdict_prose_attempt_failed",
+                        symbol=state.get("symbol"),
+                        effort=effort_try,
+                        error=str(prose_exc) or type(prose_exc).__name__,
+                    )
+            if not prose_text and report.strip():
+                # Ultimate safety net: preserve specialist reports + debate concerns
+                # rather than discarding 100% of completed research on LLM outage.
+                concern_bullets = "\n".join(
+                    f"- **[{c.severity}] {c.id}**: {c.claim} — {c.challenge}"
+                    for c in concerns
                 )
-            except Exception:
-                prose_msg = await asyncio.wait_for(
-                    agent.verdict_llm.ainvoke(
-                        [HumanMessage(content=prose_prompt)],
-                        config=config,
-                    ),
-                    timeout=90,
+                prose_text = (
+                    "**Recommendation:** HOLD\n\n"
+                    "> ⚠️ 终审综合模型超时，以下为您完整保留本次多专家调研与跨厂商反方辩论原始证据。\n\n"
+                    + (
+                        f"## 跨厂商反方辩论核心质疑\n\n{concern_bullets}\n\n"
+                        if concern_bullets
+                        else ""
+                    )
+                    + report.strip()
                 )
-            prose_text = (
-                prose_msg.content
-                if isinstance(getattr(prose_msg, "content", None), str)
-                else str(getattr(prose_msg, "content", "") or "")
-            ).strip()
             if not prose_text:
                 raise
             inferred_action: Any = "HOLD"
@@ -645,6 +670,8 @@ def build_deep_workflow(
                     f"RECOMMENDATION: {candidate}" in upper_prose
                     or f"ACTION: {candidate}" in upper_prose
                     or f"RECOMMENDATION:** {candidate}" in upper_prose
+                    or f"建议：{candidate}" in upper_prose
+                    or f"建议: {candidate}" in upper_prose
                 ):
                     inferred_action = candidate
                     break
