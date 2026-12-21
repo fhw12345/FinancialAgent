@@ -321,7 +321,7 @@ async def enrich_quote_with_24h_sessions(
     # the live overnight/post/pre print cleanly as ext_hours_*.
     if wall_session in ("pre", "post") and ext_session == wall_session:
         quote.price = ext_price
-        quote.session = ext_session  # type: ignore[assignment]
+        quote.session = ext_session
         if quote.previous_close > 0:
             quote.change = quote.price - quote.previous_close
             quote.change_percent = (quote.change / quote.previous_close) * 100.0
