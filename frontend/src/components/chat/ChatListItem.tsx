@@ -3,7 +3,7 @@
  * Displays title, preview, and timestamp with glassmorphism design.
  */
 
-import { MessageSquare, Clock, Trash2 } from "lucide-react";
+import { Clock, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Chat } from "../../types/api";
 import { Translated } from "../Translated";
@@ -95,43 +95,28 @@ export function ChatListItem({
         }
       }}
       className={`
-        w-full px-3 py-3 rounded-xl text-left transition-all duration-200
-        group relative cursor-pointer
+        w-full px-3 py-2.5 rounded-lg text-left transition-all duration-150
+        group relative cursor-pointer border
         ${
           isActive
-            ? "bg-gradient-to-r from-blue-500/20 to-indigo-500/20 border border-blue-300/50 shadow-lg"
-            : "hover:bg-white/60 border border-transparent hover:border-gray-200/50"
+            ? "bg-white border-slate-300 shadow-xs"
+            : "bg-transparent border-transparent hover:bg-white/80 hover:border-slate-200/80"
         }
       `}
     >
       {/* Active indicator */}
       {isActive && (
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-gradient-to-b from-blue-500 to-indigo-500 rounded-r-full" />
+        <div className="absolute left-0 top-2 bottom-2 w-[3px] bg-slate-900 rounded-r-full" />
       )}
 
-      <div className="flex items-start gap-3">
-        {/* Icon */}
-        <div
-          className={`
-          flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center
-          transition-all duration-200
-          ${
-            isActive
-              ? "bg-gradient-to-br from-blue-500 to-indigo-500 text-white shadow-md"
-              : "bg-gray-100/80 text-gray-600 group-hover:bg-gray-200/80"
-          }
-        `}
-        >
-          <MessageSquare size={18} />
-        </div>
-
+      <div className="flex items-start gap-2.5">
         {/* Content */}
         <div className="flex-1 min-w-0">
           {/* Title */}
           <h3
             className={`
-            text-sm font-semibold mb-1 truncate
-            ${isActive ? "text-gray-900" : "text-gray-800 group-hover:text-gray-900"}
+            text-[13px] font-semibold mb-1 truncate
+            ${isActive ? "text-slate-950" : "text-slate-700 group-hover:text-slate-950"}
           `}
           >
             <Translated
@@ -163,9 +148,9 @@ export function ChatListItem({
           )}
 
           {/* Timestamp & Actions */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 text-xs text-gray-500">
-              <Clock size={12} />
+          <div className="flex items-center justify-between gap-2 mt-1">
+            <div className="flex items-center gap-1 text-[11px] text-slate-400 font-mono tabular-nums">
+              <Clock size={11} />
               <span>{formatTime(chat.last_message_at || null)}</span>
             </div>
 

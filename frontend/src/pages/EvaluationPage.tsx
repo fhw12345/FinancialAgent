@@ -145,26 +145,30 @@ export default function EvaluationPage() {
   const failures = report?.results.filter((result) => !result.passed) ?? [];
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-[#f3f5f8] p-6">
       <div className="mx-auto max-w-7xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200/90">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{t("title")}</h1>
-            <p className="mt-1 text-sm text-gray-500">{t("description")}</p>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-950">
+              {t("title")}
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500">
+              {t("description")}
+            </p>
           </div>
           <button
             type="button"
             data-testid="run-evaluation"
             onClick={() => void handleRun()}
             disabled={isRunning}
-            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 transition-colors"
           >
             <Play className="h-4 w-4" />
             {isRunning ? t("running") : t("run")}
           </button>
         </div>
 
-        <section className="rounded-xl bg-white p-5 shadow">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm">
               <input

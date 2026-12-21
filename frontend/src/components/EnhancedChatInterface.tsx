@@ -555,24 +555,24 @@ export function EnhancedChatInterface({
   ]);
 
   return (
-    <div className="bg-white overflow-hidden max-h-screen">
-      {/* Desktop: CSS Grid with fixed sidebar + flexible chat + narrow chart */}
+    <div className="bg-white overflow-hidden">
+      {/* Desktop: CSS Grid with fixed sidebar + flexible chat + chart */}
       {/* Mobile: Flex column with overlays */}
       <div className="mx-auto">
         <div className="relative">
           <div
-            className="flex flex-col lg:grid lg:gap-0 h-[calc(100vh-5rem)]"
+            className="flex flex-col lg:grid lg:gap-0 h-[calc(100vh-6.75rem)]"
             style={{
-              gridTemplateColumns: `${isSidebarCollapsed ? "48px" : "240px"} minmax(500px, 1fr) ${isChartCollapsed ? "48px" : "minmax(500px, 800px)"}`,
+              gridTemplateColumns: `${isSidebarCollapsed ? "48px" : "248px"} minmax(500px, 1fr) ${isChartCollapsed ? "48px" : "minmax(460px, 680px)"}`,
             }}
           >
-            {/* Chat History Sidebar - Mobile: overlay, Desktop: fixed 240px column */}
+            {/* Chat History Sidebar - Mobile: overlay, Desktop: fixed 248px column */}
             <div
               className={`${
                 isMobileSidebarVisible
                   ? "absolute top-0 left-0 z-20 h-full w-64 bg-white shadow-2xl"
                   : "hidden"
-              } lg:block lg:relative lg:z-0 lg:w-auto lg:border-r lg:border-gray-300 lg:h-full lg:overflow-hidden`}
+              } lg:block lg:relative lg:z-0 lg:w-auto lg:border-r lg:border-slate-200 lg:h-full lg:overflow-hidden`}
             >
               <ChatSidebar
                 activeChatId={chatId}
@@ -601,7 +601,7 @@ export function EnhancedChatInterface({
               />
             )}
             {/* Chat Panel - Mobile: primary full-width, Desktop: flexible middle column */}
-            <div className="flex flex-col h-full w-full lg:w-auto lg:min-w-[500px] border-r border-gray-300 relative bg-gray-50 overflow-hidden">
+            <div className="flex flex-col h-full w-full lg:w-auto lg:min-w-[500px] border-r border-slate-200 relative bg-white overflow-hidden">
               {/* Mobile toggle buttons - only show when panels are closed */}
               {!isMobileChartVisible && (
                 <div className="flex lg:hidden absolute top-2 left-2 right-2 z-10 gap-2">

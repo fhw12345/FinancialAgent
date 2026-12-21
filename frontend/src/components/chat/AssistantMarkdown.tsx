@@ -53,14 +53,14 @@ export function AssistantMarkdown({ children }: { children: string }) {
           const isInline = !className;
           return isInline ? (
             <code
-              className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-sm font-mono"
+              className="bg-slate-100 text-slate-900 border border-slate-200/80 px-1.5 py-0.5 rounded text-xs font-mono"
               {...props}
             >
               {children}
             </code>
           ) : (
             <code
-              className={`block bg-gray-800 text-gray-100 p-3 rounded text-sm font-mono overflow-x-auto ${className}`}
+              className={`block bg-[#111622] text-slate-100 p-3.5 rounded-lg text-xs font-mono overflow-x-auto ${className}`}
               {...props}
             >
               {children}
@@ -76,30 +76,34 @@ export function AssistantMarkdown({ children }: { children: string }) {
           </blockquote>
         ),
         table: ({ children, style }) => (
-          <div className="overflow-x-auto mb-3">
+          <div className="overflow-x-auto mb-3.5 rounded-lg border border-slate-200">
             <table
               style={style}
-              className="min-w-full border-collapse border border-gray-300"
+              className="min-w-full border-collapse text-xs font-sans tabular-nums"
             >
               {children}
             </table>
           </div>
         ),
         thead: ({ children, style }) => (
-          <thead style={style} className="bg-gray-100">
+          <thead style={style} className="bg-slate-50 border-b border-slate-200">
             {children}
           </thead>
         ),
-        tbody: ({ children, style }) => <tbody style={style}>{children}</tbody>,
+        tbody: ({ children, style }) => (
+          <tbody style={style} className="divide-y divide-slate-100 bg-white">
+            {children}
+          </tbody>
+        ),
         tr: ({ children, style }) => (
-          <tr style={style} className="border-b border-gray-300">
+          <tr style={style} className="hover:bg-slate-50/70 transition-colors">
             {children}
           </tr>
         ),
         th: ({ children, style }) => (
           <th
             style={style}
-            className="px-4 py-2 text-left font-semibold text-gray-900 border-r border-gray-300 last:border-r-0"
+            className="px-3.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500"
           >
             {children}
           </th>
@@ -107,7 +111,7 @@ export function AssistantMarkdown({ children }: { children: string }) {
         td: ({ children, style }) => (
           <td
             style={style}
-            className="px-4 py-2 text-gray-800 border-r border-gray-300 last:border-r-0"
+            className="px-3.5 py-2 text-slate-800"
           >
             {children}
           </td>

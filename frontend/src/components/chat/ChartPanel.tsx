@@ -137,78 +137,59 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
     <div
       className={`flex flex-col h-full transition-all duration-200 relative ${isCollapsed ? "w-12" : "w-full"}`}
     >
-      {/* Artistic Collapse/Expand Toggle - Vertical Bar Design */}
+      {/* Collapse/Expand Toggle */}
       {isCollapsed && (
-        <div className="w-12 h-full flex flex-col bg-gradient-to-b from-white/80 to-gray-50/80 backdrop-blur-xl border-l border-gray-200/50 items-center justify-center relative">
+        <div className="w-12 h-full flex flex-col bg-slate-50 border-l border-slate-200 items-center justify-center relative">
           <button
             onClick={onToggleCollapse}
-            className="group relative"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
             title="Expand chart panel"
           >
-            {/* Vertical bar with hover effect */}
-            <div className="w-1 h-16 bg-gradient-to-b from-blue-400 via-indigo-500 to-blue-600 rounded-full transition-all duration-300 group-hover:h-20 group-hover:w-1.5 group-hover:shadow-lg group-hover:shadow-blue-500/50" />
-            {/* Chevron icon overlay */}
-            <div className="absolute inset-0 flex items-center justify-center">
-              <ChevronLeft
-                size={16}
-                strokeWidth={2.5}
-                className="text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-              />
-            </div>
+            <ChevronLeft size={18} strokeWidth={2} />
           </button>
         </div>
       )}
 
-      <button
-        onClick={onToggleCollapse}
-        className={`group absolute left-0 top-1/2 -translate-y-1/2 z-10 ${isCollapsed ? "hidden" : ""}`}
-        title="Collapse chart panel"
-      >
-        {/* Elegant vertical bar that peeks from edge */}
-        <div className="relative flex items-center">
-          <div className="w-1 h-16 bg-gradient-to-b from-blue-400 via-indigo-500 to-blue-600 rounded-r-full transition-all duration-300 group-hover:h-20 group-hover:w-1.5 group-hover:shadow-lg group-hover:shadow-blue-500/50" />
-          {/* Chevron appears on hover */}
-          <div className="absolute left-2 opacity-0 group-hover:opacity-100 transition-all duration-200 group-hover:translate-x-1">
-            <div className="bg-white/90 backdrop-blur-sm rounded-full p-1.5 shadow-md">
-              <ChevronRight
-                size={14}
-                strokeWidth={2.5}
-                className="text-indigo-600"
-              />
-            </div>
-          </div>
-        </div>
-      </button>
-
-      <div className={isCollapsed ? "hidden" : "flex flex-col h-full"}>
-        <div className="border-b p-3 bg-gray-50">
-          {/* Title and Symbol in one line */}
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-lg font-bold bg-gradient-to-r from-gray-900 via-blue-900 to-indigo-900 bg-clip-text text-transparent">
-                {t("market:chart.title")}
-              </h3>
+      <div className={isCollapsed ? "hidden" : "flex flex-col h-full bg-[#f8fafc]"}>
+        <div className="border-b border-slate-200 p-3.5 bg-white space-y-3">
+          {/* Header & Symbol Price Card */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onToggleCollapse}
+                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                title="Collapse chart panel"
+              >
+                <ChevronRight size={15} strokeWidth={2} />
+              </button>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {t("market:chart.title")}
+                </h3>
+                {currentSymbol && (
+                  <div className="flex items-baseline gap-2 mt-0.5">
+                    <span className="text-lg font-extrabold font-mono tracking-tight text-slate-950">
+                      {currentSymbol}
+                    </span>
+                    {currentCompanyName && (
+                      <span className="text-xs text-slate-500 truncate max-w-[140px]">
+                        {currentCompanyName}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             {currentSymbol && displayPrice && (
-              <div className="flex items-center gap-2">
-                <div className="text-right">
-                  <div className="text-base font-semibold text-gray-900">
-                    {currentSymbol}
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {currentCompanyName}
-                  </div>
+              <div className="text-right font-mono tabular-nums">
+                <div className="text-xl font-extrabold text-slate-950 tracking-tight leading-none">
+                  ${displayPrice.toFixed(2)}
                 </div>
-                <div className="text-right">
-                  <div className="text-lg font-bold text-green-600">
-                    ${displayPrice.toFixed(2)}
+                {priceTimestamp && (
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    {priceTimestamp}
                   </div>
-                  {priceTimestamp && (
-                    <div className="text-xs text-gray-400">
-                      {priceTimestamp}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -218,154 +199,129 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
             onSymbolSelect={handleSymbolSelect}
             value={currentSymbol}
             companyName={currentCompanyName}
-            className="mb-3"
           />
 
-          {/* Analysis Buttons - Only show when symbol selected */}
+          {/* Compact Monochrome Quick Analysis Toolbar - Only show when symbol selected */}
           {currentSymbol && (
-            <div className="space-y-2">
-              {/* Technical Analysis - Hidden for 1min interval (insufficient data) */}
+            <div className="flex flex-wrap gap-1.5">
               {selectedInterval !== "1m" && (
-                <div>
-                  <div className="text-xs font-medium text-gray-500 mb-1.5">
-                    {t("chat:chartPanel.technicalAnalysis")}
-                  </div>
-                  <div className="flex gap-2 flex-wrap">
-                    <button
-                      onClick={() => handleQuickAnalysis("fibonacci")}
-                      disabled={
-                        analysisMutation.isPending || priceDataQuery.isLoading
-                      }
-                      data-testid="analysis-fibonacci"
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                    >
-                      {priceDataQuery.isLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <BarChart3 className="h-3.5 w-3.5" />
-                      )}
-                      {t("chat:chartPanel.fibonacci")}
-                    </button>
-                    <button
-                      onClick={() => handleQuickAnalysis("stochastic")}
-                      disabled={
-                        analysisMutation.isPending || priceDataQuery.isLoading
-                      }
-                      data-testid="analysis-stochastic"
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                    >
-                      {priceDataQuery.isLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Activity className="h-3.5 w-3.5" />
-                      )}
-                      {t("chat:chartPanel.stochastic")}
-                    </button>
-                  </div>
-                </div>
+                <>
+                  <button
+                    onClick={() => handleQuickAnalysis("fibonacci")}
+                    disabled={
+                      analysisMutation.isPending || priceDataQuery.isLoading
+                    }
+                    data-testid="analysis-fibonacci"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+                  >
+                    {priceDataQuery.isLoading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <BarChart3 className="h-3 w-3" />
+                    )}
+                    {t("chat:chartPanel.fibonacci")}
+                  </button>
+                  <button
+                    onClick={() => handleQuickAnalysis("stochastic")}
+                    disabled={
+                      analysisMutation.isPending || priceDataQuery.isLoading
+                    }
+                    data-testid="analysis-stochastic"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+                  >
+                    {priceDataQuery.isLoading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Activity className="h-3 w-3" />
+                    )}
+                    {t("chat:chartPanel.stochastic")}
+                  </button>
+                </>
               )}
-
-              {/* Fundamental Analysis */}
-              <div>
-                <div className="text-xs font-medium text-gray-500 mb-1.5">
-                  {t("chat:chartPanel.fundamentalAnalysis")}
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  <button
-                    onClick={() => handleQuickAnalysis("company_overview")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Building2 className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.overview")}
-                  </button>
-                  <button
-                    onClick={() => handleQuickAnalysis("cash_flow")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-teal-500 text-white rounded-lg hover:bg-teal-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <FileText className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.cashFlow")}
-                  </button>
-                  <button
-                    onClick={() => handleQuickAnalysis("balance_sheet")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-cyan-500 text-white rounded-lg hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <FileText className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.balanceSheet")}
-                  </button>
-                </div>
-              </div>
-
-              {/* Market Sentiment */}
-              <div>
-                <div className="text-xs font-medium text-gray-500 mb-1.5">
-                  {t("chat:chartPanel.marketSentiment")}
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  <button
-                    onClick={() => handleQuickAnalysis("news_sentiment")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Newspaper className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.newsSentiment")}
-                  </button>
-                  <button
-                    onClick={() => handleQuickAnalysis("macro")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <TrendingUp className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.macro")}
-                  </button>
-                  <button
-                    onClick={() => handleQuickAnalysis("market_movers")}
-                    disabled={
-                      analysisMutation.isPending || priceDataQuery.isLoading
-                    }
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-500 text-white rounded-lg hover:bg-rose-600 disabled:opacity-50 disabled:cursor-not-allowed text-xs transition-all"
-                  >
-                    {priceDataQuery.isLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ArrowUpDown className="h-3.5 w-3.5" />
-                    )}
-                    {t("chat:chartPanel.marketMovers")}
-                  </button>
-                </div>
-              </div>
+              <button
+                onClick={() => handleQuickAnalysis("company_overview")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Building2 className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.overview")}
+              </button>
+              <button
+                onClick={() => handleQuickAnalysis("cash_flow")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <FileText className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.cashFlow")}
+              </button>
+              <button
+                onClick={() => handleQuickAnalysis("balance_sheet")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <FileText className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.balanceSheet")}
+              </button>
+              <button
+                onClick={() => handleQuickAnalysis("news_sentiment")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Newspaper className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.newsSentiment")}
+              </button>
+              <button
+                onClick={() => handleQuickAnalysis("macro")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <TrendingUp className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.macro")}
+              </button>
+              <button
+                onClick={() => handleQuickAnalysis("market_movers")}
+                disabled={
+                  analysisMutation.isPending || priceDataQuery.isLoading
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-md disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium transition-colors"
+              >
+                {priceDataQuery.isLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <ArrowUpDown className="h-3 w-3" />
+                )}
+                {t("chat:chartPanel.marketMovers")}
+              </button>
             </div>
           )}
           {currentSymbol && (

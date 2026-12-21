@@ -5,53 +5,67 @@
 /* Custom styles */
 @layer base {
   html {
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #f3f5f8;
+    color: #0f172a;
+  }
+
+  /* Crisp financial tabular numbers across tables, KPIs, prices & timestamps */
+  .tabular-nums,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer components {
   /* Custom prose styles for markdown content */
   .markdown-content {
-    color: theme("colors.gray.700");
+    color: #334155;
+    line-height: 1.65;
   }
 
   .markdown-content h1,
   .markdown-content h2,
   .markdown-content h3,
   .markdown-content h4 {
-    color: theme("colors.gray.900");
-    font-weight: 600;
+    color: #0f172a;
+    font-weight: 700;
+    letter-spacing: -0.015em;
     margin: 1rem 0 0.5rem 0;
   }
 
   .markdown-content h1 {
-    font-size: 1.5rem;
+    font-size: 1.35rem;
   }
   .markdown-content h2 {
-    font-size: 1.25rem;
-  }
-  .markdown-content h3 {
     font-size: 1.125rem;
   }
-  .markdown-content h4 {
+  .markdown-content h3 {
     font-size: 1rem;
+  }
+  .markdown-content h4 {
+    font-size: 0.925rem;
   }
 
   .markdown-content code {
-    background-color: theme("colors.gray.100");
-    padding: 0.125rem 0.25rem;
-    border-radius: 0.25rem;
-    font-size: 0.875em;
-    font-family: "Courier New", monospace;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    padding: 0.125rem 0.35rem;
+    border-radius: 0.3rem;
+    font-size: 0.85em;
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   }
 
   .markdown-content pre {
-    background-color: theme("colors.gray.900");
-    color: theme("colors.gray.100");
-    padding: 1rem;
-    border-radius: 0.5rem;
+    background-color: #111622;
+    color: #e2e8f0;
+    padding: 0.9rem 1rem;
+    border-radius: 0.65rem;
     overflow-x: auto;
-    margin: 1rem 0;
+    margin: 0.85rem 0;
+    border: 1px solid #1e293b;
   }
 
   /* Fenced code inherits the dark pre block, not inline code's light background. */
@@ -62,11 +76,11 @@
   }
 
   .markdown-content blockquote {
-    border-left: 4px solid theme("colors.blue.500");
-    background-color: theme("colors.blue.50");
-    padding: 1rem;
-    margin: 1rem 0;
-    border-radius: 0.25rem;
+    border-left: 3px solid #0f172a;
+    background-color: #f8fafc;
+    padding: 0.75rem 1rem;
+    margin: 0.85rem 0;
+    border-radius: 0 0.5rem 0.5rem 0;
   }
 
   .markdown-content ul {

@@ -70,14 +70,14 @@ export default function ModelsPage() {
     status?.providers.filter((p) => p.auth_type === "custom_endpoint") ?? [];
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6" data-testid="models-page">
+    <div className="min-h-screen bg-[#f3f5f8] p-6" data-testid="models-page">
       <div className="mx-auto max-w-7xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/90">
           <div>
-            <h1 className="text-xl font-bold text-gray-900">
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-950">
               {zh ? "模型接入与角色路由" : "Model Connections & Role Routing"}
             </h1>
-            <p className="text-sm text-gray-600">
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
               {zh
                 ? "同时接入多个官方与自定义 LLM Provider，按角色自由组合模型；凭据仅保存在本机后端私有目录。"
                 : "Connect multiple official or custom LLM providers and assign models per role. Credentials stay in local backend storage."}
@@ -87,7 +87,7 @@ export default function ModelsPage() {
             type="button"
             onClick={() => void loadStatus()}
             data-testid="llm-refresh-all"
-            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-50"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-colors"
           >
             {zh ? "刷新状态" : "Refresh status"}
           </button>
