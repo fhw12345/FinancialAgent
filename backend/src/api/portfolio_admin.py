@@ -191,6 +191,18 @@ async def _run_holdings_flow(
 
         with assessment_run(run_id):
             result = await run_analyze_holdings(app, settings, language=language)
+        if result.get("research_failed"):
+            await run_service.transition_portfolio(
+                run_id,
+                status="failed",
+                error_code="HOLDINGS_RESEARCH_EMPTY",
+                error_message=str(result.get("message") or "Research failed"),
+                metadata={
+                    "message": result.get("message"),
+                    "result_count": result.get("result_count"),
+                },
+            )
+            return
         await run_service.transition_portfolio(
             run_id,
             status="completed",

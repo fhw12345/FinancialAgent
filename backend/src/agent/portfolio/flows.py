@@ -443,9 +443,14 @@ async def _research_and_assess(
             status="error",
             message=f"深度研报生成失败（{err_syms}），请查看后端日志或重试。",
         )
-        raise RuntimeError(
-            f"All symbol research tasks failed for {err_syms}; no report archived."
-        )
+        return {
+            "message": f"Research failed for {err_syms}; no report archived.",
+            "result_count": written,
+            "assessment_count": written,
+            "actionable_count": 0,
+            "research_failed": True,
+            "run_id": run_id,
+        }
     if results and not phase2_stored_history:
         await _persist_portfolio_history_entry(
             pa,
