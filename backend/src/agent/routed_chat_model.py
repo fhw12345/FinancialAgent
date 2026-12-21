@@ -14,7 +14,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool
 from pydantic import Field
 
@@ -186,7 +186,7 @@ class RoutedChatModel(BaseChatModel):
         delegate = self._prepare_delegate(target, kwargs)
         # Suppress nested callback propagation to the inner delegate so
         # LangGraph astream_events only observes the outer RoutedChatModel.
-        inner_config = {"callbacks": []}
+        inner_config: RunnableConfig = {"callbacks": []}
 
         async def _invoke() -> Any:
             if stop:
@@ -222,7 +222,7 @@ class RoutedChatModel(BaseChatModel):
         delegate = self._prepare_delegate(target, kwargs)
         # Isolate inner delegate callbacks so LangChain/LangGraph astream_events
         # never emits duplicate on_chat_model_stream chunks for the same token.
-        inner_config = {"callbacks": []}
+        inner_config: RunnableConfig = {"callbacks": []}
         stream_iter = (
             delegate.astream(messages, config=inner_config, stop=stop)
             if stop

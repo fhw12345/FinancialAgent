@@ -12,7 +12,10 @@ import { Loader2 } from "lucide-react";
 import type { ChatMessage, SymbolCandidate } from "../../types/api";
 import { ToolMessageWrapper } from "./ToolMessageWrapper";
 import { useTranslated } from "../../hooks/useTranslated";
-import { ToolExecutionProgress } from "./ToolExecutionProgress";
+import {
+  AnalysisStepsPanel,
+  type AnalysisStepItem,
+} from "./AnalysisStepsPanel";
 import { formatTime, localizeTimestamps } from "../../utils/timeFormatter";
 import { SymbolClarificationCard } from "./SymbolClarificationCard";
 import { RunEvidence } from "./RunEvidence";
@@ -326,39 +329,65 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     return -1;
   }, [visibleMessages]);
 
-  // Compute live tool progress counts for current turn (after last user message)
-  const turnToolSummary = useMemo(() => {
-    const startIdx = lastUserIdx >= 0 ? lastUserIdx + 1 : 0;
-    let total = 0;
-    let completed = 0;
-    const runningNames: string[] = [];
-    for (const msg of visibleMessages.slice(startIdx)) {
-      const tp = msg.tool_progress;
-      if (!tp) continue;
-      total += 1;
-      if (tp.status === "running") {
-        runningNames.push(tp.displayName);
+  // Group consecutive tool_progress messages into unified step-by-step analysis panels
+  type RenderEntry =
+    | { kind: "message"; msg: ChatMessage; index: number }
+    | {
+        kind: "steps";
+        key: string;
+        steps: AnalysisStepItem[];
+        isCurrentTurn: boolean;
+      };
+
+  const renderEntries = useMemo<RenderEntry[]>(() => {
+    const entries: RenderEntry[] = [];
+    let currentSteps: AnalysisStepItem[] = [];
+    let currentStepsKey = "";
+    let currentStepsAfterLastUser = false;
+
+    const flushSteps = () => {
+      if (currentSteps.length === 0) return;
+      entries.push({
+        kind: "steps",
+        key: currentStepsKey,
+        steps: currentSteps,
+        isCurrentTurn: currentStepsAfterLastUser,
+      });
+      currentSteps = [];
+      currentStepsKey = "";
+      currentStepsAfterLastUser = false;
+    };
+
+    visibleMessages.forEach((msg, index) => {
+      if (msg.role === "assistant" && msg.tool_progress) {
+        if (currentSteps.length === 0) {
+          currentStepsKey = `steps-${msg._id || `${msg.timestamp}-${index}`}`;
+          currentStepsAfterLastUser = lastUserIdx >= 0 && index > lastUserIdx;
+        }
+        currentSteps.push({
+          id: String(msg._id || `${msg.timestamp}-${index}`),
+          ...msg.tool_progress,
+        });
       } else {
-        completed += 1;
+        flushSteps();
+        entries.push({ kind: "message", msg, index });
       }
-    }
-    return { total, completed, runningNames };
+    });
+    flushSteps();
+    return entries;
   }, [visibleMessages, lastUserIdx]);
 
-  const stageLabel = useMemo(() => {
-    if (!thinkingStage) return t("chat:message.analyzing");
-    const knownStages = [
-      "initializing",
-      "planning",
-      "fetching_data",
-      "synthesizing",
-      "writing",
-    ];
-    if (knownStages.includes(thinkingStage)) {
-      return t(`chat:streaming.stages.${thinkingStage}`);
-    }
-    return t("chat:message.analyzing");
-  }, [thinkingStage, t]);
+  // Check whether the current turn already has a steps panel or streaming answer text
+  const currentTurnHasSteps = useMemo(
+    () => renderEntries.some((e) => e.kind === "steps" && e.isCurrentTurn),
+    [renderEntries],
+  );
+  const currentTurnHasAnswer = useMemo(() => {
+    if (lastUserIdx < 0) return false;
+    return visibleMessages
+      .slice(lastUserIdx + 1)
+      .some((m) => m.role === "assistant" && !m.tool_progress && m.content.trim());
+  }, [visibleMessages, lastUserIdx]);
 
   return (
     <div
@@ -382,21 +411,31 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
         </div>
       )}
 
-      {visibleMessages.map((msg: ChatMessage, index: number) => {
+      {renderEntries.map((entry) => {
+        if (entry.kind === "steps") {
+          const isLiveTurn =
+            entry.isCurrentTurn && isAnalysisPending && !deepAccordion;
+          return (
+            <AnalysisStepsPanel
+              key={entry.key}
+              steps={entry.steps}
+              isActive={isLiveTurn}
+              thinkingStage={isLiveTurn ? thinkingStage : null}
+              hasStartedAnswer={
+                entry.isCurrentTurn ? currentTurnHasAnswer : true
+              }
+            />
+          );
+        }
+
+        const { msg, index } = entry;
         const isLastUserMessage = msg.role === "user" && index === lastUserIdx;
-
-        // Check if this is a tool progress message
-        const isToolProgress = msg.role === "assistant" && msg.tool_progress;
-
-        // Check if this is a tool message with tool_call metadata
         const isToolMessage = msg.role === "assistant" && msg.tool_call;
 
         return (
           <React.Fragment key={msg._id || `${msg.timestamp}-${msg.role}-${index}`}>
             <div ref={isLastUserMessage ? lastUserMessageRef : null}>
-              {isToolProgress && msg.tool_progress ? (
-                <ToolExecutionProgress {...msg.tool_progress} />
-              ) : isToolMessage && msg.tool_call ? (
+              {isToolMessage && msg.tool_call ? (
                 <ToolMessageWrapper
                   toolCall={msg.tool_call}
                   content={
@@ -424,43 +463,35 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
             ) : null}
             {/* Deep accordion appears right after the last user message */}
             {isLastUserMessage && deepAccordion}
+            {/* Initial step-by-step analysis panel before first tool call arrives */}
+            {isLastUserMessage &&
+              isAnalysisPending &&
+              !deepAccordion &&
+              !currentTurnHasSteps && (
+                <AnalysisStepsPanel
+                  steps={[]}
+                  isActive={true}
+                  thinkingStage={thinkingStage}
+                  hasStartedAnswer={currentTurnHasAnswer}
+                />
+              )}
           </React.Fragment>
         );
       })}
 
-      {/* Fallback: show accordion even if no user messages exist */}
+      {/* Fallback: show accordion or initial panel even if no user messages exist */}
       {lastUserIdx === -1 && deepAccordion}
-
-      {/* Loading / live stage indicator (hidden when deep accordion is visible) */}
-      {isAnalysisPending && !deepAccordion && (
-        <div
-          className="flex justify-start"
-          data-testid="live-analysis-stage"
-          data-stage={thinkingStage || "analyzing"}
-        >
-          <div className="w-full bg-blue-50/70 text-gray-900 px-4 py-3 rounded-lg border border-blue-200/80 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600 flex-shrink-0" />
-              <span className="text-sm font-medium text-blue-950">
-                {stageLabel}
-              </span>
-              {turnToolSummary.runningNames.length > 0 && (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-white text-blue-700 border border-blue-200">
-                  {turnToolSummary.runningNames.join(" · ")}
-                </span>
-              )}
-              {turnToolSummary.total > 0 && (
-                <span className="ml-auto text-xs text-blue-700/80 font-medium">
-                  {t("chat:streaming.toolsProgress", {
-                    completed: turnToolSummary.completed,
-                    total: turnToolSummary.total,
-                  })}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {lastUserIdx === -1 &&
+        isAnalysisPending &&
+        !deepAccordion &&
+        !currentTurnHasSteps && (
+          <AnalysisStepsPanel
+            steps={[]}
+            isActive={true}
+            thinkingStage={thinkingStage}
+            hasStartedAnswer={currentTurnHasAnswer}
+          />
+        )}
 
       {/* Invisible scroll target for bottom */}
       <div ref={messagesEndRef} />
