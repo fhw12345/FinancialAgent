@@ -43,7 +43,9 @@ export function ChatListItem({
 
   const stripMarkdownForPreview = (raw: string): string => {
     return raw
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      // Also strip truncated trailing markdown links such as `[闪迪季报](http...`
+      .replace(/\[([^\]]+)\]\([^)]*$/g, "$1")
       .replace(/^\s*[-*_]{3,}\s*/gm, "")
       .replace(/^\s*#+\s*/gm, "")
       .replace(/[*_`~]/g, "")
