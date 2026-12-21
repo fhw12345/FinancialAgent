@@ -155,6 +155,36 @@ class TestDeterministicValuationEngine:
         assert "Forward EPS (Yahoo): $16.62" in block
         assert "EPS Basis Guard" in block
 
+    def test_stock_split_guard_falls_back_to_ttm_eps_and_low_multiple_floor(
+        self,
+    ) -> None:
+        # Mirrors SNDK post-8:1 split (2026-11-20) where Yahoo forwardEps ($35.32)
+        # diverged 2.36x from post-split trailingEps ($14.95) at $92.32 (6.18x TTM P/E).
+        snap = compute_deterministic_valuation(
+            "SNDK",
+            price=92.32,
+            info={
+                "currency": "USD",
+                "financialCurrency": "USD",
+                "trailingEps": 14.95,
+                "forwardEps": 35.32,
+                "trailingPE": 6.18,
+                "forwardPE": 2.61,
+            },
+            recent_split=("2026-11-20", 8.0),
+        )
+        assert snap is not None
+        assert snap.recent_split_note is not None
+        assert "8:1" in snap.recent_split_note
+        assert snap.eps_basis_source == "TTM EPS (split-guarded)"
+        assert snap.scenarios[1].eps_basis == pytest.approx(14.95)
+        # Cyclical low P/E (~6.18x) must NOT be artificially clamped up to 8.0x
+        assert snap.scenarios[1].multiple == pytest.approx(6.18, abs=0.05)
+        assert snap.base_target is not None
+        assert 85.0 <= snap.base_target <= 100.0
+        block = snap.render_prompt_block()
+        assert "Stock Split Guard" in block
+
     def test_suppresses_cross_currency_ratios_on_adr_mismatch(self) -> None:
         snap = compute_deterministic_valuation(
             "TSM",

@@ -310,6 +310,12 @@ export type StreamEvent =
       timestamp: string;
     }
   | {
+      type: "thinking";
+      stage: string;
+      chat_id?: string | null;
+      timestamp?: string;
+    }
+  | {
       type: "tool_info";
       tool_executions: number;
       trace_id: string;

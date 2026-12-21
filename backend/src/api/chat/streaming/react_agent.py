@@ -124,6 +124,16 @@ async def stream_with_react_agent(
                         {"type": "chunk", "content": token_text}
                     )
 
+            def on_analysis_stage(stage: str) -> None:
+                if tool_event_queue is not None and stage:
+                    tool_event_queue.put_nowait(
+                        {
+                            "type": "thinking",
+                            "stage": stage,
+                            "chat_id": lifecycle.chat_id,
+                        }
+                    )
+
             async def stream_tool_events_background() -> AsyncGenerator[str, None]:
                 nonlocal stream_active, agent_task
                 MAX_QUEUE_SIZE = 100
@@ -181,6 +191,7 @@ async def stream_with_react_agent(
                         language=request.language,
                         chat_id=lifecycle.require_chat_id(),
                         on_token=on_model_token,
+                        on_stage=on_analysis_stage,
                     )
                 else:
                     agent_coro = agent.ainvoke(
@@ -219,6 +230,8 @@ async def stream_with_react_agent(
                                 "first_model_token",
                                 lifecycle.elapsed_ms(),
                             )
+                    elif event_type == "thinking":
+                        pass
                     elif not first_tool_recorded:
                         first_tool_recorded = True
                         yield create_latency_event(

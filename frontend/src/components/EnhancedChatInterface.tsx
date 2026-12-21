@@ -89,6 +89,7 @@ export function EnhancedChatInterface({
     ResponseStreamModeEvent["mode"] | null
   >(null);
   const [runInfo, setRunInfo] = useState<RunStateEvent | null>(null);
+  const [thinkingStage, setThinkingStage] = useState<string | null>(null);
 
   const { state: deepState, dispatch: deepDispatch } = useDeepAccordionState();
 
@@ -118,6 +119,30 @@ export function EnhancedChatInterface({
   }, []);
   const handleRunState = useCallback((event: RunStateEvent) => {
     setRunInfo(event);
+    if (
+      event.status === "completed" ||
+      event.status === "failed" ||
+      event.status === "cancelled"
+    ) {
+      setThinkingStage(null);
+    }
+  }, []);
+  const handleThinkingStage = useCallback((stage: string | null) => {
+    setThinkingStage(stage);
+  }, []);
+  const handleSymbolDetected = useCallback((detectedSymbol: string) => {
+    const normalized = detectedSymbol.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9.-]{0,6}$/.test(normalized)) return;
+    if (latestUIStateRef.current.currentSymbol === normalized) return;
+    setCurrentSymbol(normalized);
+    setCurrentCompanyName("");
+    const dateRange = calculateDateRangeForSymbol(
+      { start: "", end: "" },
+      latestUIStateRef.current.selectedInterval,
+      normalized,
+    );
+    setDateRangeStart(dateRange.start);
+    setDateRangeEnd(dateRange.end);
   }, []);
 
   // Pagination state for loading older messages
@@ -259,6 +284,8 @@ export function EnhancedChatInterface({
     handleStreamMode,
     handleRunState,
     setCreatedChatId,
+    handleThinkingStage,
+    handleSymbolDetected,
   );
 
   // Button analysis mutation for quick analysis buttons
@@ -387,6 +414,7 @@ export function EnhancedChatInterface({
     setRouteInfo(null);
     setResponseStreamMode(null);
     setRunInfo(null);
+    setThinkingStage("initializing");
     deepDispatch({ type: "RESET" });
     chatMutation.mutate(message);
     setMessage("");
@@ -413,6 +441,7 @@ export function EnhancedChatInterface({
       setChatId(selectedChatId);
       setResponseStreamMode(null);
       setRunInfo(null);
+      setThinkingStage(null);
       try {
         deepDispatch({ type: "RESET" });
 
@@ -491,6 +520,7 @@ export function EnhancedChatInterface({
     setRouteInfo(null);
     setResponseStreamMode(null);
     setRunInfo(null);
+    setThinkingStage(null);
   }, [setMessages, setChatId, deepDispatch]);
 
   const handleLoadMore = useCallback(async () => {
@@ -636,6 +666,7 @@ export function EnhancedChatInterface({
                   hasMore={hasMoreMessages}
                   isLoadingMore={isLoadingMore}
                   deepAccordion={deepAccordionElement}
+                  thinkingStage={thinkingStage}
                   onSymbolCandidateSelect={handleSymbolCandidateSelect}
                 />
 
@@ -681,10 +712,20 @@ export function EnhancedChatInterface({
                         data-testid="run-state"
                         data-run-id={runInfo.run_id}
                         data-run-status={runInfo.status}
-                        className="rounded-full bg-slate-200 px-2.5 py-1 font-mono text-xs text-slate-700"
-                        title={runInfo.run_id}
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                          runInfo.status === "completed"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : runInfo.status === "failed"
+                              ? "bg-red-50 text-red-700"
+                              : runInfo.status === "cancelled"
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-blue-50 text-blue-700"
+                        }`}
+                        title={`${runInfo.status} · ${runInfo.run_id}`}
                       >
-                        {runInfo.status} · {runInfo.run_id.slice(-8)}
+                        {t(`chat:streaming.runStatus.${runInfo.status}`, {
+                          defaultValue: runInfo.status,
+                        })}
                       </span>
                     )}
                   </div>

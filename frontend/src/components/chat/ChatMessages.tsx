@@ -26,6 +26,7 @@ interface ChatMessagesProps {
   isLoadingMore?: boolean;
   sortOrder?: "newest" | "oldest"; // Optional: sort messages by timestamp
   deepAccordion?: React.ReactNode; // Deep agent accordion tree (v4-deep mode)
+  thinkingStage?: string | null; // Live streaming stage (initializing/planning/fetching_data/synthesizing/writing)
   onSymbolCandidateSelect?: (candidate: SymbolCandidate) => void;
 }
 
@@ -170,6 +171,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   isLoadingMore = false,
   sortOrder = "oldest", // Default to oldest first (chronological) for chat messages
   deepAccordion,
+  thinkingStage = null,
   onSymbolCandidateSelect,
 }) => {
   const { t, i18n } = useTranslation(["chat", "common"]);
@@ -237,19 +239,24 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     const isRestoringChat =
       lastScrolledUserMessageRef.current === null && messages.length > 1;
 
+    // Scroll inside the chat scroll container rather than calling scrollIntoView
+    // (scrollIntoView can scroll the outer document window behind the sticky header).
+    const scrollContainer =
+      messagesEndRef.current?.closest<HTMLElement>("[data-chat-scroll]");
+    const scrollToLastUser = () => {
+      const target = lastUserMessageRef.current;
+      if (!target || !scrollContainer) return;
+      const top = Math.max(0, target.offsetTop - 52);
+      scrollContainer.scrollTo({ top, behavior: "smooth" });
+    };
+
     if (isRestoringChat) {
       // On chat restoration: scroll to last USER message to see what was asked
-      lastUserMessageRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+      scrollToLastUser();
       lastScrolledUserMessageRef.current = userMessageId;
     } else if (lastScrolledUserMessageRef.current !== userMessageId) {
       // On new user message: scroll to show that message at the start
-      lastUserMessageRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+      scrollToLastUser();
       lastScrolledUserMessageRef.current = userMessageId;
     }
   }, [messages]);
@@ -318,6 +325,40 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     }
     return -1;
   }, [visibleMessages]);
+
+  // Compute live tool progress counts for current turn (after last user message)
+  const turnToolSummary = useMemo(() => {
+    const startIdx = lastUserIdx >= 0 ? lastUserIdx + 1 : 0;
+    let total = 0;
+    let completed = 0;
+    const runningNames: string[] = [];
+    for (const msg of visibleMessages.slice(startIdx)) {
+      const tp = msg.tool_progress;
+      if (!tp) continue;
+      total += 1;
+      if (tp.status === "running") {
+        runningNames.push(tp.displayName);
+      } else {
+        completed += 1;
+      }
+    }
+    return { total, completed, runningNames };
+  }, [visibleMessages, lastUserIdx]);
+
+  const stageLabel = useMemo(() => {
+    if (!thinkingStage) return t("chat:message.analyzing");
+    const knownStages = [
+      "initializing",
+      "planning",
+      "fetching_data",
+      "synthesizing",
+      "writing",
+    ];
+    if (knownStages.includes(thinkingStage)) {
+      return t(`chat:streaming.stages.${thinkingStage}`);
+    }
+    return t("chat:message.analyzing");
+  }, [thinkingStage, t]);
 
   return (
     <div
@@ -390,15 +431,32 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
       {/* Fallback: show accordion even if no user messages exist */}
       {lastUserIdx === -1 && deepAccordion}
 
-      {/* Loading indicator (hidden when deep accordion is visible) */}
+      {/* Loading / live stage indicator (hidden when deep accordion is visible) */}
       {isAnalysisPending && !deepAccordion && (
-        <div className="flex justify-start">
-          <div className="w-full bg-white text-gray-900 px-4 py-3 rounded-lg border border-gray-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
-              <span className="text-sm font-medium">
-                {t("chat:message.analyzing")}
+        <div
+          className="flex justify-start"
+          data-testid="live-analysis-stage"
+          data-stage={thinkingStage || "analyzing"}
+        >
+          <div className="w-full bg-blue-50/70 text-gray-900 px-4 py-3 rounded-lg border border-blue-200/80 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600 flex-shrink-0" />
+              <span className="text-sm font-medium text-blue-950">
+                {stageLabel}
               </span>
+              {turnToolSummary.runningNames.length > 0 && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-white text-blue-700 border border-blue-200">
+                  {turnToolSummary.runningNames.join(" · ")}
+                </span>
+              )}
+              {turnToolSummary.total > 0 && (
+                <span className="ml-auto text-xs text-blue-700/80 font-medium">
+                  {t("chat:streaming.toolsProgress", {
+                    completed: turnToolSummary.completed,
+                    total: turnToolSummary.total,
+                  })}
+                </span>
+              )}
             </div>
           </div>
         </div>

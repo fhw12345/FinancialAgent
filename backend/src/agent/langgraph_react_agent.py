@@ -367,6 +367,7 @@ class FinancialAnalysisReActAgent:
         language: SupportedLanguage = DEFAULT_LANGUAGE,
         chat_id: str | None = None,
         on_token: typing.Callable[[str], typing.Any] | None = None,
+        on_stage: typing.Callable[[str], typing.Any] | None = None,
     ) -> dict[str, Any]:
         """Run ReAct agent via ``astream_events(version="v2")`` for true token streaming."""
         messages = self._prepare_messages(user_message, conversation_history, language)
@@ -378,6 +379,7 @@ class FinancialAnalysisReActAgent:
             additional_callbacks=additional_callbacks,
             langfuse_handler=self._get_langfuse_handler(),
             on_token=on_token,
+            on_stage=on_stage,
             needs_tools_check=self._query_likely_needs_tools,
         )
 

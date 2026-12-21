@@ -186,14 +186,19 @@ class ChatRepository:
             translations = await translate_for_persistence(
                 translatable, redis_cache=self._redis
             )
-            # Per-key filter: only write a `<field>_zh` when translation actually
-            # produced a value. A None entry — whether from whole-batch translator
-            # failure (all None) or a whitespace-only source field (single None) —
-            # must not overwrite an existing good `_zh` on a partial update.
-            # `create()` doesn't need this guard — nothing to clobber on insert.
-            for tk, tv in translations.items():
-                if tv is not None:
-                    update_dict[tk] = tv
+            # When the source text itself is already Chinese/CJK, store it
+            # directly in `<field>_zh` (or clear stale English-origin `_zh` such
+            # as "新建聊天" left over from initial "New Chat") so the UI never
+            # displays an outdated precomputed Chinese title/preview.
+            from src.services.persistence_translator import _is_already_cjk
+
+            for field_key, source_val in translatable.items():
+                zh_key = f"{field_key}_zh"
+                zh_val = translations.get(zh_key)
+                if zh_val is not None:
+                    update_dict[zh_key] = zh_val
+                elif _is_already_cjk(source_val):
+                    update_dict[zh_key] = source_val
 
         result = await self.collection.find_one_and_update(
             {"chat_id": chat_id},

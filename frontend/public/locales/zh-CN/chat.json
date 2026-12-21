@@ -16,7 +16,22 @@
   },
   "streaming": {
     "modelTokens": "模型实时流",
-    "buffered": "缓冲后响应"
+    "buffered": "缓冲后响应",
+    "stages": {
+      "initializing": "正在初始化分析任务...",
+      "planning": "正在规划分析步骤与工具调用...",
+      "fetching_data": "正在实时抓取市场与财报数据...",
+      "synthesizing": "正在综合多源数据进行分析...",
+      "writing": "正在实时生成分析结论..."
+    },
+    "runStatus": {
+      "queued": "排队中",
+      "running": "运行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    },
+    "toolsProgress": "已完成 {{completed}}/{{total}} 个工具"
   },
   "message": {
     "you": "你",

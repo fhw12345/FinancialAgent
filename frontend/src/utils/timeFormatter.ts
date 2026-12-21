@@ -27,6 +27,42 @@ function withTimezone(
   return opts;
 }
 
+function isNaiveIsoDatetime(value: string): boolean {
+  // Fast linear-time check for YYYY-MM-DDTHH:MM(:SS(.fff)) with no Z or offset
+  if (value.length < 16 || value.length > 30) return false;
+  if (
+    value.charCodeAt(4) !== 45 || // '-'
+    value.charCodeAt(7) !== 45 || // '-'
+    value.charCodeAt(10) !== 84 || // 'T'
+    value.charCodeAt(13) !== 58 // ':'
+  ) {
+    return false;
+  }
+  if (value.endsWith("Z") || value.endsWith("z")) return false;
+  const timePart = value.slice(11);
+  if (timePart.includes("+") || timePart.includes("-")) return false;
+  return !Number.isNaN(Date.parse(`${value}Z`));
+}
+
+export function parseBackendTimestamp(
+  iso: string | number | Date | null | undefined,
+): Date | null {
+  if (iso === null || iso === undefined || iso === "") return null;
+  if (iso instanceof Date) {
+    return Number.isNaN(iso.getTime()) ? null : iso;
+  }
+  if (typeof iso === "string") {
+    const trimmed = iso.trim();
+    // MongoDB returns naive UTC ISO strings (no Z / offset); append Z so the
+    // browser interprets them as UTC before converting to Beijing / local time.
+    const normalized = isNaiveIsoDatetime(trimmed) ? `${trimmed}Z` : trimmed;
+    const parsed = new Date(normalized);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 /**
  * Format an ISO timestamp string.
  *
@@ -39,9 +75,8 @@ export function formatTimestamp(
   locale: string | undefined,
   options?: Intl.DateTimeFormatOptions,
 ): string {
-  if (iso === null || iso === undefined || iso === "") return "";
-  const date = iso instanceof Date ? iso : new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = parseBackendTimestamp(iso);
+  if (!date) return "";
   return date.toLocaleString(pickLocale(locale), withTimezone(options, locale));
 }
 
@@ -51,9 +86,8 @@ export function formatDate(
   locale: string | undefined,
   options?: Intl.DateTimeFormatOptions,
 ): string {
-  if (iso === null || iso === undefined || iso === "") return "";
-  const date = iso instanceof Date ? iso : new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = parseBackendTimestamp(iso);
+  if (!date) return "";
   return date.toLocaleDateString(
     pickLocale(locale),
     withTimezone(options, locale),
@@ -66,9 +100,8 @@ export function formatTime(
   locale: string | undefined,
   options?: Intl.DateTimeFormatOptions,
 ): string {
-  if (iso === null || iso === undefined || iso === "") return "";
-  const date = iso instanceof Date ? iso : new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = parseBackendTimestamp(iso);
+  if (!date) return "";
   return date.toLocaleTimeString(
     pickLocale(locale),
     withTimezone(options, locale),

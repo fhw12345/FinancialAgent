@@ -212,6 +212,7 @@ export const chatService = {
       onRouteSelected?: (event: RouteSelectedEvent) => void;
       onStreamMode?: (event: ResponseStreamModeEvent) => void;
       onRunState?: (event: RunStateEvent) => void;
+      onThinkingStage?: (stage: string) => void;
       onClarificationRequired?: (event: ClarificationRequiredEvent) => void;
       onCancelled?: () => void;
       debug_enabled?: boolean; // Enable debug logging in backend
@@ -302,6 +303,8 @@ export const chatService = {
               options?.onStreamMode?.(data);
             } else if (data.type === "run_state") {
               options?.onRunState?.(data);
+            } else if (data.type === "thinking") {
+              options?.onThinkingStage?.(data.stage);
             } else if (data.type === "clarification_required") {
               options?.onClarificationRequired?.(data);
             } else if (

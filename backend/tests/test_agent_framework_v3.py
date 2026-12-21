@@ -145,6 +145,96 @@ class TestReActTrueTokenStreaming:
         assert result["streamed_tokens"] is True
         assert result["tool_executions"] == 1
 
+    @pytest.mark.asyncio
+    async def test_routed_chat_model_astream_events_emits_each_token_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression test for double-character streaming ('闪闪迪迪').
+
+        When RoutedChatModel delegates to an inner BaseChatModel inside a
+        LangGraph graph, astream_events(version="v2") must emit each streamed
+        token strictly ONCE (never once for inner + once for outer model).
+        """
+        from langchain_core.language_models.chat_models import BaseChatModel
+        from langchain_core.outputs import (
+            ChatGeneration,
+            ChatGenerationChunk,
+            ChatResult,
+        )
+        from langgraph.prebuilt import create_react_agent
+
+        from src.agent.react_streaming import run_react_agent_streaming
+        from src.agent.routed_chat_model import RoutedChatModel
+        from src.services.llm.context import ResolvedTarget
+
+        class _FakeInnerModel(BaseChatModel):
+            @property
+            def _llm_type(self) -> str:
+                return "fake_inner"
+
+            def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
+                return self
+
+            def _generate(
+                self, messages: Any, stop: Any = None, **kwargs: Any
+            ) -> ChatResult:
+                return ChatResult(
+                    generations=[
+                        ChatGeneration(message=AIMessage(content="闪迪(SNDK)分析结论"))
+                    ]
+                )
+
+            async def _astream(
+                self,
+                messages: Any,
+                stop: Any = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> AsyncIterator[ChatGenerationChunk]:
+                for ch in ("闪", "迪", "(SNDK)", "分析", "结论"):
+                    chunk = ChatGenerationChunk(message=AIMessageChunk(content=ch))
+                    if run_manager:
+                        await run_manager.on_llm_new_token(ch, chunk=chunk)
+                    yield chunk
+
+        fake_target = ResolvedTarget(
+            provider="github_copilot",
+            model="fake-model",
+            role="react_agent",
+            api="openai_chat",
+            generation="gen_test",
+            routing_revision=1,
+        )
+        inner = _FakeInnerModel()
+        routed = RoutedChatModel(role="react_agent", streaming=True)
+        monkeypatch.setattr(
+            RoutedChatModel, "_resolve_target", lambda self, msgs: fake_target
+        )
+        monkeypatch.setattr(
+            RoutedChatModel, "_verify_generation", lambda self, tgt: None
+        )
+        monkeypatch.setattr(
+            RoutedChatModel, "_delegate_model", lambda self, tgt, kw: inner
+        )
+
+        graph = create_react_agent(model=routed, tools=[])
+        tokens: list[str] = []
+        stages: list[str] = []
+        result = await run_react_agent_streaming(
+            graph=graph,
+            messages=[AIMessage(content="history")],
+            user_message="分析SNDK",
+            on_token=tokens.append,
+            on_stage=stages.append,
+            needs_tools_check=lambda _: False,
+        )
+        streamed = "".join(tokens)
+        assert streamed == "闪迪(SNDK)分析结论"
+        assert "闪闪" not in streamed
+        assert result["final_answer"] == "闪迪(SNDK)分析结论"
+        assert "planning" in stages
+        assert "writing" in stages
+
 
 class TestStructuredDebateSynthesis:
     @pytest.mark.asyncio
