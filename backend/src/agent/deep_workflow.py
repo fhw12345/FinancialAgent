@@ -26,6 +26,7 @@ from .debate_synthesis import (
 )
 from .debate_types import (
     Concern,
+    ConcernAssessment,
     DebaterOutputValidationError,
     DeepVerdict,
     Rebuttal,
@@ -570,34 +571,101 @@ def build_deep_workflow(
             "so the entire structured verdict completes cleanly without truncation."
         )
         structured_llm = agent.verdict_llm.with_structured_output(DeepVerdict)
+        verdict: DeepVerdict | None = None
         try:
-            raw_verdict = await structured_llm.ainvoke(
-                [HumanMessage(content=prompt)],
-                config=config,
+            raw_verdict = await asyncio.wait_for(
+                structured_llm.ainvoke(
+                    [HumanMessage(content=prompt)],
+                    config=config,
+                ),
+                timeout=70,
+            )
+            verdict = (
+                raw_verdict
+                if isinstance(raw_verdict, DeepVerdict)
+                else DeepVerdict.model_validate(raw_verdict, strict=True)
             )
         except Exception as exc:
-            if "response_incomplete" not in str(exc).lower():
+            err_lower = str(exc).lower()
+            is_timeout = isinstance(exc, TimeoutError | asyncio.TimeoutError)
+            if not is_timeout and not any(
+                k in err_lower
+                for k in (
+                    "response_incomplete",
+                    "upstream_timeout",
+                    "timeout",
+                    "invalid_tool_arguments",
+                )
+            ):
                 raise
             logger.warning(
-                "verdict_response_incomplete_retrying_concise",
+                "verdict_structured_failed_falling_back_to_prose",
                 symbol=state.get("symbol"),
-                error=str(exc),
+                error=str(exc) or type(exc).__name__,
             )
-            concise_prompt = (
+            # Plain Markdown synthesis avoids giant JSON tool-argument escaping
+            # and lowers reasoning_effort when supported so thinking models do
+            # not burn their entire output budget on chain-of-thought.
+            prose_prompt = (
                 prompt
-                + "\n\nCRITICAL: Your previous attempt hit the output token limit. "
-                "Keep `report_markdown` concise (under 900 words) and keep each "
-                "`concern_assessments` entry to 1-2 short sentences."
+                + "\n\nCRITICAL: Output ONLY the final investment committee report "
+                "in clean Markdown (NO JSON, NO tool calls). Include an explicit "
+                "`Recommendation: BUY | HOLD | SELL` line near the top, summarize "
+                "each specialist's evidence and the key debate resolutions, and "
+                "keep the report structured (~1000-1800 words)."
             )
-            raw_verdict = await structured_llm.ainvoke(
-                [HumanMessage(content=concise_prompt)],
-                config=config,
+            try:
+                prose_msg = await asyncio.wait_for(
+                    agent.verdict_llm.ainvoke(
+                        [HumanMessage(content=prose_prompt)],
+                        config=config,
+                        reasoning_effort="medium",
+                    ),
+                    timeout=90,
+                )
+            except Exception:
+                prose_msg = await asyncio.wait_for(
+                    agent.verdict_llm.ainvoke(
+                        [HumanMessage(content=prose_prompt)],
+                        config=config,
+                    ),
+                    timeout=90,
+                )
+            prose_text = (
+                prose_msg.content
+                if isinstance(getattr(prose_msg, "content", None), str)
+                else str(getattr(prose_msg, "content", "") or "")
+            ).strip()
+            if not prose_text:
+                raise
+            inferred_action: Any = "HOLD"
+            upper_prose = prose_text.upper()
+            for candidate in ("BUY", "SELL", "HOLD"):
+                if (
+                    f"RECOMMENDATION: {candidate}" in upper_prose
+                    or f"ACTION: {candidate}" in upper_prose
+                    or f"RECOMMENDATION:** {candidate}" in upper_prose
+                ):
+                    inferred_action = candidate
+                    break
+            if "RECOMMENDATION:" not in upper_prose and "ACTION:" not in upper_prose:
+                prose_text = f"**Recommendation:** {inferred_action}\n\n{prose_text}"
+            verdict = DeepVerdict(
+                report_markdown=prose_text,
+                action=inferred_action,
+                conviction="MEDIUM",
+                risk_level="MODERATE",
+                key_insight=prose_text.splitlines()[0][:240] or "See final report.",
+                concern_assessments=[
+                    ConcernAssessment(
+                        concern_id=c.id,
+                        assessment="NEEDS_MORE_EVIDENCE",
+                        reasoning="Synthesized in full Markdown report.",
+                        evidence=c.evidence,
+                    )
+                    for c in concerns
+                ],
             )
-        verdict = (
-            raw_verdict
-            if isinstance(raw_verdict, DeepVerdict)
-            else DeepVerdict.model_validate(raw_verdict, strict=True)
-        )
         validate_verdict_assessments(verdict, concerns)
         logger.info(
             "Verdict phase complete",

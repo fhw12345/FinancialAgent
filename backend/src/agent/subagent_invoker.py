@@ -99,7 +99,17 @@ class DeepToolStreamingCallback(AsyncCallbackHandler):
             else 0
         )
         tool_name = self._tool_names.pop(run_id, "unknown")
-        output_preview = str(output)[:200] if output else ""
+        # Extract real text payload from LangChain ToolMessage instead of repr(ToolMessage)
+        raw_content = getattr(output, "content", output)
+        if isinstance(raw_content, list):
+            parts = [
+                str(b.get("text", "") if isinstance(b, dict) else b)
+                for b in raw_content
+            ]
+            raw_text = " ".join(p for p in parts if p)
+        else:
+            raw_text = str(raw_content) if raw_content else ""
+        output_preview = raw_text[:600]
         try:
             self.on_event(
                 self.emitter.tool_end(
@@ -206,9 +216,11 @@ async def invoke_subagent(
         merged_config["configurable"] = configurable
 
     # Cap per-subagent ReAct recursion depth so no single specialist can loop
-    # for 50+ tool turns and starve the 10-minute Deep Research budget.
+    # for 50+ tool turns and starve the Deep Research budget.
+    # Debater already receives all specialist reports + authoritative snapshot,
+    # so 10 steps (~2-3 batched cross-check turns) is plenty for sharp challenges.
     if "recursion_limit" not in merged_config:
-        merged_config["recursion_limit"] = 18
+        merged_config["recursion_limit"] = 10 if subagent_name == "debater" else 14
 
     # Shared retry helper with exponential backoff + jitter
     result = await retry_transient_async(

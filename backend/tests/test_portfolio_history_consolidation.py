@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from src.api.portfolio.history_consolidation import (
     build_consolidated_cards,
     enrich_message_for_display,
@@ -112,3 +114,237 @@ def test_enrich_message_hydrates_cancelled_deep_research() -> None:
     assert "技术面分析（已完成）" in enriched["content"]
     assert "基本面分析（已完成）" in enriched["content"]
     assert "NVDA 支撑位 $118.25" in enriched["content"]
+
+
+@pytest.mark.asyncio
+async def test_portfolio_chat_history_strictly_excludes_research_workbench_chats() -> (
+    None
+):
+    from unittest.mock import MagicMock
+
+    from src.api.portfolio.chats import get_portfolio_chat_history
+
+    chats = [
+        {"chat_id": "chat_workbench", "title": "SNDK Analysis"},
+        {"chat_id": "chat_portfolio", "title": "Portfolio Decisions"},
+    ]
+    messages = [
+        {
+            "message_id": "msg_workbench",
+            "chat_id": "chat_workbench",
+            "role": "assistant",
+            "content": "闪迪（SNDK）研发、生产和销售基于 NAND 闪存的产品。",
+            "timestamp": datetime(2026, 12, 21, 3, 43, tzinfo=UTC),
+            "metadata": {"raw_data": {"agent_type": "react_sdk"}},
+        },
+        {
+            "message_id": "msg_portfolio",
+            "chat_id": "chat_portfolio",
+            "role": "assistant",
+            "content": "## 📊 Holdings Deep Research\n\nFull v4-deep report for SNDK.",
+            "timestamp": datetime(2026, 12, 21, 5, 30, tzinfo=UTC),
+            "metadata": {
+                "analysis_id": "run_1",
+                "analysis_type": "portfolio",
+                "raw_data": {"flow": "holdings", "symbols_analyzed": ["SNDK"]},
+            },
+        },
+    ]
+
+    class _FakeCursor:
+        def __init__(self, rows: list[dict]) -> None:
+            self._rows = rows
+
+        def sort(self, *_args, **_kwargs):
+            return self
+
+        async def to_list(self, length=None):
+            return [dict(r) for r in self._rows]
+
+    class _FakeCollection:
+        def __init__(self, rows: list[dict]) -> None:
+            self._rows = rows
+
+        def find(self, query: dict):
+            matched = []
+            for row in self._rows:
+                if "chat_id" in query and row.get("chat_id") != query["chat_id"]:
+                    continue
+                if "role" in query and row.get("role") != query["role"]:
+                    continue
+                if "metadata.analysis_type" in query:
+                    cond = query["metadata.analysis_type"]
+                    val = (row.get("metadata") or {}).get("analysis_type")
+                    if isinstance(cond, dict) and "$in" in cond:
+                        if val not in cond["$in"]:
+                            continue
+                    elif val != cond:
+                        continue
+                matched.append(row)
+            return _FakeCursor(matched)
+
+    mongodb = MagicMock()
+    mongodb.get_collection.side_effect = lambda name: (
+        _FakeCollection(chats) if name == "chats" else _FakeCollection(messages)
+    )
+
+    from starlette.requests import Request
+
+    req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/portfolio/chat-history",
+            "headers": [],
+            "query_string": b"",
+            "client": ("127.0.0.1", 12345),
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+    )
+    resp = await get_portfolio_chat_history(request=req, mongodb=mongodb)
+    assert len(resp["chats"]) == 1
+    assert resp["chats"][0]["chat_id"] == "msg_portfolio"
+    assert "持仓分析 · SNDK" in resp["chats"][0]["title"]
+
+
+@pytest.mark.asyncio
+async def test_phase1_uses_v4_deep_agent_when_requested_and_falls_back_cleanly() -> (
+    None
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from src.agent.portfolio.phase1_research import Phase1ResearchMixin
+
+    class _Harness(Phase1ResearchMixin):
+        pass
+
+    harness = _Harness()
+    harness.settings = SimpleNamespace(portfolio_analysis_batch_size=2)
+    harness.deep_agent = SimpleNamespace(
+        analyze=AsyncMock(
+            return_value={
+                "research_report": "## Technical + Fundamental + Debate Verdict for SNDK",
+                "input_tokens": 1200,
+                "output_tokens": 600,
+            }
+        )
+    )
+    harness.react_agent = SimpleNamespace(ainvoke=AsyncMock())
+
+    result = await harness._analyze_symbol(
+        symbol="SNDK",
+        user_id="local",
+        analysis_type="holding",
+        suppress_chat=True,
+        use_deep_research=True,
+    )
+    assert result is not None
+    assert "Debate Verdict for SNDK" in result.analysis_text
+    harness.deep_agent.analyze.assert_awaited_once()
+    harness.react_agent.ainvoke.assert_not_awaited()
+
+    # Fallback to v3 react_agent when deep_agent fails
+    harness.deep_agent.analyze = AsyncMock(side_effect=RuntimeError("deep timeout"))
+    harness.react_agent.ainvoke = AsyncMock(
+        return_value={"final_answer": "Fallback v3 research report"}
+    )
+    fallback = await harness._analyze_symbol(
+        symbol="SNDK",
+        user_id="local",
+        analysis_type="holding",
+        suppress_chat=True,
+        use_deep_research=True,
+    )
+    assert fallback is not None
+    assert fallback.analysis_text == "Fallback v3 research report"
+    harness.react_agent.ainvoke.assert_awaited_once()
+
+
+def test_portfolio_progress_formats_rich_tool_debate_and_verdict_events() -> None:
+    from src.services.portfolio_progress import (
+        PortfolioProgressHub,
+        format_deep_event_for_portfolio,
+    )
+
+    hub = PortfolioProgressHub()
+    hub.start_run("holdings", "run_123", ["SNDK"])
+
+    tool_start = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_tool_start",
+            "subagent_name": "technical_analyst",
+            "tool_name": "fibonacci_analysis_tool",
+            "inputs": {"symbol": "SNDK", "period": "1y"},
+        },
+    )
+    assert tool_start is not None
+    assert "斐波那契" in tool_start["label_zh"]
+    assert "period=1y" in (tool_start["detail_zh"] or "")
+
+    # Snapshot JSON wrapped in LangChain ToolMessage repr must summarize cleanly
+    snap_end = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_tool_end",
+            "subagent_name": "financial_analyst",
+            "tool_name": "get_financial_statements",
+            "status": "success",
+            "duration_ms": 210,
+            "output_preview": (
+                'content=\'{"snapshot_id": "snapshot_abc", "symbol": "SNDK", '
+                '"coverage": {"quote": "complete", "financials": "complete"}}\' '
+                "name='get_financial_statements'"
+            ),
+        },
+    )
+    assert snap_end is not None
+    assert "snapshot_abc" not in (snap_end["detail_zh"] or "")
+    assert "content=" not in (snap_end["detail_zh"] or "")
+
+    tool_end = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_tool_end",
+            "subagent_name": "technical_analyst",
+            "tool_name": "fibonacci_analysis_tool",
+            "status": "success",
+            "duration_ms": 510,
+            "output_preview": "Support $84.20 / Resistance $99.50",
+        },
+    )
+    assert tool_end is not None
+    assert tool_end["duration_ms"] == 510
+    assert "Support $84.20" in (tool_end["detail_zh"] or "")
+
+    debate = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_debate_round",
+            "round": 1,
+            "summary": "Cycle risk remains elevated",
+            "concerns": [{"severity": "HIGH", "claim": "NAND pricing cyclicality"}],
+        },
+    )
+    assert debate is not None
+    assert debate["highlights"] == ["[HIGH] NAND pricing cyclicality"]
+
+    verdict = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_verdict",
+            "risk_level": "MODERATE",
+            "tool_count": 28,
+            "total_duration_ms": 480000,
+            "verdict_text": "x" * 12000,
+        },
+    )
+    assert verdict is not None
+    assert "12,000" in (verdict["detail_zh"] or "")
+
+    for ev in (tool_start, tool_end, debate, verdict):
+        hub.emit("holdings", ev)
+    hub.finish_run("holdings", status="done", message="Archived")
+    assert len(hub.snapshot("holdings")) == 6

@@ -66,7 +66,7 @@ class DeepReActAgent:
             "deep_planner", temperature=temperature, max_tokens=16384, timeout=180
         )
         self.verdict_llm = get_llm(
-            "verdict", temperature=temperature, max_tokens=32768, timeout=240
+            "verdict", temperature=temperature, max_tokens=65536, timeout=240
         )
         self._llm_technical = get_llm(
             "sub_technical",
@@ -297,7 +297,9 @@ class DeepReActAgent:
         )
         from ..services.decision_policy.context import current_run_id
 
-        thread_id = current_run_id() or context.session_id
+        thread_id = (
+            f"{current_run_id()}:{symbol}" if current_run_id() else context.session_id
+        )
         configurable_dict = {**context.to_dict(), "thread_id": thread_id}
         config = RunnableConfig(
             configurable=configurable_dict,

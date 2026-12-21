@@ -19,6 +19,9 @@ import {
   useInsightTrend,
   useRefreshCategory,
 } from "../hooks/useInsights";
+import { MarketMovers } from "../components/MarketMovers";
+import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
+import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { formatTimestamp } from "../utils/timeFormatter";
 import { getRecordValue } from "../utils/safeRecord";
 
@@ -243,17 +246,23 @@ function CategoryListCardSkeleton() {
   );
 }
 
-/** Main insights page component */
-export default function InsightsPage() {
-  const { t } = useTranslation(["insights", "common"]);
+interface InsightsPageProps {
+  onSelectTicker?: (ticker: string) => void;
+}
+
+/** Main Market Discovery & Insights page */
+export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {}) {
+  const { t, i18n } = useTranslation(["insights", "common"]);
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
   const { data: categoriesData, isLoading, isError } = useCategories();
+  const portfolioSettings = usePortfolioSettings();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // Show category detail view if selected
   if (selectedCategory) {
     return (
       <div className="min-h-screen bg-[#f3f5f8] py-6">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <CategoryDetail
             categoryId={selectedCategory}
             onBack={() => setSelectedCategory(null)}
@@ -264,64 +273,90 @@ export default function InsightsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f5f8] py-6">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+    <div className="min-h-screen bg-[#f3f5f8] py-6" data-testid="insights-page">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
         {/* Page header */}
-        <div className="mb-6 pb-4 border-b border-slate-200/90">
+        <div className="pb-4 border-b border-slate-200/90">
           <h1 className="text-xl font-extrabold tracking-tight text-slate-950">
-            {t("insights:page.title")}
+            {isZh ? "市场发现与洞察" : "Market Discovery & Insights"}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            {t("insights:page.description")}
+            {isZh
+              ? "聚合板块景气度指标、今日美股异动与行业轻量初筛（v3），发现机会后可一键跳转投研工作台深度辩论。"
+              : "Sector risk indicators, US market movers, and fast v3 sector picks — click any ticker to launch deep research."}
           </p>
         </div>
 
-        {/* Categories list */}
-        <div>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-            {t("insights:categories.title")}
-          </h2>
+        {/* Today's Sector Picks (lightweight v3 screening) */}
+        <AnalysisButtons
+          settingsReady={!!portfolioSettings.data}
+          mode="picks"
+        />
 
-          {isLoading && (
-            <div className="space-y-4">
-              {[1, 2].map((i) => (
-                <CategoryListCardSkeleton key={i} />
-              ))}
-            </div>
-          )}
+        {/* Two-column layout: Sector Insights + Live US Market Movers */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: AI Sector Insights */}
+          <div className="lg:col-span-7">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+              {t("insights:categories.title")}
+            </h2>
 
-          {isError && (
-            <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-              <AlertCircle className="w-5 h-5" />
-              {t("insights:errors.load_failed")}
-            </div>
-          )}
+            {isLoading && (
+              <div className="space-y-4">
+                {[1, 2].map((i) => (
+                  <CategoryListCardSkeleton key={i} />
+                ))}
+              </div>
+            )}
 
-          {categoriesData && categoriesData.categories.length === 0 && (
-            <div className="p-8 bg-gray-50 border border-gray-200 rounded-xl text-gray-600 text-center">
-              <TrendingUp className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-              {t("insights:categories.empty")}
-            </div>
-          )}
+            {isError && (
+              <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-5 h-5" />
+                {t("insights:errors.load_failed")}
+              </div>
+            )}
 
-          {categoriesData && categoriesData.categories.length > 0 && (
-            <div className="grid gap-4">
-              {categoriesData.categories.map((cat) => (
-                <CategoryListCard
-                  key={cat.id}
-                  name={t(`insights:category_items.${cat.id}.name`, {
-                    defaultValue: cat.name,
-                  })}
-                  icon={cat.icon}
-                  description={t(`insights:category_items.${cat.id}.description`, {
-                    defaultValue: cat.description,
-                  })}
-                  metricCount={cat.metric_count}
-                  onClick={() => setSelectedCategory(cat.id)}
-                />
-              ))}
-            </div>
-          )}
+            {categoriesData && categoriesData.categories.length === 0 && (
+              <div className="p-8 bg-gray-50 border border-gray-200 rounded-xl text-gray-600 text-center">
+                <TrendingUp className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+                {t("insights:categories.empty")}
+              </div>
+            )}
+
+            {categoriesData && categoriesData.categories.length > 0 && (
+              <div className="grid gap-4">
+                {categoriesData.categories.map((cat) => (
+                  <CategoryListCard
+                    key={cat.id}
+                    name={t(`insights:category_items.${cat.id}.name`, {
+                      defaultValue: cat.name,
+                    })}
+                    icon={cat.icon}
+                    description={t(
+                      `insights:category_items.${cat.id}.description`,
+                      {
+                        defaultValue: cat.description,
+                      },
+                    )}
+                    metricCount={cat.metric_count}
+                    onClick={() => setSelectedCategory(cat.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Live Market Movers (relocated from Portfolio sidebar) */}
+          <div className="lg:col-span-5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+              {isZh ? "今日美股异动" : "US Market Movers"}
+            </h2>
+            <MarketMovers
+              onTickerClick={(ticker) => {
+                onSelectTicker?.(ticker);
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -38,12 +38,14 @@ class PortfolioAnalysisAgent(
         settings: Settings,
         redis_cache: "RedisCache",
         market_service: Any | None = None,
+        deep_agent: Any | None = None,
     ) -> None:
         self.mongodb = mongodb
         from ...services.evidence.context import install_tools
 
         install_tools(react_agent.tools)
         self.react_agent = react_agent
+        self.deep_agent = deep_agent
         self.settings = settings
         self.redis_cache = redis_cache
         self.market_service = market_service
@@ -73,6 +75,9 @@ class PortfolioAnalysisAgent(
         dry_run: bool,
         result_summary: dict[str, Any],
         suppress_chat: bool = False,
+        use_deep_research: bool = False,
+        progress_key: str | None = None,
+        language: str | None = None,
     ) -> list[SymbolAnalysisResult]:
         # The reused graph owns a react_agent client. Bind its logical role in
         # this task (and inherited research tasks), without mutating the singleton.
@@ -84,6 +89,9 @@ class PortfolioAnalysisAgent(
                 dry_run,
                 result_summary,
                 suppress_chat,
+                use_deep_research=use_deep_research,
+                progress_key=progress_key,
+                language=language,
             )
 
     async def _run_phase2_decisions(

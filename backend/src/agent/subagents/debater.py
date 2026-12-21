@@ -96,10 +96,10 @@ Your tools:
 - get_sec_insider_form4: Verify Form 4 insider selling (10b5-1 vs discretionary) on sec.gov
 
 EFFICIENCY & TOOL BUDGET (STRICT):
-- Make at most 5-8 targeted tool calls total (batch them in 1-2 parallel turns).
-- Do NOT repeat identical queries.
-- Synthesize your 3-5 highest-impact concerns immediately once you have concrete
-  counter-evidence so the debate completes quickly and decisively.
+- Make at most 3-4 targeted tool calls total in 1 parallel batch (do NOT loop for 8+ calls).
+- Do NOT repeat identical queries or re-fetch data already present in the specialist reports.
+- Synthesize your 3-4 highest-impact concerns immediately once you have concrete
+  counter-evidence so the debate completes in under 90 seconds.
 
 Your skills allow you to:
 - FACT CHECK: Verify if claims are actually true against independent data

@@ -234,16 +234,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             # two-button flows (Analyze My Holdings + Today's Picks) so we
             # don't re-initialize the LangGraph graph on every click.
             try:
+                from .agent.deep_react_agent import DeepReActAgent
                 from .agent.portfolio.agent import PortfolioAnalysisAgent
 
+                portfolio_deep_agent = DeepReActAgent(
+                    settings=settings,
+                    tools=react_agent.tools if hasattr(react_agent, "tools") else [],
+                    enable_debate=True,
+                    order_repo=order_repo,
+                    data_manager=data_manager,
+                )
                 app.state.portfolio_agent = PortfolioAnalysisAgent(
                     settings=settings,
                     mongodb=mongodb,
                     react_agent=react_agent,
                     redis_cache=redis_cache,
                     market_service=market_service,
+                    deep_agent=portfolio_deep_agent,
                 )
-                logger.info("PortfolioAnalysisAgent initialized for dashboard flows")
+                logger.info(
+                    "PortfolioAnalysisAgent initialized for dashboard flows (v4-deep enabled)"
+                )
             except Exception as _pa_e:
                 logger.warning(
                     "PortfolioAnalysisAgent init failed — two-button flows will fall back to simplified path",

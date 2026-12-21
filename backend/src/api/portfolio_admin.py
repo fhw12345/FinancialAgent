@@ -12,10 +12,14 @@ existing run doc (no second task spawned).
 
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import AsyncGenerator
 from typing import Any
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from ..core.utils.date_utils import utcnow
@@ -116,6 +120,7 @@ async def get_universe_sectors(request: Request) -> dict[str, Any]:
 
 class TriggerRequest(BaseModel):
     sectors: list[str] | None = None  # required for flow=picks
+    language: str | None = None  # optional preferred output language ("zh-CN" | "en")
 
 
 async def _get_legacy_run(mongodb: MongoDB, run_id: str) -> AnalysisRun | None:
@@ -171,6 +176,7 @@ async def _run_holdings_flow(
     run_id: str,
     app: Any,
     settings: PortfolioSettings,
+    language: str | None = None,
 ) -> None:
     from ..agent.portfolio.flows import run_analyze_holdings
 
@@ -184,7 +190,7 @@ async def _run_holdings_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_analyze_holdings(app, settings)
+            result = await run_analyze_holdings(app, settings, language=language)
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -195,6 +201,11 @@ async def _run_holdings_flow(
         )
     except Exception as e:
         logger.error("holdings_flow_failed", error=str(e))
+        from ..services.portfolio_progress import portfolio_progress_hub
+
+        portfolio_progress_hub.finish_run(
+            "holdings", status="error", message=f"{type(e).__name__}: {str(e)[:200]}"
+        )
         await run_service.transition_portfolio(
             run_id,
             status="failed",
@@ -249,6 +260,7 @@ async def _run_single_symbol_flow(
     app: Any,
     settings: PortfolioSettings,
     symbol: str,
+    language: str | None = None,
 ) -> None:
     """W2.1+W2.2 background runner for the unified single-symbol flow."""
     from ..agent.portfolio.flows import run_single_symbol
@@ -263,7 +275,7 @@ async def _run_single_symbol_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_single_symbol(app, symbol, settings)
+            result = await run_single_symbol(app, symbol, settings, language=language)
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -338,6 +350,7 @@ async def trigger_analysis(
     if not created:
         return _to_analysis_run(run)
 
+    req_language = payload.language if payload else None
     if flow == "picks":
         sectors = (payload.sectors if payload else None) or []
         background_tasks.add_task(
@@ -357,6 +370,7 @@ async def trigger_analysis(
             request.app,
             settings,
             normalized_symbol,
+            req_language,
         )
     else:
         background_tasks.add_task(
@@ -365,6 +379,7 @@ async def trigger_analysis(
             run.run_id,
             request.app,
             settings,
+            req_language,
         )
 
     return _to_analysis_run(run)
@@ -388,3 +403,65 @@ async def get_status(
     if run is not None:
         return _to_analysis_run(run)
     return await _get_legacy_run(mongodb, run_id)
+
+
+@router.get("/progress/{run_id}")
+@limiter.limit("120/minute")
+async def get_progress_snapshot(
+    request: Request,
+    run_id: str,
+) -> dict[str, Any]:
+    """Return buffered progress events for a portfolio run (active or recently finished)."""
+    if run_id not in ("holdings", "picks") and not run_id.startswith("single_"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="run_id must be 'holdings', 'picks', or 'single_<TICKER>'",
+        )
+    from ..services.portfolio_progress import portfolio_progress_hub
+
+    return {"run_id": run_id, "events": portfolio_progress_hub.snapshot(run_id)}
+
+
+@router.get("/stream/{run_id}")
+async def stream_progress(
+    request: Request,
+    run_id: str,
+) -> StreamingResponse:
+    """Real-time SSE stream of step-by-step progress for a portfolio run."""
+    if run_id not in ("holdings", "picks") and not run_id.startswith("single_"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="run_id must be 'holdings', 'picks', or 'single_<TICKER>'",
+        )
+    from ..services.portfolio_progress import portfolio_progress_hub
+
+    async def _gen() -> AsyncGenerator[str, None]:
+        queue = portfolio_progress_hub.subscribe(run_id)
+        try:
+            for item in portfolio_progress_hub.snapshot(run_id):
+                yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+                if item.get("type") == "portfolio_done":
+                    return
+            while True:
+                if await request.is_disconnected():
+                    return
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+                if item.get("type") == "portfolio_done":
+                    return
+        finally:
+            portfolio_progress_hub.unsubscribe(run_id, queue)
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
