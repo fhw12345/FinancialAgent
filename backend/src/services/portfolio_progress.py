@@ -75,39 +75,110 @@ def _strip_tool_message_wrapper(raw: str) -> str:
     return text
 
 
-def _summarize_snapshot_json(text: str) -> str | None:
-    """Extract crisp business fields if a tool returned an evidence snapshot JSON."""
-    if not text.startswith("{"):
-        return None
-    if '"snapshot_id"' not in text and '"snapshot id"' not in text:
-        return None
+def _summarize_tool_json(text: str) -> str | None:
+    """Extract crisp human-readable summary if a tool/subagent returned raw JSON."""
+    stripped = text.strip()
+    # Unwrap ```json ... ``` or prefix labels like "financial\n{\n  \"rebuttals\"..."
+    fence_m = re.search(r"```(?:json)?\s*(\{[\s\S]*)", stripped)
+    if fence_m:
+        stripped = fence_m.group(1).strip()
+        if stripped.endswith("```"):
+            stripped = stripped[:-3].strip()
+    elif not stripped.startswith("{"):
+        brace_idx = stripped.find("{")
+        if (
+            brace_idx != -1
+            and brace_idx < 40
+            and any(
+                k in stripped[brace_idx : brace_idx + 120]
+                for k in (
+                    '"concerns"',
+                    '"rebuttals"',
+                    '"snapshot_id"',
+                    '"results"',
+                    '"quality"',
+                )
+            )
+        ):
+            stripped = stripped[brace_idx:]
+        else:
+            return None
+
+    # 1) Evidence snapshot JSON
+    if '"snapshot_id"' in stripped or '"snapshot id"' in stripped:
+        try:
+            parsed = json.loads(stripped)
+        except Exception:
+            return ""
+        if not isinstance(parsed, dict):
+            return ""
+        parts: list[str] = []
+        quote = parsed.get("quote")
+        if isinstance(quote, dict) and quote.get("price") is not None:
+            parts.append(f"价格 ${quote['price']}")
+        rows = parsed.get("prices") or parsed.get("statements") or parsed.get("items")
+        if isinstance(rows, list):
+            parts.append(f"共 {len(rows)} 条记录")
+        return " · ".join(parts)
+
+    # 2) Debate concerns / specialist rebuttals JSON
+    if '"concerns"' in stripped:
+        claims = re.findall(r'"claim"\s*:\s*"([^"]{4,140})"', stripped)
+        if claims:
+            return f"提出 {len(claims)} 条核心质疑：{_clean_plain(claims[0], 95)}"
+        return "已完成反方交叉质询"
+    if '"rebuttals"' in stripped:
+        responses = re.findall(
+            r'"(?:response|defense|reasoning|summary)"\s*:\s*"([^"]{4,140})"', stripped
+        )
+        if responses:
+            return f"已完成定向证据反驳：{_clean_plain(responses[0], 95)}"
+        return "已完成专家定向补证与反驳"
+
+    # 3) Structured search / news / quality-gate JSON
     try:
-        parsed = json.loads(text)
+        parsed = json.loads(stripped)
     except Exception:
-        # Truncated JSON preview: extract key fields via regex so we never show snapshot_id
-        sym_m = re.search(r'"symbol"\s*:\s*"([^"]+)"', text)
-        cov_m = re.search(r'"coverage"\s*:\s*\{([^}]{1,120})', text)
-        if cov_m:
-            cov_items = re.findall(r'"(\w+)"\s*:\s*"(\w+)"', cov_m.group(1))
-            if cov_items:
-                summary = ", ".join(f"{k}:{v}" for k, v in cov_items[:4])
-                return f"快照覆盖 {summary}" if sym_m else summary
-        return "已命中统一证据快照数据"
+        err_m = re.search(r'"error"\s*:\s*"([^"]+)"', stripped)
+        if err_m:
+            return f"数据源暂不可用（{_clean_plain(err_m.group(1), 60)}）"
+        reason_m = re.search(r'"reason"\s*:\s*"([^"]+)"', stripped)
+        if reason_m:
+            return "已复用主快照（跳过范围外重复抓取）"
+        titles = re.findall(r'"title"\s*:\s*"([^"]{6,120})"', stripped)
+        if titles:
+            return "检索到：" + "；".join(titles[:2])
+        return "结构化数据已返回"
+
     if not isinstance(parsed, dict):
         return None
-    parts: list[str] = []
-    quote = parsed.get("quote")
-    if isinstance(quote, dict) and quote.get("price") is not None:
-        parts.append(f"价格 ${quote['price']}")
-    coverage = parsed.get("coverage")
-    if isinstance(coverage, dict):
-        ok_keys = [k for k, v in coverage.items() if v == "complete"]
-        if ok_keys:
-            parts.append(f"完整数据：{', '.join(ok_keys[:4])}")
-    rows = parsed.get("prices") or parsed.get("statements") or parsed.get("items")
-    if isinstance(rows, list):
-        parts.append(f"共 {len(rows)} 条记录")
-    return " · ".join(parts) if parts else "已命中统一证据快照数据"
+    if parsed.get("quality") == "unsupported":
+        return "已复用主快照（跳过范围外重复抓取）"
+    if parsed.get("error"):
+        return f"数据源暂不可用（{_clean_plain(str(parsed['error']), 60)}）"
+    results = parsed.get("results")
+    if results is None:
+        results = parsed.get("news")
+    if results is None:
+        results = parsed.get("articles")
+    if isinstance(results, list):
+        titles = [
+            str(r.get("title") or "").strip()
+            for r in results
+            if isinstance(r, dict) and r.get("title")
+        ]
+        if titles:
+            return f"命中 {len(results)} 条结果：{titles[0][:80]}"
+        return "无新增外部结果"
+    return "结构化数据已返回"
+
+
+def _clean_plain(text: str, max_len: int = 120) -> str:
+    cleaned = re.sub(r"[#*`>_]+", " ", text)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 1].rstrip() + "…"
+    return cleaned
 
 
 def _clean_snippet(text: Any, max_len: int = 150) -> str:
@@ -115,9 +186,9 @@ def _clean_snippet(text: Any, max_len: int = 150) -> str:
     raw = _strip_tool_message_wrapper(str(text or ""))
     if not raw:
         return ""
-    snap_summary = _summarize_snapshot_json(raw)
-    if snap_summary:
-        return snap_summary
+    json_summary = _summarize_tool_json(raw)
+    if json_summary is not None:
+        return json_summary
     # Drop raw markdown table divider lines and noisy boilerplate lines
     lines = [
         ln.strip()
@@ -125,11 +196,7 @@ def _clean_snippet(text: Any, max_len: int = 150) -> str:
         if ln.strip() and not re.fullmatch(r"[\|\-\s:]+", ln.strip())
     ]
     cleaned = " · ".join(lines[:3])
-    cleaned = re.sub(r"[#*`>_]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    if len(cleaned) > max_len:
-        return cleaned[: max_len - 1].rstrip() + "…"
-    return cleaned
+    return _clean_plain(cleaned, max_len=max_len)
 
 
 def _format_tool_inputs(inputs: Any) -> str:

@@ -103,6 +103,7 @@ async def _persist_portfolio_history_entry(
     proposals: list[dict[str, Any]],
     context: dict[str, Any],
     evidence_errors: list[str],
+    language: str | None = None,
 ) -> None:
     """Persist one consolidated Portfolio Analysis History card for this run.
 
@@ -118,25 +119,58 @@ async def _persist_portfolio_history_entry(
     if get_chat is None or msg_repo is None:
         return
     try:
+        import re
+
         from ...core.utils.date_utils import utcnow
         from ...models.message import MessageCreate, MessageMetadata
 
+        def _strip_machine_blocks(text: str) -> str:
+            cleaned = re.sub(
+                r"<claims-json>[\s\S]*?</claims-json>", "", text, flags=re.IGNORECASE
+            )
+            return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
         chat_id = await get_chat()
-        flow_titles = {
-            "holdings": "Holdings Deep Research & Portfolio Review",
-            "picks": "Today's Picks Portfolio Research",
-            "single_symbol": "Portfolio Single-Symbol Deep Research",
-        }
-        heading = flow_titles.get(source, "Portfolio Analysis")
+        is_zh = (language or "").lower().startswith("zh") or any(
+            any(
+                "\u4e00" <= ch <= "\u9fff"
+                for ch in str(getattr(r, "analysis_text", "") or "")[:400]
+            )
+            for r in results
+        )
+        flow_titles = (
+            {
+                "holdings": "持仓深度调研与投资组合复盘",
+                "picks": "今日行业精选初筛报告",
+                "single_symbol": "组合单标的深度调研",
+            }
+            if is_zh
+            else {
+                "holdings": "Holdings Deep Research & Portfolio Review",
+                "picks": "Today's Picks Portfolio Research",
+                "single_symbol": "Portfolio Single-Symbol Deep Research",
+            }
+        )
+        heading = flow_titles.get(
+            source, "投资组合分析" if is_zh else "Portfolio Analysis"
+        )
+        date_str = utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        syms_str = ", ".join(r.symbol for r in results)
         sections: list[str] = [
             f"## 📊 {heading}",
-            f"**Date:** {utcnow().strftime('%Y-%m-%d %H:%M UTC')}  \n"
-            f"**Symbols Analyzed:** {', '.join(r.symbol for r in results)}  \n"
-            f"**Run ID:** `{run_id}`",
+            (
+                f"**分析时间**：{date_str}  \n**覆盖标的**：{syms_str}"
+                if is_zh
+                else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
+            ),
         ]
         if proposals:
             rows = [
-                "### Portfolio Proposals (Stage A Non-Actionable Drafts)",
+                (
+                    "### 组合调仓参考草案"
+                    if is_zh
+                    else "### Portfolio Proposals (Stage A Non-Actionable Drafts)"
+                ),
                 "",
                 "| Symbol | Action | Size % | Entry | Stop | Target |",
                 "|--------|--------|--------|-------|------|--------|",
@@ -164,21 +198,19 @@ async def _persist_portfolio_history_entry(
                     f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
                 )
             sections.append("\n".join(rows))
-        elif evidence_errors:
-            sections.append(
-                f"> **Stage A Safety Gate Notice:** Phase 2 trade proposals were "
-                f"withheld (`{', '.join(evidence_errors[:4])}`). Full symbol "
-                f"research report(s) are preserved below."
-            )
 
         for r in results:
-            body = str(getattr(r, "analysis_text", "") or "").strip()
+            body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
             if body:
-                sections.append(f"### {r.symbol} — Deep Research Report\n\n{body}")
+                if len(results) > 1:
+                    sections.append(f"---\n\n{body}")
+                else:
+                    sections.append(body)
 
         sections.append(
-            "---\n_🤖 AI-generated · Not investment advice. Verify all data and "
-            "consult a licensed advisor before executing any trade._"
+            "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
+            if is_zh
+            else "---\n_🤖 AI-generated · Not investment advice. Verify all data and consult a licensed advisor before executing any trade._"
         )
         content = "\n\n".join(sections)
         metadata = MessageMetadata(
@@ -404,6 +436,21 @@ async def _research_and_assess(
         evidence=evidence,
         strategy=strategy_result,
     )
+    if pa is not None and not results:
+        err_syms = ", ".join(symbols)
+        portfolio_progress_hub.finish_run(
+            progress_key,
+            status="error",
+            message=f"深度研报生成失败（{err_syms}），请查看后端日志或重试。",
+        )
+        return {
+            "message": f"Research failed for {err_syms}; no report archived.",
+            "result_count": written,
+            "assessment_count": written,
+            "actionable_count": 0,
+            "research_failed": True,
+            "run_id": run_id,
+        }
     if results and not phase2_stored_history:
         await _persist_portfolio_history_entry(
             pa,
@@ -414,6 +461,7 @@ async def _research_and_assess(
             proposals=proposals,
             context=context,
             evidence_errors=list(evidence.errors or []),
+            language=language,
         )
     portfolio_progress_hub.finish_run(
         progress_key,

@@ -16,6 +16,7 @@ import {
   Activity,
   AlertCircle,
   Briefcase,
+  FileText,
   Sparkles,
 } from "lucide-react";
 import { apiClient } from "../../services/api";
@@ -100,6 +101,10 @@ function statusBadge(s: AnalysisRun["status"] | null) {
 interface Props {
   settingsReady: boolean;
   onRunComplete?: (run_id: "holdings" | "picks") => void;
+  /** Opens the latest archived Portfolio Analysis report directly in the report modal. */
+  onViewLatestReport?: (chatId?: string) => void;
+  /** Latest portfolio analysis report chat_id (from Portfolio Analysis History). */
+  latestReportId?: string | null;
   /** Restrict which analysis card(s) to show so Portfolio focuses on v4-deep
    *  holdings research while Market & Picks hosts lightweight v3 sector picks. */
   mode?: "all" | "holdings" | "picks";
@@ -108,6 +113,8 @@ interface Props {
 export function AnalysisButtons({
   settingsReady,
   onRunComplete,
+  onViewLatestReport,
+  latestReportId,
   mode = "all",
 }: Props) {
   const { i18n } = useTranslation();
@@ -197,6 +204,31 @@ export function AnalysisButtons({
     };
   }, []);
 
+  // Poll progress snapshot every 2.5s while running as a rock-solid fallback
+  // alongside SSE so live steps NEVER freeze even if EventSource drops/buffers.
+  useEffect(() => {
+    if (!holdingsRunning) return;
+    let cancelled = false;
+    const pull = () => {
+      apiClient
+        .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/holdings")
+        .then(({ data }) => {
+          const evs = data?.events;
+          if (!cancelled && Array.isArray(evs) && evs.length > 0) {
+            setHoldingsSteps((prev) => (evs.length >= prev.length ? evs : prev));
+          }
+        })
+        .catch(() => {
+          // Ignore transient poll errors
+        });
+    };
+    const timer = window.setInterval(pull, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [holdingsRunning]);
+
   useEffect(() => {
     if (!holdingsRunning || typeof EventSource === "undefined") return;
     const url = `${API_BASE_URL}/api/admin/portfolio/stream/holdings`;
@@ -227,7 +259,7 @@ export function AnalysisButtons({
       }
     };
     es.onerror = () => {
-      // EventSource auto-reconnects; polling fallback still tracks status
+      // EventSource auto-reconnects; snapshot polling above keeps steps updating
     };
     return () => {
       es.close();
@@ -291,24 +323,37 @@ export function AnalysisButtons({
               ? "对现有持仓启动多专家并行调研 + 跨厂商多空辩论，完整研报自动归档至右侧投资组合分析历史。"
               : "Runs multi-specialist parallel research + adversarial debate on current holdings; full reports archive to Portfolio Analysis History."}
           </p>
-          <button
-            data-testid="analyze-holdings"
-            disabled={!settingsReady || holdingsRunning}
-            onClick={() => {
-              setHoldingsSteps([]);
-              triggerHoldings.mutate();
-            }}
-            title={disabledTip}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 transition-colors"
-          >
-            {holdingsRunning
-              ? isZh
-                ? "深度分析中…"
-                : "Analyzing…"
-              : isZh
-                ? "分析我的持仓"
-                : "Analyze My Holdings"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              data-testid="analyze-holdings"
+              disabled={!settingsReady || holdingsRunning}
+              onClick={() => {
+                setHoldingsSteps([]);
+                triggerHoldings.mutate();
+              }}
+              title={disabledTip}
+              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 transition-colors"
+            >
+              {holdingsRunning
+                ? isZh
+                  ? "深度分析中…"
+                  : "Analyzing…"
+                : isZh
+                  ? "分析我的持仓"
+                  : "Analyze My Holdings"}
+            </button>
+            {onViewLatestReport && latestReportId && !holdingsRunning && (
+              <button
+                type="button"
+                data-testid="view-latest-holdings-report"
+                onClick={() => onViewLatestReport(latestReportId)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-sm font-medium text-violet-800 hover:bg-violet-100 transition-colors"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {isZh ? "查看最新持仓研报" : "View Latest Report"}
+              </button>
+            )}
+          </div>
           {holdingsStatusQ.data && (
             <p
               data-testid="holdings-analysis-status"

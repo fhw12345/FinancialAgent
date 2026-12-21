@@ -86,10 +86,20 @@ function formatElapsed(seconds: number): string {
   return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
 }
 
+function parseUtcTimestamp(iso: string | null | undefined): number {
+  if (!iso) return Number.NaN;
+  // MongoDB/Pydantic often emits naive UTC timestamps like "2026-12-21T08:33:35.375"
+  // without a trailing "Z". JS Date.parse() treats naive ISO strings as local time,
+  // causing an 8-hour (480m) offset in UTC+8! Append "Z" when no tz suffix exists.
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso);
+  return Date.parse(hasTz ? iso : `${iso}Z`);
+}
+
 function formatClock(ts?: string): string {
   if (!ts) return "";
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return "";
+  const ms = parseUtcTimestamp(ts);
+  if (Number.isNaN(ms)) return "";
+  const d = new Date(ms);
   return d.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -211,7 +221,7 @@ export function PortfolioProgressPanel({
   startedAt,
   isZh,
 }: Props) {
-  const [showTools, setShowTools] = useState(true);
+  const [showTools, setShowTools] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [activeSymbol, setActiveSymbol] = useState<string>("ALL");
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -249,13 +259,12 @@ export function PortfolioProgressPanel({
   }, [visibleRows.length, running, expanded]);
 
   const elapsedSec = useMemo(() => {
-    const startIso = startedAt ?? steps[0]?.timestamp;
-    if (!startIso) return 0;
-    const startMs = Date.parse(startIso);
+    const startIso = steps[0]?.timestamp ?? startedAt;
+    const startMs = parseUtcTimestamp(startIso);
     if (Number.isNaN(startMs)) return 0;
     const endMs = running
       ? nowMs
-      : Date.parse(steps[steps.length - 1]?.timestamp ?? "") || nowMs;
+      : parseUtcTimestamp(steps[steps.length - 1]?.timestamp) || nowMs;
     return Math.max(0, Math.floor((endMs - startMs) / 1000));
   }, [startedAt, steps, running, nowMs]);
 
