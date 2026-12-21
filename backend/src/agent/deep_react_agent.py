@@ -20,6 +20,7 @@ from ..core.localization import (
 from ..core.utils.token_utils import extract_token_usage_from_messages
 from .context import AgentContext
 from .debate_types import VerdictAction
+from .deep_checkpoint import MongoCheckpointSaver, RunBudget
 from .deep_market_snapshot import build_authoritative_snapshot
 from .deep_research_context import DeepResearchContext
 from .deep_workflow import AnalysisState, build_deep_workflow
@@ -136,6 +137,8 @@ class DeepReActAgent:
         cache: AnalysisToolCache,
         emitter: DeepEventEmitter | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        checkpointer: Any | None = None,
+        budget: RunBudget | None = None,
     ) -> Any:
         """Build the graph; build_deep_workflow uses StateGraph(AnalysisState)."""
         return build_deep_workflow(
@@ -144,7 +147,16 @@ class DeepReActAgent:
             cache,
             emitter=emitter,
             on_event=on_event,
+            checkpointer=checkpointer,
+            budget=budget,
         )
+
+    def _build_checkpointer(self) -> MongoCheckpointSaver | None:
+        """Return MongoDB LangGraph checkpointer when backed by a real database."""
+        db = getattr(getattr(self._order_repo, "collection", None), "database", None)
+        if db is None or not hasattr(db, "get_collection"):
+            return None
+        return MongoCheckpointSaver(db)
 
     async def _persist_verdict_decision(
         self,
@@ -273,14 +285,22 @@ class DeepReActAgent:
         )
         emitter = DeepEventEmitter() if on_event else None
         analysis_cache = AnalysisToolCache()
+        run_budget = RunBudget()
+        checkpointer = self._build_checkpointer()
         workflow = self._build_workflow(
             context,
             cache=analysis_cache,
             emitter=emitter,
             on_event=on_event,
+            checkpointer=checkpointer,
+            budget=run_budget,
         )
+        from ..services.decision_policy.context import current_run_id
+
+        thread_id = current_run_id() or context.session_id
+        configurable_dict = {**context.to_dict(), "thread_id": thread_id}
         config = RunnableConfig(
-            configurable=context.to_dict(),
+            configurable=configurable_dict,
             tags=[f"symbol:{symbol}", f"user:{user_id}"],
             metadata={
                 "agent_type": "DeepReActAgent",

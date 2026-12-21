@@ -60,6 +60,11 @@ from ..services.market_data import FREDService
 from ..services.tool_cache_wrapper import ToolCacheWrapper
 from .llm_client import get_financial_agent_system_prompt
 from .llm_factory import get_llm
+from .react_streaming import (
+    FINANCIAL_TOOL_KEYWORDS,
+    query_likely_needs_tools,
+    run_react_agent_streaming,
+)
 from .retry import retry_transient_async
 from .tools.alpha_vantage_tools import create_alpha_vantage_tools
 from .tools.insights_tools import create_insights_tools
@@ -197,6 +202,7 @@ class FinancialAnalysisReActAgent:
         self.llm = get_llm(
             "react_agent",
             temperature=settings.default_llm_temperature,
+            streaming=True,
             timeout=180,
         )
 
@@ -326,103 +332,54 @@ class FinancialAnalysisReActAgent:
             )
             return None
 
-    # ===== ZERO-TOOL GUARD CONFIGURATION =====
-    # Keywords indicating a query needs real-time financial data (tool calls required)
-    _FINANCIAL_KEYWORDS: list[str] = [
-        "stock",
-        "price",
-        "market",
-        "share",
-        "ticker",
-        "analyze",
-        "analysis",
-        "earnings",
-        "revenue",
-        "profit",
-        "how is",
-        "how's",
-        "what's happening",
-        "what about",
-        "today",
-        "performance",
-        "chart",
-        "trend",
-        "outlook",
-        "fibonacci",
-        "stochastic",
-        "technical",
-        "fundamental",
-        "buy",
-        "sell",
-        "invest",
-        "portfolio",
-        "sector",
-        "bull",
-        "bear",
-        "support",
-        "resistance",
-        "valuation",
-        "p/e",
-        "dividend",
-        "insider",
-        "movers",
-        "gainers",
-        "losers",
-        # Common tickers (top traded)
-        "tesla",
-        "tsla",
-        "aapl",
-        "apple",
-        "msft",
-        "microsoft",
-        "googl",
-        "google",
-        "amzn",
-        "amazon",
-        "nvda",
-        "nvidia",
-        "meta",
-        "nflx",
-        "netflix",
-        # Chinese financial/market keywords for bilingual zero-tool guard
-        "股价",
-        "行情",
-        "财报",
-        "营收",
-        "净利润",
-        "现金流",
-        "估值",
-        "市盈率",
-        "目标价",
-        "期权",
-        "看跌",
-        "看涨",
-        "最大痛点",
-        "内部交易",
-        "技术分析",
-        "基本面",
-        "支撑位",
-        "阻力位",
-        "值得买",
-        "能买吗",
-        "怎么看",
-        "走势",
-        "英伟达",
-        "苹果",
-        "微软",
-        "特斯拉",
-        "谷歌",
-        "亚马逊",
-    ]
+    # Backward-compatible reference to bilingual zero-tool guard keywords
+    _FINANCIAL_KEYWORDS: tuple[str, ...] = FINANCIAL_TOOL_KEYWORDS
 
     def _query_likely_needs_tools(self, query: str) -> bool:
-        """Detect if a query likely needs tool calls (financial data queries).
+        """Detect if a query likely needs tool calls (financial data queries)."""
+        return query_likely_needs_tools(query)
 
-        Returns True for queries containing financial/market keywords,
-        indicating the agent should have used tools to fetch real-time data.
-        """
-        query_lower = query.lower()
-        return any(kw in query_lower for kw in self._FINANCIAL_KEYWORDS)
+    def _prepare_messages(
+        self,
+        user_message: str,
+        conversation_history: list[dict[str, str]] | None,
+        language: SupportedLanguage,
+    ) -> list[BaseMessage]:
+        messages: list[BaseMessage] = []
+        if conversation_history:
+            for msg in conversation_history:
+                if msg["role"] == "user":
+                    messages.append(HumanMessage(content=msg["content"]))
+                elif msg["role"] == "assistant":
+                    messages.append(AIMessage(content=msg["content"]))
+        language_instruction = get_brief_language_instruction(language)
+        messages.append(
+            HumanMessage(content=f"{user_message}\n\n{language_instruction}")
+        )
+        return messages
+
+    async def ainvoke_streaming(
+        self,
+        user_message: str,
+        conversation_history: list[dict[str, str]] | None = None,
+        debug: bool = False,
+        additional_callbacks: list[typing.Any] | None = None,
+        language: SupportedLanguage = DEFAULT_LANGUAGE,
+        chat_id: str | None = None,
+        on_token: typing.Callable[[str], typing.Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run ReAct agent via ``astream_events(version="v2")`` for true token streaming."""
+        messages = self._prepare_messages(user_message, conversation_history, language)
+        return await run_react_agent_streaming(
+            graph=self.agent,
+            messages=messages,
+            user_message=user_message,
+            chat_id=chat_id,
+            additional_callbacks=additional_callbacks,
+            langfuse_handler=self._get_langfuse_handler(),
+            on_token=on_token,
+            needs_tools_check=self._query_likely_needs_tools,
+        )
 
     async def ainvoke(
         self,
