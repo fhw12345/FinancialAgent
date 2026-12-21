@@ -208,6 +208,10 @@ class TestReActTrueTokenStreaming:
         inner = _FakeInnerModel()
         routed = RoutedChatModel(role="react_agent", streaming=True)
         monkeypatch.setattr(
+            "src.agent.routed_chat_model.current_llm_target",
+            lambda role: fake_target,
+        )
+        monkeypatch.setattr(
             RoutedChatModel, "_resolve_target", lambda self, msgs: fake_target
         )
         monkeypatch.setattr(
