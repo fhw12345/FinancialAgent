@@ -348,3 +348,28 @@ async def test_call_level_debate_override_controls_workflow_topology():
     structured.ainvoke.assert_not_awaited()
     assert result["round_count"] == 0
     assert "verdict" not in result
+
+
+@pytest.mark.asyncio
+async def test_verdict_falls_back_to_prose_markdown_on_response_incomplete():
+    agent, structured = make_agent(None)
+    structured.ainvoke = AsyncMock(
+        side_effect=RuntimeError("GitHub Copilot: response_incomplete")
+    )
+    agent.verdict_llm.ainvoke = AsyncMock(
+        return_value=SimpleNamespace(
+            content="# Investment Committee Report\n\n**Recommendation:** HOLD\n\nComplete Markdown verdict."
+        )
+    )
+    result = await agent.analyze(
+        symbol="AAPL",
+        user_message="Deeply analyze AAPL.",
+        research_context=DeepResearchContext.from_history(
+            current_request="Deeply analyze AAPL.",
+            conversation_history=[],
+        ),
+    )
+
+    assert "Complete Markdown verdict." in result["research_report"]
+    assert result["verdict"]["action"] == "HOLD"
+    agent.verdict_llm.ainvoke.assert_awaited_once()

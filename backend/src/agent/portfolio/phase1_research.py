@@ -58,6 +58,7 @@ class Phase1ResearchMixin:
     message_repo: "MessageRepository"
     context_manager: "ContextWindowManager"
     react_agent: "FinancialAnalysisReActAgent"
+    deep_agent: Any | None = None
     chat_repo: "ChatRepository"
     settings: "Settings"
     watchlist_repo: "WatchlistRepository"
@@ -68,6 +69,8 @@ class Phase1ResearchMixin:
         user_id: str,
         analysis_type: str,
         suppress_chat: bool = False,
+        use_deep_research: bool = False,
+        progress_key: str | None = None,
     ) -> SymbolAnalysisResult | None:
         """
         Phase 1: Independent symbol research using ReAct agent with tools.
@@ -176,17 +179,72 @@ class Phase1ResearchMixin:
             # NOTE: Do NOT add prompt to conversation_history here!
             # ainvoke() will add it with language instruction - adding here causes duplicate
 
-            # Invoke ReAct agent for research (tools enabled)
-            logger.info(
-                "Invoking agent for symbol research",
-                symbol=symbol,
-                conversation_history_length=len(conversation_history),
-            )
-            response = await self.react_agent.ainvoke(
-                prompt,
-                conversation_history=conversation_history,
-                language=ANALYSIS_OUTPUT_LANG,
-            )
+            # Invoke DeepReActAgent (v4-deep multi-specialist + adversarial debate)
+            # when enabled for portfolio flows (holdings / single-symbol) and wired;
+            # fall back gracefully to single-agent ReAct when deep_agent is absent
+            # or fails.
+            deep_agent = getattr(self, "deep_agent", None)
+            research_mode = "v3-react"
+            response: Any = None
+            if use_deep_research and deep_agent is not None:
+                try:
+                    logger.info(
+                        "Invoking v4-deep agent for portfolio symbol research",
+                        symbol=symbol,
+                        analysis_type=analysis_type,
+                    )
+                    on_event_cb: Any = None
+                    if progress_key:
+                        from ...services.portfolio_progress import (
+                            format_deep_event_for_portfolio,
+                            portfolio_progress_hub,
+                        )
+
+                        def _forward_event(ev: dict[str, Any]) -> None:
+                            item = format_deep_event_for_portfolio(symbol, ev)
+                            if item is not None:
+                                portfolio_progress_hub.emit(progress_key, item)
+
+                        on_event_cb = _forward_event
+
+                    deep_result = await deep_agent.analyze(
+                        symbol=symbol,
+                        user_id=user_id,
+                        enable_debate=True,
+                        on_event=on_event_cb,
+                        user_message=prompt,
+                        language=ANALYSIS_OUTPUT_LANG,
+                    )
+                    deep_report = (
+                        deep_result.get("research_report")
+                        if isinstance(deep_result, dict)
+                        else None
+                    )
+                    if isinstance(deep_report, str) and deep_report.strip():
+                        response = {
+                            "final_answer": deep_report,
+                            "input_tokens": deep_result.get("input_tokens", 0) or 0,
+                            "output_tokens": deep_result.get("output_tokens", 0) or 0,
+                        }
+                        research_mode = "v4-deep"
+                except Exception as deep_exc:
+                    logger.warning(
+                        "Portfolio v4-deep research failed; falling back to v3 ReAct",
+                        symbol=symbol,
+                        error=str(deep_exc),
+                    )
+
+            if response is None:
+                logger.info(
+                    "Invoking agent for symbol research",
+                    symbol=symbol,
+                    conversation_history_length=len(conversation_history),
+                )
+                response = await self.react_agent.ainvoke(
+                    prompt,
+                    conversation_history=conversation_history,
+                    language=ANALYSIS_OUTPUT_LANG,
+                )
 
             # A provider/agent error envelope is not symbol research. Do not
             # stringify it into a successful report that Phase 2 can cite.
@@ -229,6 +287,7 @@ class Phase1ResearchMixin:
                 interval="1d",
                 analysis_id=analysis_id,
                 analysis_type="individual",  # Phase 1 = individual symbol research
+                raw_data={"research_mode": research_mode},
             )
 
             message_create = MessageCreate(
@@ -331,6 +390,8 @@ class Phase1ResearchMixin:
         dry_run: bool,
         result_summary: dict[str, Any],
         suppress_chat: bool = False,
+        use_deep_research: bool = False,
+        progress_key: str | None = None,
     ) -> list[SymbolAnalysisResult]:
         """
         Run Phase 1: Independent symbol research (concurrent, pure analysis).
@@ -368,6 +429,8 @@ class Phase1ResearchMixin:
                         user_id=user_id,
                         analysis_type="holding",
                         suppress_chat=suppress_chat,
+                        use_deep_research=use_deep_research,
+                        progress_key=progress_key,
                     )
                     for position in positions
                 ]
@@ -427,6 +490,8 @@ class Phase1ResearchMixin:
                         user_id=user_id,
                         analysis_type="watchlist",
                         suppress_chat=suppress_chat,
+                        use_deep_research=use_deep_research,
+                        progress_key=progress_key,
                     )
                     for watchlist_item in unique_watchlist_items
                 ]

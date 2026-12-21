@@ -1,33 +1,23 @@
 import { useState } from "react";
 import {
-  Activity,
   Briefcase,
+  Compass,
   Cpu,
   HelpCircle,
-  LineChart,
   MessageSquare,
-  ShieldCheck,
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EnhancedChatInterface } from "./components/EnhancedChatInterface";
-import EvaluationPage from "./pages/EvaluationPage";
-import HealthPage from "./pages/HealthPage";
 import InsightsPage from "./pages/InsightsPage";
-import ModelsPage from "./pages/ModelsPage";
 import PortfolioDashboard from "./pages/PortfolioDashboard";
+import SystemPage from "./pages/SystemPage";
 import HelpModal from "./components/HelpModal";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { MarketTape } from "./components/MarketTape";
 
-type ActiveTab =
-  | "health"
-  | "models"
-  | "chat"
-  | "portfolio"
-  | "insights"
-  | "evaluation";
+type ActiveTab = "portfolio" | "chat" | "insights" | "system";
 
 function App() {
   const { t, i18n } = useTranslation("common");
@@ -58,40 +48,14 @@ function App() {
     {
       id: "chat",
       testId: "nav-chat",
-      label: t("navigation.platform"),
+      label: isZh ? "投研工作台" : "Research",
       icon: MessageSquare,
     },
     {
       id: "insights",
       testId: "nav-insights",
-      label: t("navigation.insights"),
-      icon: LineChart,
-    },
-  ];
-
-  const utilityTabs: {
-    id: ActiveTab;
-    testId: string;
-    label: string;
-    icon: LucideIcon;
-  }[] = [
-    {
-      id: "models",
-      testId: "nav-models",
-      label: t("navigation.models"),
-      icon: Cpu,
-    },
-    {
-      id: "evaluation",
-      testId: "nav-evaluation",
-      label: t("navigation.evaluation"),
-      icon: ShieldCheck,
-    },
-    {
-      id: "health",
-      testId: "nav-health",
-      label: t("navigation.health"),
-      icon: Activity,
+      label: isZh ? "市场发现" : "Market & Picks",
+      icon: Compass,
     },
   ];
 
@@ -104,7 +68,7 @@ function App() {
         <MarketTape onSelectTicker={handleOpenTickerInChat} />
 
         <div className="px-3 sm:px-5 h-12 flex items-center justify-between gap-3">
-          {/* Brand + Primary Navigation */}
+          {/* Brand + 3 Primary Workspaces */}
           <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <button
               type="button"
@@ -147,52 +111,23 @@ function App() {
             </nav>
           </div>
 
-          {/* Right Utility Controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
-            <div className="hidden md:flex items-center gap-1 pr-2 mr-1 border-r border-white/[0.08]">
-              {utilityTabs.map(({ id, testId, label, icon: Icon }) => {
-                const isActive = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={testId}
-                    onClick={() => setActiveTab(id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-white/[0.14] text-white"
-                        : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Compact utility icons on smaller screens */}
-            <div className="flex md:hidden items-center gap-1">
-              {utilityTabs.map(({ id, testId, label, icon: Icon }) => {
-                const isActive = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`${testId}-mobile`}
-                    onClick={() => setActiveTab(id)}
-                    title={label}
-                    className={`p-1.5 rounded-md transition-colors ${
-                      isActive
-                        ? "bg-white/[0.14] text-white"
-                        : "text-slate-400 hover:text-white hover:bg-white/[0.06]"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
-                );
-              })}
-            </div>
+          {/* Right Utility Controls: Unified System & Models Hub */}
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              data-testid="nav-system"
+              onClick={() => setActiveTab("system")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                activeTab === "system"
+                  ? "bg-white/[0.14] text-white"
+                  : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]"
+              }`}
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {isZh ? "系统与模型" : "System & Models"}
+              </span>
+            </button>
 
             <LanguageSwitcher
               variant="minimal"
@@ -213,11 +148,7 @@ function App() {
       </header>
 
       <main className="flex-1 w-full min-h-0">
-        {activeTab === "health" && (
-          <HealthPage onOpenModels={() => setActiveTab("models")} />
-        )}
-
-        {activeTab === "models" && <ModelsPage />}
+        {activeTab === "portfolio" && <PortfolioDashboard />}
 
         {activeTab === "chat" && (
           <EnhancedChatInterface
@@ -226,16 +157,13 @@ function App() {
           />
         )}
 
-        {activeTab === "portfolio" && (
-          <PortfolioDashboard onSelectTicker={handleOpenTickerInChat} />
+        {activeTab === "insights" && (
+          <InsightsPage onSelectTicker={handleOpenTickerInChat} />
         )}
 
-        {activeTab === "evaluation" && <EvaluationPage />}
-
-        {activeTab === "insights" && <InsightsPage />}
+        {activeTab === "system" && <SystemPage />}
       </main>
 
-      {/* Compact single-line institutional footer (non-intrusive for full-height workbenches) */}
       <footer
         className={`border-t border-slate-200/80 bg-white/90 text-slate-400 ${
           isWorkbenchTab ? "py-1.5 px-4" : "py-2.5 px-6"
@@ -254,7 +182,6 @@ function App() {
         </div>
       </footer>
 
-      {/* Help Modal */}
       <HelpModal
         isOpen={isHelpModalOpen}
         onClose={() => setIsHelpModalOpen(false)}

@@ -93,7 +93,26 @@ async def run_deep(
         raise RuntimeError("Deep evidence requires a canonical run identity")
     from ..research_strategy import service as strategy_service
     from ..research_strategy import store
+    from ..research_strategy.context import current as current_strategy_reviews
     from ..research_strategy.context import strategy_scope
+    from .context import current_snapshots
+
+    # When invoked from a portfolio flow that already prepared and sealed the
+    # evidence snapshot for this run + symbol (under evidence_scope), reuse it
+    # directly instead of re-collecting with a new risk snapshot (which would
+    # fail EvidenceRepository.begin's "Request identity changed" immutability
+    # guard).
+    existing = current_snapshots()
+    if symbol in existing and existing[symbol].state == "sealed":
+        snapshots = {symbol: existing[symbol]}
+        strategy_reviews = current_strategy_reviews()
+        result = dict(await workflow.ainvoke(state, config=config))
+        report = str(result.get("research_report") or "")
+        if strategy_reviews:
+            result["strategy_summary"] = strategy_service.summary(strategy_reviews)
+        summary = await dossiers(db, snapshots, {symbol: report})
+        result["evidence_summary"] = summary.model_dump(mode="json")
+        return result
 
     strategy = await store.active(db)
     risk = await risk_service.capture(

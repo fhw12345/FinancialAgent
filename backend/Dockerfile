@@ -43,8 +43,9 @@ WORKDIR /app
 COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
 
-# Copy application code
+# Copy application code and static reference data
 COPY src/ ./src/
+COPY data/ ./data/
 
 # Set SSL environment variables
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt

@@ -303,6 +303,21 @@ class Phase2DecisionsMixin:
                     f"{decision.reasoning_summary}\n\n"
                 )
 
+            # Append full Phase 1 deep research reports so the Portfolio Analysis
+            # History modal contains the complete multi-specialist analysis, not
+            # only the short Phase 2 decision table.
+            research_blocks = [
+                f"#### {a.symbol} — Deep Research Report\n\n{a.analysis_text.strip()}"
+                for a in symbol_analyses
+                if isinstance(a.analysis_text, str) and a.analysis_text.strip()
+            ]
+            if research_blocks:
+                message_content += (
+                    "### Detailed Symbol Research\n\n"
+                    + "\n\n---\n\n".join(research_blocks)
+                    + "\n"
+                )
+
             # Create metadata for filtering
             analyzed_symbols = [a.symbol for a in symbol_analyses]
             raw_data: dict[str, Any] = {

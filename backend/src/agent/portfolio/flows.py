@@ -93,6 +93,125 @@ def _build_data_quality_map(phase1_results: list[Any]) -> dict[str, dict[str, An
     }
 
 
+async def _persist_portfolio_history_entry(
+    pa: Any,
+    *,
+    source: str,
+    run_id: str,
+    symbols: list[str],
+    results: list[Any],
+    proposals: list[dict[str, Any]],
+    context: dict[str, Any],
+    evidence_errors: list[str],
+) -> None:
+    """Persist one consolidated Portfolio Analysis History card for this run.
+
+    Writes directly into the dedicated "Portfolio Decisions" chat with
+    `analysis_type="portfolio"` so every Portfolio Dashboard run (holdings,
+    picks, single_symbol) shows up in Portfolio Analysis History with its full
+    v4-deep research report(s), even when Stage A safety gates skip Phase 2.
+    """
+    if pa is None or not results:
+        return
+    get_chat = getattr(pa, "_get_portfolio_decisions_chat_id", None)
+    msg_repo = getattr(pa, "message_repo", None)
+    if get_chat is None or msg_repo is None:
+        return
+    try:
+        from ...core.utils.date_utils import utcnow
+        from ...models.message import MessageCreate, MessageMetadata
+
+        chat_id = await get_chat()
+        flow_titles = {
+            "holdings": "Holdings Deep Research & Portfolio Review",
+            "picks": "Today's Picks Portfolio Research",
+            "single_symbol": "Portfolio Single-Symbol Deep Research",
+        }
+        heading = flow_titles.get(source, "Portfolio Analysis")
+        sections: list[str] = [
+            f"## 📊 {heading}",
+            f"**Date:** {utcnow().strftime('%Y-%m-%d %H:%M UTC')}  \n"
+            f"**Symbols Analyzed:** {', '.join(r.symbol for r in results)}  \n"
+            f"**Run ID:** `{run_id}`",
+        ]
+        if proposals:
+            rows = [
+                "### Portfolio Proposals (Stage A Non-Actionable Drafts)",
+                "",
+                "| Symbol | Action | Size % | Entry | Stop | Target |",
+                "|--------|--------|--------|-------|------|--------|",
+            ]
+            for p in proposals:
+                entry = (
+                    f"${p['entry_price']:.2f}"
+                    if p.get("entry_price") is not None
+                    else "—"
+                )
+                stop = (
+                    f"${p['stop_loss']:.2f}" if p.get("stop_loss") is not None else "—"
+                )
+                target = (
+                    f"${p['take_profit']:.2f}"
+                    if p.get("take_profit") is not None
+                    else "—"
+                )
+                size = (
+                    f"{p['position_size_percent']}%"
+                    if p.get("position_size_percent")
+                    else "-"
+                )
+                rows.append(
+                    f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
+                )
+            sections.append("\n".join(rows))
+        elif evidence_errors:
+            sections.append(
+                f"> **Stage A Safety Gate Notice:** Phase 2 trade proposals were "
+                f"withheld (`{', '.join(evidence_errors[:4])}`). Full symbol "
+                f"research report(s) are preserved below."
+            )
+
+        for r in results:
+            body = str(getattr(r, "analysis_text", "") or "").strip()
+            if body:
+                sections.append(f"### {r.symbol} — Deep Research Report\n\n{body}")
+
+        sections.append(
+            "---\n_🤖 AI-generated · Not investment advice. Verify all data and "
+            "consult a licensed advisor before executing any trade._"
+        )
+        content = "\n\n".join(sections)
+        metadata = MessageMetadata(
+            symbol=symbols[0] if len(symbols) == 1 else None,
+            analysis_id=run_id,
+            analysis_type="portfolio",
+            raw_data={
+                "flow": source,
+                "run_id": run_id,
+                "symbols_analyzed": [r.symbol for r in results],
+                "decisions_count": len(proposals),
+                "total_equity": context.get("total_equity", 0),
+                "buying_power": context.get("buying_power", 0),
+            },
+        )
+        await msg_repo.create(
+            MessageCreate(
+                chat_id=chat_id,
+                role="assistant",
+                content=content,
+                source="llm",
+                metadata=metadata,
+            )
+        )
+    except Exception as exc:
+        logger.warning(
+            "portfolio_history_persist_failed",
+            run_id=run_id,
+            source=source,
+            error=str(exc),
+        )
+
+
 async def _research_and_assess(
     app: Any,
     settings: PortfolioSettings | None,
@@ -126,6 +245,22 @@ async def _research_and_assess(
     snapshot = await risk_service.capture(mongo, capture_symbols)
     context.update(risk_service.prompt_context(snapshot))
     run_id = current_run_id() or f"{source}_{uuid.uuid4().hex}"
+    progress_key = (
+        f"single_{symbols[0]}" if source == "single_symbol" and symbols else source
+    )
+    from ...services.portfolio_progress import portfolio_progress_hub
+
+    portfolio_progress_hub.start_run(progress_key, run_id, symbols)
+    portfolio_progress_hub.emit(
+        progress_key,
+        {
+            "type": "evidence_prepare",
+            "stage": "prepare",
+            "status": "running",
+            "label_zh": f"正在收集 {', '.join(symbols)} 的行情、财报与风险快照…",
+            "label_en": f"Collecting market, financial & risk snapshots for {', '.join(symbols)}…",
+        },
+    )
     from ...services.evidence import service as evidence_service
     from ...services.evidence.context import evidence_scope
 
@@ -152,16 +287,46 @@ async def _research_and_assess(
             pa = None
     if pa is not None:
         stubs = [_SymbolStub(symbol=s) for s in symbols]
+        use_deep = source in ("holdings", "single_symbol")
+        phase1_kwargs: dict[str, Any] = {
+            "positions": stubs if as_holdings else [],
+            "watchlist_items": [] if as_holdings else stubs,
+            "user_id": "local",
+            "dry_run": False,
+            "result_summary": summary,
+            "suppress_chat": True,
+        }
+        if use_deep:
+            phase1_kwargs["use_deep_research"] = True
+            phase1_kwargs["progress_key"] = progress_key
         with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
-            results = await pa._run_phase1_research(
-                positions=stubs if as_holdings else [],
-                watchlist_items=[] if as_holdings else stubs,
-                user_id="local",
-                dry_run=False,
-                result_summary=summary,
-                suppress_chat=True,
-            )
+            try:
+                results = await pa._run_phase1_research(**phase1_kwargs)
+            except TypeError:
+                phase1_kwargs.pop("use_deep_research", None)
+                phase1_kwargs.pop("progress_key", None)
+                results = await pa._run_phase1_research(**phase1_kwargs)
+        portfolio_progress_hub.emit(
+            progress_key,
+            {
+                "type": "consistency_gate",
+                "stage": "gate",
+                "status": "running",
+                "label_zh": "正在校验研报一致性与组合风险约束…",
+                "label_en": "Verifying research consistency and portfolio risk constraints…",
+            },
+        )
         await _apply_consistency_gate(results)
+    portfolio_progress_hub.emit(
+        progress_key,
+        {
+            "type": "archiving_report",
+            "stage": "archive",
+            "status": "running",
+            "label_zh": "正在汇总研报并归档至投资组合分析历史…",
+            "label_en": "Archiving full deep research report to Portfolio Analysis History…",
+        },
+    )
     # The absent-agent path never invokes _phase2_for_symbols or another model.
     research = {r.symbol: r.analysis_text for r in results}
     evidence = await evidence_service.dossiers(mongo, evidence_snapshots, research)
@@ -189,6 +354,7 @@ async def _research_and_assess(
             checked and canonical is not None and canonical.get("status") == "running"
         )
     proposals: list[dict[str, Any]] = []
+    phase2_stored_history = False
     if checked and pa is not None:
         with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
             decision_result, decisions = await pa._run_phase2_decisions(
@@ -199,7 +365,9 @@ async def _research_and_assess(
                 flow=source,
             )
         proposals = _trading_decisions_to_dicts(decisions)
-        if decision_result is None:
+        if decision_result is not None:
+            phase2_stored_history = True
+        else:
             for symbol in symbols:
                 quality[symbol]["decision_unavailable"] = True
     held = (
@@ -231,6 +399,22 @@ async def _research_and_assess(
         portfolio_risk=risk_review,
         evidence=evidence,
         strategy=strategy_result,
+    )
+    if results and not phase2_stored_history:
+        await _persist_portfolio_history_entry(
+            pa,
+            source=source,
+            run_id=run_id,
+            symbols=symbols,
+            results=results,
+            proposals=proposals,
+            context=context,
+            evidence_errors=list(evidence.errors or []),
+        )
+    portfolio_progress_hub.finish_run(
+        progress_key,
+        status="done",
+        message=f"Saved {written} assessment(s) and archived full report.",
     )
     return {
         "message": f"Stage A: saved {written} non-actionable research assessment(s). No trade recommendation is approved.",

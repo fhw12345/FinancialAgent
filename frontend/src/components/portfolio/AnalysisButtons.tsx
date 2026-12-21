@@ -12,8 +12,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
-import { Activity, AlertCircle, Briefcase, Sparkles } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  Briefcase,
+  Sparkles,
+} from "lucide-react";
 import { apiClient } from "../../services/api";
+import {
+  PortfolioProgressPanel,
+  type ProgressStep,
+} from "./PortfolioProgressPanel";
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 interface AnalysisRun {
   run_id: "holdings" | "picks";
@@ -82,9 +94,16 @@ function statusBadge(s: AnalysisRun["status"] | null) {
 interface Props {
   settingsReady: boolean;
   onRunComplete?: (run_id: "holdings" | "picks") => void;
+  /** Restrict which analysis card(s) to show so Portfolio focuses on v4-deep
+   *  holdings research while Market & Picks hosts lightweight v3 sector picks. */
+  mode?: "all" | "holdings" | "picks";
 }
 
-export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
+export function AnalysisButtons({
+  settingsReady,
+  onRunComplete,
+  mode = "all",
+}: Props) {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith("zh");
   const qc = useQueryClient();
@@ -153,6 +172,62 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
     picksStatusQ.data?.status === "pending" ||
     triggerPicks.isPending;
 
+  // Live SSE step stream for holdings v4-deep analysis + snapshot replay on reload
+  const [holdingsSteps, setHoldingsSteps] = useState<ProgressStep[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/holdings")
+      .then(({ data }) => {
+        if (!cancelled && Array.isArray(data?.events) && data.events.length > 0) {
+          setHoldingsSteps(data.events);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: snapshot replay is best-effort
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!holdingsRunning || typeof EventSource === "undefined") return;
+    const url = `${API_BASE_URL}/api/admin/portfolio/stream/holdings`;
+    const es = new EventSource(url);
+    es.onmessage = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data) as ProgressStep;
+        setHoldingsSteps((prev) => {
+          const key = `${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
+          if (
+            prev.some(
+              (p) =>
+                `${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
+                key,
+            )
+          ) {
+            return prev;
+          }
+          return [...prev.slice(-199), parsed];
+        });
+        if (parsed.type === "portfolio_done") {
+          es.close();
+          qc.invalidateQueries({ queryKey: ["analysis-status", "holdings"] });
+          qc.invalidateQueries({ queryKey: ["portfolio-chats"] });
+        }
+      } catch {
+        // Ignore malformed SSE keepalives
+      }
+    };
+    es.onerror = () => {
+      // EventSource auto-reconnects; polling fallback still tracks status
+    };
+    return () => {
+      es.close();
+    };
+  }, [holdingsRunning, qc]);
+
   const toggleSector = (s: string) => {
     setSelectedSectors((prev) =>
       prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
@@ -168,37 +243,61 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
     return "";
   }, [isZh, settingsReady]);
 
+  const showHoldings = mode === "all" || mode === "holdings";
+  const showPicks = mode === "all" || mode === "picks";
+
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4 mt-4">
-      <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
-        <Activity className="h-4 w-4" />
-        {isZh ? "AI 组合分析" : "AI Analysis"}
+    <div className="bg-white rounded-xl border border-slate-200 p-4 mt-4">
+      <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
+        <Activity className="h-4 w-4 text-slate-700" />
+        {mode === "holdings"
+          ? isZh
+            ? "AI 持仓深度辩论（v4-deep）"
+            : "AI Holdings Deep Research (v4-deep)"
+          : mode === "picks"
+            ? isZh
+              ? "今日行业精选推荐（轻量 v3 初筛）"
+              : "Today's Sector Picks (Fast v3 Screen)"
+            : isZh
+              ? "AI 组合分析"
+              : "AI Analysis"}
       </h3>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div
+        className={`grid grid-cols-1 ${
+          showHoldings && showPicks ? "lg:grid-cols-2" : ""
+        } gap-4`}
+      >
         {/* ---- Holdings ---- */}
-        <div className="border border-gray-200 rounded p-3">
+        {showHoldings && (
+        <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/40">
           <div className="flex items-center gap-2 mb-2">
-            <Briefcase className="h-4 w-4 text-gray-700" />
-            <h4 className="text-sm font-medium text-gray-900">
+            <Briefcase className="h-4 w-4 text-slate-700" />
+            <h4 className="text-sm font-semibold text-slate-900">
               {isZh ? "分析我的持仓" : "Analyze My Holdings"}
             </h4>
+            <span className="ml-auto inline-flex items-center rounded-md bg-violet-50 border border-violet-200/80 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-violet-700">
+              v4-deep
+            </span>
           </div>
-          <p className="text-xs text-gray-500 mb-3">
+          <p className="text-xs text-slate-500 mb-3">
             {isZh
-              ? "对现有持仓进行研究并记录风控评估（阶段 A 不会直接生成买卖指令）。"
-              : "Research existing positions and record safety assessments. Stage A does not approve BUY / SELL actions."}
+              ? "对现有持仓启动多专家并行调研 + 跨厂商多空辩论，完整研报自动归档至右侧投资组合分析历史。"
+              : "Runs multi-specialist parallel research + adversarial debate on current holdings; full reports archive to Portfolio Analysis History."}
           </p>
           <button
             data-testid="analyze-holdings"
             disabled={!settingsReady || holdingsRunning}
-            onClick={() => triggerHoldings.mutate()}
+            onClick={() => {
+              setHoldingsSteps([]);
+              triggerHoldings.mutate();
+            }}
             title={disabledTip}
-            className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
+            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 transition-colors"
           >
             {holdingsRunning
               ? isZh
-                ? "分析中…"
+                ? "深度分析中…"
                 : "Analyzing…"
               : isZh
                 ? "分析我的持仓"
@@ -208,26 +307,39 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
             <p
               data-testid="holdings-analysis-status"
               data-run-status={holdingsStatusQ.data.status}
-              className="mt-2 text-xs text-gray-600 flex items-center gap-2"
+              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
             >
               {statusBadge(holdingsStatusQ.data.status)}
               <span>{holdingsStatusQ.data.message ?? ""}</span>
             </p>
           )}
+          {(holdingsRunning || holdingsSteps.length > 0) && (
+            <PortfolioProgressPanel
+              steps={holdingsSteps}
+              running={holdingsRunning}
+              startedAt={holdingsStatusQ.data?.started_at}
+              isZh={isZh}
+            />
+          )}
         </div>
+        )}
 
         {/* ---- Picks ---- */}
-        <div className="border border-gray-200 rounded p-3">
+        {showPicks && (
+        <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/40">
           <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="h-4 w-4 text-gray-700" />
-            <h4 className="text-sm font-medium text-gray-900">
+            <Sparkles className="h-4 w-4 text-slate-700" />
+            <h4 className="text-sm font-semibold text-slate-900">
               {isZh ? "今日精选标的" : "Today's Picks"}
             </h4>
+            <span className="ml-auto inline-flex items-center rounded-md bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-sky-700">
+              v3 fast
+            </span>
           </div>
-          <p className="text-xs text-gray-500 mb-2">
+          <p className="text-xs text-slate-500 mb-2">
             {isZh
-              ? "从所选行业（标普 500 + 纳斯达克 100）中筛选研究标的；结果仅供参考评估。"
-              : "Research candidates from selected sectors (S&P 500 + Nasdaq 100). Results remain non-actionable until the required gates are integrated."}
+              ? "从所选美股行业（标普 500 + 纳斯达克 100）中快速初筛候选标的；看中标的后可在投研工作台开启 v4-deep 深度辩论。"
+              : "Fast v3 screening across selected US sectors (S&P 500 + Nasdaq 100). Open any candidate in Research Workbench for v4-deep debate."}
           </p>
 
           {sectorsQ.isLoading && (
@@ -277,12 +389,17 @@ export function AnalysisButtons({ settingsReady, onRunComplete }: Props) {
                 : `Today's Picks${selectedSectors.length ? ` (${selectedSectors.length} sector${selectedSectors.length > 1 ? "s" : ""})` : ""}`}
           </button>
           {picksStatusQ.data && (
-            <p className="mt-2 text-xs text-gray-600 flex items-center gap-2">
+            <p
+              data-testid="picks-analysis-status"
+              data-run-status={picksStatusQ.data.status}
+              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
+            >
               {statusBadge(picksStatusQ.data.status)}
               <span>{picksStatusQ.data.message ?? ""}</span>
             </p>
           )}
         </div>
+        )}
       </div>
 
       {(triggerHoldings.error || triggerPicks.error) && (
