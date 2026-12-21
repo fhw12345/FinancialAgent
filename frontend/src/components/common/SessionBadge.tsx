@@ -9,18 +9,20 @@
 
 import { useTranslation } from "react-i18next";
 
-export type Session = "pre" | "regular" | "post" | "closed";
+export type Session = "pre" | "regular" | "post" | "overnight" | "closed";
 
 interface SessionBadgeProps {
   session?: Session | null;
 }
 
-function styleFor(session: "pre" | "post" | "closed"): string {
+function styleFor(session: "pre" | "post" | "overnight" | "closed"): string {
   switch (session) {
     case "pre":
       return "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300";
     case "post":
       return "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300";
+    case "overnight":
+      return "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300";
     case "closed":
       return "bg-slate-200 text-slate-700 dark:bg-slate-700/40 dark:text-slate-300";
   }

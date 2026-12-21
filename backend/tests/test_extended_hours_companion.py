@@ -279,3 +279,207 @@ class TestEdgeCases:
         assert result is not None
         assert result[1] == "pre"  # pre is more recent
         assert result[0] == pytest.approx(214.80)
+
+    def test_prefers_fresh_overnight_print_over_older_post_market(self) -> None:
+        from src.services.data_manager.extended_quotes import (
+            select_best_extended_quote,
+        )
+
+        post_ts = NOW - timedelta(hours=12)
+        overnight_ts = NOW - timedelta(minutes=15)
+        info = {
+            "postMarketPrice": 141.77,
+            "postMarketTime": _epoch(post_ts),
+            "overnightMarketPrice": 143.18,
+            "overnightMarketTime": _epoch(overnight_ts),
+        }
+        result = select_best_extended_quote(
+            info,
+            primary_price=141.22,
+            now=NOW,
+        )
+        assert result is not None
+        price, session, pct, _asof = result
+        assert session == "overnight"
+        assert price == pytest.approx(143.18)
+        assert pct == pytest.approx((143.18 - 141.22) / 141.22 * 100.0)
+
+    def test_parses_cnbc_sunday_overnight_quote(self) -> None:
+        from src.services.data_manager.extended_quotes import (
+            parse_cnbc_extended_quote,
+        )
+
+        payload = {
+            "FormattedQuoteResult": {
+                "FormattedQuote": [
+                    {
+                        "symbol": "NVDA",
+                        "last": "141.22",
+                        "ExtendedMktQuote": {
+                            "type": "PRE_MKT",
+                            "last": "143.18",
+                            "last_time": "2026-12-20T23:58:49.063-0500",
+                        },
+                    }
+                ]
+            }
+        }
+        parsed = parse_cnbc_extended_quote(payload)
+        assert parsed["regularMarketPrice"] == pytest.approx(141.22)
+        assert parsed["overnightMarketPrice"] == pytest.approx(143.18)
+        assert isinstance(parsed["overnightMarketTime"], int)
+
+    def test_classify_extended_session_all_windows(self) -> None:
+        from zoneinfo import ZoneInfo
+
+        from src.services.data_manager.extended_quotes import (
+            classify_extended_session,
+        )
+
+        et = ZoneInfo("America/New_York")
+        # Sunday 20:05 ET → overnight
+        assert (
+            classify_extended_session(datetime(2026, 12, 20, 20, 5, tzinfo=et))
+            == "overnight"
+        )
+        # Monday 02:30 ET → overnight
+        assert (
+            classify_extended_session(datetime(2026, 12, 21, 2, 30, tzinfo=et))
+            == "overnight"
+        )
+        # Monday 04:15 ET → pre
+        assert (
+            classify_extended_session(datetime(2026, 12, 21, 4, 15, tzinfo=et)) == "pre"
+        )
+        # Monday 16:30 ET → post
+        assert (
+            classify_extended_session(datetime(2026, 12, 21, 16, 30, tzinfo=et))
+            == "post"
+        )
+        # Monday 20:10 ET → overnight
+        assert (
+            classify_extended_session(datetime(2026, 12, 21, 20, 10, tzinfo=et))
+            == "overnight"
+        )
+
+    @pytest.mark.asyncio
+    async def test_enrich_fixes_stale_friday_post_and_attaches_overnight(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from zoneinfo import ZoneInfo
+
+        from src.services.data_manager import extended_quotes
+        from src.services.data_manager.types import QuoteData
+
+        et = ZoneInfo("America/New_York")
+        sunday_night = datetime(2026, 12, 20, 23, 59, tzinfo=et).astimezone(UTC)
+        overnight_ts = int((sunday_night - timedelta(minutes=2)).timestamp())
+
+        async def _fake_cnbc(symbol: str, *, timeout: float = 4.0) -> dict:
+            return {
+                "regularMarketPrice": 92.32,
+                "overnightMarketPrice": 93.39,
+                "overnightMarketTime": overnight_ts,
+                "extendedSource": "cnbc",
+            }
+
+        monkeypatch.setattr(extended_quotes, "fetch_cnbc_extended_quote", _fake_cnbc)
+
+        # Simulate yfinance's stale Friday 19:59 ET bar mis-labeled as "post"
+        quote = QuoteData(
+            symbol="SNDK",
+            price=91.81,
+            open=90.0,
+            high=93.0,
+            low=89.5,
+            volume=1000,
+            latest_trading_day="2026-12-18",
+            previous_close=90.50,
+            change=1.31,
+            change_percent=1.45,
+            session="post",
+        )
+        enriched = await extended_quotes.enrich_quote_with_24h_sessions(
+            quote, now=sunday_night
+        )
+        assert enriched.session == "closed"
+        assert enriched.price == pytest.approx(92.32)
+        assert enriched.ext_hours_session == "overnight"
+        assert enriched.ext_hours_price == pytest.approx(93.39)
+        assert enriched.ext_hours_change_percent == pytest.approx(
+            (93.39 - 92.32) / 92.32 * 100.0
+        )
+
+    @pytest.mark.asyncio
+    async def test_enrich_promotes_active_pre_market_and_guards_regular(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from zoneinfo import ZoneInfo
+
+        from src.services.data_manager import extended_quotes
+        from src.services.data_manager.types import QuoteData
+
+        et = ZoneInfo("America/New_York")
+        mon_pre = datetime(2026, 12, 21, 7, 30, tzinfo=et).astimezone(UTC)
+        pre_ts = int((mon_pre - timedelta(minutes=3)).timestamp())
+
+        async def _fake_pre(symbol: str, *, timeout: float = 4.0) -> dict:
+            return {
+                "regularMarketPrice": 141.22,
+                "preMarketPrice": 144.10,
+                "preMarketTime": pre_ts,
+            }
+
+        monkeypatch.setattr(extended_quotes, "fetch_cnbc_extended_quote", _fake_pre)
+
+        quote = QuoteData(
+            symbol="NVDA",
+            price=141.22,
+            open=140.0,
+            high=142.0,
+            low=139.0,
+            volume=1000,
+            latest_trading_day="2026-12-18",
+            previous_close=141.22,
+            change=0.0,
+            change_percent=0.0,
+            session="closed",
+        )
+        enriched = await extended_quotes.enrich_quote_with_24h_sessions(
+            quote, now=mon_pre
+        )
+        assert enriched.session == "pre"
+        assert enriched.price == pytest.approx(144.10)
+
+        # During regular trading hours, an overnight print should NOT overwrite or attach
+        mon_reg = datetime(2026, 12, 21, 11, 0, tzinfo=et).astimezone(UTC)
+
+        async def _fake_old_overnight(symbol: str, *, timeout: float = 4.0) -> dict:
+            return {
+                "regularMarketPrice": 145.00,
+                "overnightMarketPrice": 143.18,
+                "overnightMarketTime": int((mon_reg - timedelta(hours=7)).timestamp()),
+            }
+
+        monkeypatch.setattr(
+            extended_quotes, "fetch_cnbc_extended_quote", _fake_old_overnight
+        )
+        reg_quote = QuoteData(
+            symbol="NVDA",
+            price=145.50,
+            open=144.0,
+            high=146.0,
+            low=143.5,
+            volume=50000,
+            latest_trading_day="2026-12-21",
+            previous_close=141.22,
+            change=4.28,
+            change_percent=3.03,
+            session="regular",
+        )
+        enriched_reg = await extended_quotes.enrich_quote_with_24h_sessions(
+            reg_quote, now=mon_reg
+        )
+        assert enriched_reg.session == "regular"
+        assert enriched_reg.price == pytest.approx(145.50)
+        assert enriched_reg.ext_hours_price is None

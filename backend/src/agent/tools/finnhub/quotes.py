@@ -45,6 +45,11 @@ def create_finnhub_quote_tool(data_manager: object) -> list[typing.Any]:
         """
         try:
             q = await data_manager.get_quote(symbol)  # type: ignore[attr-defined]
+            from ....services.data_manager.extended_quotes import (
+                enrich_quote_with_24h_sessions,
+            )
+
+            await enrich_quote_with_24h_sessions(q)
         except Exception as e:
             logger.warning("finnhub_quote_tool_failed", symbol=symbol, error=str(e))
             return f"Failed to fetch quote for {symbol}: {e}"
@@ -63,8 +68,13 @@ def create_finnhub_quote_tool(data_manager: object) -> list[typing.Any]:
         ext_session = getattr(q, "ext_hours_session", None)
         ext_pct = getattr(q, "ext_hours_change_percent", None)
         ext_line = ""
-        if ext_price is not None and ext_session in ("pre", "post"):
-            label = "After-hours" if ext_session == "post" else "Pre-market"
+        if ext_price is not None and ext_session in ("pre", "post", "overnight"):
+            label_map = {
+                "pre": "Pre-market",
+                "post": "After-hours",
+                "overnight": "Overnight (24h)",
+            }
+            label = label_map[ext_session]
             pct_str = f" ({ext_pct:+.2f}%)" if isinstance(ext_pct, int | float) else ""
             ext_line = f"{label}: ${ext_price:.2f}{pct_str} vs primary print\n"
         body = (

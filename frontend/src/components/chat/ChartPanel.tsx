@@ -14,6 +14,8 @@ import { useTranslation } from "react-i18next";
 import { SymbolSearch } from "../SymbolSearch";
 import { TradingChart } from "../TradingChart";
 import { DateRangePicker } from "../chart/DateRangePicker";
+import { ExtHoursLine } from "../common/ExtHoursLine";
+import { SessionBadge } from "../common/SessionBadge";
 import { marketService, PriceDataError } from "../../services/market";
 import {
   BarChart3,
@@ -182,11 +184,26 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
             </div>
             {currentSymbol && displayPrice && (
               <div className="text-right font-mono tabular-nums">
-                <div className="text-xl font-extrabold text-slate-950 tracking-tight leading-none">
-                  ${displayPrice.toFixed(2)}
+                <div className="flex items-center justify-end gap-1.5">
+                  <SessionBadge session={quoteQuery.data?.session ?? null} />
+                  <div className="text-xl font-extrabold text-slate-950 tracking-tight leading-none">
+                    ${displayPrice.toFixed(2)}
+                  </div>
                 </div>
+                {quoteQuery.data?.ext_hours_price != null &&
+                  quoteQuery.data?.ext_hours_session && (
+                    <div className="mt-1">
+                      <ExtHoursLine
+                        price={quoteQuery.data.ext_hours_price}
+                        session={quoteQuery.data.ext_hours_session}
+                        changePercent={
+                          quoteQuery.data.ext_hours_change_percent ?? null
+                        }
+                      />
+                    </div>
+                  )}
                 {priceTimestamp && (
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-[11px] text-slate-400 mt-0.5">
                     {priceTimestamp}
                   </div>
                 )}

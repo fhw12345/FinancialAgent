@@ -215,6 +215,7 @@
   "session": {
     "pre": "Pre-Market",
     "post": "After-Hours",
+    "overnight": "Overnight",
     "closed": "Closed"
   }
 }

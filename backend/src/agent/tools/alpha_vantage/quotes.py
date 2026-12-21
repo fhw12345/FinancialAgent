@@ -96,6 +96,11 @@ def create_quote_tools(
             asof_dt: datetime | None = None
             if data_manager is not None:
                 qd = await data_manager.get_quote(symbol)
+                from ....services.data_manager.extended_quotes import (
+                    enrich_quote_with_24h_sessions,
+                )
+
+                await enrich_quote_with_24h_sessions(qd)
                 quote_data = {
                     "symbol": qd.symbol,
                     "price": qd.price,
@@ -181,8 +186,13 @@ def create_quote_tools(
             ext_price = quote_data.get("ext_hours_price")
             ext_session = quote_data.get("ext_hours_session")
             ext_pct = quote_data.get("ext_hours_change_percent")
-            if ext_price is not None and ext_session in ("pre", "post"):
-                label = "After-hours" if ext_session == "post" else "Pre-market"
+            if ext_price is not None and ext_session in ("pre", "post", "overnight"):
+                label_map = {
+                    "pre": "Pre-market",
+                    "post": "After-hours",
+                    "overnight": "Overnight (24h)",
+                }
+                label = label_map[ext_session]
                 pct_str = (
                     f" ({ext_pct:+.2f}%)" if isinstance(ext_pct, int | float) else ""
                 )

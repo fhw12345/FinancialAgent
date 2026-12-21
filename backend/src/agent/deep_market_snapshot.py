@@ -59,7 +59,14 @@ class AuthoritativeMarketSnapshot:
         if self.previous_close is not None:
             lines.append(f"- Previous Close: ${self.previous_close:,.2f}")
         if self.ext_hours_price is not None:
-            ext_lbl = self.ext_hours_session or "extended"
+            ext_lbl_map = {
+                "pre": "pre-market",
+                "post": "after-hours",
+                "overnight": "overnight (24h)",
+            }
+            ext_lbl = ext_lbl_map.get(
+                self.ext_hours_session or "", self.ext_hours_session or "extended"
+            )
             lines.append(
                 f"- Extended-Hours Print ({ext_lbl}): ${self.ext_hours_price:,.2f} "
                 "(indicative only; anchor multiples to Reference Price unless noted)"
@@ -115,6 +122,11 @@ async def build_authoritative_snapshot(
     if data_manager is not None:
         try:
             quote_obj = await data_manager.get_quote(clean_symbol)
+            from ..services.data_manager.extended_quotes import (
+                enrich_quote_with_24h_sessions,
+            )
+
+            await enrich_quote_with_24h_sessions(quote_obj)
         except Exception as exc:
             logger.debug(
                 "deep_snapshot_quote_failed",

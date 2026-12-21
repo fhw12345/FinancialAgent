@@ -69,7 +69,7 @@ class Holding(BaseModel):
     )
     ext_hours_session: str | None = Field(
         None,
-        description='"pre" or "post" — which extended session the companion came from.',
+        description='"pre", "post", or "overnight" — which extended session the companion came from.',
     )
     ext_hours_change_percent: float | None = Field(
         None,

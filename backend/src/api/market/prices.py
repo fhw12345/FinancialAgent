@@ -9,7 +9,7 @@ from functools import lru_cache
 
 import pandas as pd
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ...core.config import Settings
@@ -88,6 +88,26 @@ class QuoteResponse(BaseModel):
     )
     next_close: str | None = Field(
         default=None, description="Next market close time (ISO format)"
+    )
+    session: str | None = Field(
+        default=None,
+        description='Trading session for primary price: "pre" | "regular" | "post" | "closed"',
+    )
+    ext_hours_price: float | None = Field(
+        default=None,
+        description="Extended-hours / 24h overnight companion price (pre / post / overnight)",
+    )
+    ext_hours_session: str | None = Field(
+        default=None,
+        description='Session of extended-hours companion: "pre" | "post" | "overnight"',
+    )
+    ext_hours_change_percent: float | None = Field(
+        default=None,
+        description="Percent change of extended-hours companion vs primary price",
+    )
+    ext_hours_asof: str | None = Field(
+        default=None,
+        description="ISO timestamp (UTC) of extended-hours companion print",
     )
     timestamp: str = Field(..., description="Current timestamp (ISO format)")
 
@@ -271,14 +291,13 @@ async def get_price_data(
 @router.get("/quote/{symbol}")
 async def get_quote(
     symbol: str,
+    request: Request,
     service: AlphaVantageMarketDataService = Depends(get_market_service),
     redis: RedisCache = Depends(get_redis),
 ) -> QuoteResponse:
     """
-    Get real-time quote for a symbol using GLOBAL_QUOTE.
-
-    Returns the latest price, volume, and change information.
-    Note: Uses 15-minute delayed data with premium API key.
+    Get real-time quote for a symbol including pre-market, after-hours, and
+    24-hour overnight (Blue Ocean ATS) extended-hours companion pricing.
     """
     try:
         symbol = symbol.upper().strip()
@@ -288,28 +307,57 @@ async def get_quote(
         logger.info("Quote request", symbol=symbol)
 
         # Check cache first
-        cache_key = f"quote:{symbol}"
+        cache_key = f"quote:v2:{symbol}"
         cached_data = await redis.get(cache_key)
         if cached_data:
             logger.info("Quote cache hit", symbol=symbol)
             return QuoteResponse(**cached_data)
 
-        # Fetch from Alpha Vantage
-        quote_data = await service.get_quote(symbol)
+        dm = getattr(getattr(request, "app", None), "state", None)
+        data_manager = getattr(dm, "data_manager", None) if dm is not None else None
 
-        response = QuoteResponse(
-            symbol=quote_data.get("symbol", symbol),
-            price=float(quote_data.get("price", 0)),
-            open=float(quote_data.get("open", 0)),
-            high=float(quote_data.get("high", 0)),
-            low=float(quote_data.get("low", 0)),
-            volume=int(quote_data.get("volume", 0)),
-            latest_trading_day=quote_data.get("latest_trading_day", ""),
-            previous_close=float(quote_data.get("previous_close", 0)),
-            change=float(quote_data.get("change", 0)),
-            change_percent=quote_data.get("change_percent", "0%"),
-            timestamp=datetime.now(UTC).isoformat(),
-        )
+        if data_manager is not None:
+            from ...services.data_manager.extended_quotes import (
+                enrich_quote_with_24h_sessions,
+            )
+
+            q = await data_manager.get_quote(symbol)
+            await enrich_quote_with_24h_sessions(q, redis_cache=redis)
+            ext_asof = getattr(q, "ext_hours_asof", None)
+            response = QuoteResponse(
+                symbol=q.symbol,
+                price=float(q.price),
+                open=float(q.open),
+                high=float(q.high),
+                low=float(q.low),
+                volume=int(q.volume),
+                latest_trading_day=q.latest_trading_day or "",
+                previous_close=float(q.previous_close),
+                change=float(q.change),
+                change_percent=f"{float(q.change_percent):+.2f}%",
+                session=getattr(q, "session", None),
+                ext_hours_price=getattr(q, "ext_hours_price", None),
+                ext_hours_session=getattr(q, "ext_hours_session", None),
+                ext_hours_change_percent=getattr(q, "ext_hours_change_percent", None),
+                ext_hours_asof=ext_asof.isoformat() if ext_asof else None,
+                timestamp=datetime.now(UTC).isoformat(),
+            )
+        else:
+            # Fallback to Alpha Vantage when DataManager is not wired (unit tests)
+            quote_data = await service.get_quote(symbol)
+            response = QuoteResponse(
+                symbol=quote_data.get("symbol", symbol),
+                price=float(quote_data.get("price", 0)),
+                open=float(quote_data.get("open", 0)),
+                high=float(quote_data.get("high", 0)),
+                low=float(quote_data.get("low", 0)),
+                volume=int(quote_data.get("volume", 0)),
+                latest_trading_day=quote_data.get("latest_trading_day", ""),
+                previous_close=float(quote_data.get("previous_close", 0)),
+                change=float(quote_data.get("change", 0)),
+                change_percent=quote_data.get("change_percent", "0%"),
+                timestamp=datetime.now(UTC).isoformat(),
+            )
 
         # Cache for 60 seconds (quote data is frequently updated)
         await redis.set(cache_key, response.model_dump(), ttl_seconds=60)

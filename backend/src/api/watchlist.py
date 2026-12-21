@@ -73,6 +73,15 @@ async def _enrich_with_live_quote(
             quote = await asyncio.wait_for(
                 dm.get_quote(it.symbol), timeout=_QUOTE_TIMEOUT_SECONDS
             )
+            from ..services.data_manager.extended_quotes import (
+                enrich_quote_with_24h_sessions,
+            )
+
+            redis = getattr(request.app.state, "redis_cache", None)
+            await asyncio.wait_for(
+                enrich_quote_with_24h_sessions(quote, redis_cache=redis),
+                timeout=_QUOTE_TIMEOUT_SECONDS,
+            )
             price = float(getattr(quote, "price", 0) or 0)
             if price <= 0:
                 return
