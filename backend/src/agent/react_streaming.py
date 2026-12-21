@@ -119,13 +119,14 @@ async def run_react_agent_streaming(
     additional_callbacks: list[typing.Any] | None = None,
     langfuse_handler: Any | None = None,
     on_token: Callable[[str], Any] | None = None,
+    on_stage: Callable[[str], Any] | None = None,
     needs_tools_check: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Execute a compiled LangGraph ReAct graph with real-time token streaming.
 
     Streams natural-language tokens from non-tool-call LLM chunks to ``on_token``
-    while buffering any trailing ``[chat_title: ...]`` tag so internal title
-    directives never leak to the client.
+    while emitting live stage transitions to ``on_stage`` and buffering any
+    trailing ``[chat_title: ...]`` tag so internal title directives never leak.
     """
     trace_id = f"trace_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
     agent_start_time = time.perf_counter()
@@ -150,11 +151,21 @@ async def run_react_agent_streaming(
     streamed_any_token = False
     final_messages: list[BaseMessage] = []
     streamed_text_parts: list[str] = []
+    active_llm_run_id: str | None = None
+    has_completed_tools = False
+    writing_stage_emitted = False
+
+    def _emit_stage(stage: str) -> None:
+        if on_stage is not None:
+            on_stage(stage)
 
     def _emit_token(text: str) -> None:
-        nonlocal streamed_any_token
+        nonlocal streamed_any_token, writing_stage_emitted
         if not text:
             return
+        if not writing_stage_emitted:
+            writing_stage_emitted = True
+            _emit_stage("writing")
         streamed_any_token = True
         if on_token is not None:
             on_token(text)
@@ -185,7 +196,26 @@ async def run_react_agent_streaming(
             version="v2",
         ):
             ev_type = event.get("event")
-            if ev_type == "on_chat_model_stream":
+            if ev_type == "on_chat_model_start":
+                # Only track the outermost chat model run (ignore any nested
+                # delegate runs so tokens can never be double-emitted).
+                if active_llm_run_id is None:
+                    active_llm_run_id = str(event.get("run_id") or "")
+                    _emit_stage("synthesizing" if has_completed_tools else "planning")
+            elif ev_type == "on_chat_model_end":
+                if (
+                    active_llm_run_id
+                    and str(event.get("run_id") or "") == active_llm_run_id
+                ):
+                    active_llm_run_id = None
+            elif ev_type == "on_tool_start":
+                _emit_stage("fetching_data")
+            elif ev_type == "on_tool_end":
+                has_completed_tools = True
+            elif ev_type == "on_chat_model_stream":
+                ev_run_id = str(event.get("run_id") or "")
+                if active_llm_run_id and ev_run_id and ev_run_id != active_llm_run_id:
+                    continue
                 chunk = (event.get("data") or {}).get("chunk")
                 if chunk is None:
                     continue

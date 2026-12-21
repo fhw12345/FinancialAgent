@@ -191,6 +191,50 @@ TOOL_DISPLAY_NAMES: dict[str, dict[str, str]] = {
         "zh-CN": "盈利超预期历史",
         "en": "Earnings Surprises",
     },
+    "get_sec_filings_and_facts": {
+        "zh-CN": "SEC 官方财报 (10-K/10-Q)",
+        "en": "SEC Filings & XBRL Facts",
+    },
+    "get_sec_insider_form4": {
+        "zh-CN": "SEC 高管内部交易 (Form 4)",
+        "en": "SEC Form 4 Insider Trades",
+    },
+    "compute_valuation_model": {
+        "zh-CN": "确定性估值模型",
+        "en": "Deterministic Valuation Model",
+    },
+    "get_analyst_consensus_and_positioning": {
+        "zh-CN": "华尔街分析师共识与做空比例",
+        "en": "Analyst Consensus & Short Interest",
+    },
+    "get_options_positioning": {
+        "zh-CN": "期权定位 (IV / Max Pain / PCR)",
+        "en": "Options Positioning (IV / Max Pain / PCR)",
+    },
+    "get_put_call_ratio": {
+        "zh-CN": "期权看跌/看涨比 (PCR)",
+        "en": "Options Put/Call Ratio",
+    },
+    "get_macro_regime": {
+        "zh-CN": "美国宏观利率与流动性",
+        "en": "US Macro & Liquidity Regime",
+    },
+    "finnhub_quote": {
+        "zh-CN": "实时报价",
+        "en": "Live Quote",
+    },
+    "finnhub_news": {
+        "zh-CN": "最新个股新闻",
+        "en": "Latest Company News",
+    },
+    "finnhub_insider_trades": {
+        "zh-CN": "内部交易动态",
+        "en": "Insider Trades",
+    },
+    "get_etf_holdings": {
+        "zh-CN": "ETF 持仓结构",
+        "en": "ETF Holdings",
+    },
 }
 
 

@@ -260,6 +260,19 @@ class ToolExecutionCallback(AsyncCallbackHandler):
             "get_peer_comparison": "⚖️",
             "get_cash_flow": "💵",
             "get_balance_sheet": "📋",
+            "get_sec_filings_and_facts": "🏛️",
+            "get_sec_insider_form4": "👤",
+            "compute_valuation_model": "🧮",
+            "get_analyst_consensus_and_positioning": "🎯",
+            "get_options_positioning": "📊",
+            "get_put_call_ratio": "⚖️",
+            "get_macro_regime": "🌐",
+            "finnhub_quote": "💹",
+            "finnhub_news": "📰",
+            "finnhub_insider_trades": "👤",
+            "get_stock_quote": "💹",
+            "get_company_earnings": "💰",
+            "get_insider_activity": "👤",
         }
 
         # Get localized display name

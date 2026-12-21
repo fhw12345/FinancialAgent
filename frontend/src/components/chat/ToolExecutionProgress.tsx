@@ -9,7 +9,6 @@
  */
 
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 export interface ToolExecutionProgressProps {
   toolName: string;
@@ -28,11 +27,9 @@ export function ToolExecutionProgress({
   icon,
   status,
   symbol,
-  output,
   error,
   durationMs,
 }: ToolExecutionProgressProps) {
-  const { t } = useTranslation(["chat", "common"]);
   const isRunning = status === "running";
   const isSuccess = status === "success";
   const isCancelled = status === "cancelled";
@@ -71,14 +68,14 @@ export function ToolExecutionProgress({
       className={`rounded-lg border ${borderColor} ${bgColor} overflow-hidden transition-all duration-200 mb-2`}
     >
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="flex items-center gap-2.5 px-3.5 py-2">
         {/* Tool Icon */}
-        <span className="text-xl flex-shrink-0" aria-label="Tool icon">
+        <span className="text-base flex-shrink-0" aria-label="Tool icon">
           {icon}
         </span>
 
         {/* Tool Name */}
-        <span className="font-semibold text-gray-900 dark:text-gray-100 flex-shrink-0">
+        <span className="text-sm font-medium text-gray-900 dark:text-gray-100 flex-shrink-0">
           {displayName}
         </span>
 
@@ -91,14 +88,14 @@ export function ToolExecutionProgress({
 
         {/* Status Icon */}
         <StatusIcon
-          className={`w-5 h-5 ${statusColor} flex-shrink-0 ml-auto ${
+          className={`w-4 h-4 ${statusColor} flex-shrink-0 ml-auto ${
             status === "running" ? "animate-spin" : ""
           }`}
         />
 
         {/* Duration (if completed) */}
         {formattedDuration && (
-          <span className="text-sm text-gray-500 dark:text-gray-400 flex-shrink-0">
+          <span className="text-xs text-gray-500 dark:text-gray-400 flex-shrink-0">
             {formattedDuration}
           </span>
         )}
@@ -106,7 +103,7 @@ export function ToolExecutionProgress({
 
       {/* Progress Bar (only for running status) */}
       {status === "running" && (
-        <div className="px-4 pb-3">
+        <div className="px-3.5 pb-2.5">
           <div className="h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
             <div
               className="h-full bg-blue-500 dark:bg-blue-400 animate-pulse transition-all duration-300"
@@ -114,20 +111,6 @@ export function ToolExecutionProgress({
             />
           </div>
         </div>
-      )}
-
-      {/* Output Preview (collapsed, for success) */}
-      {status === "success" && output && (
-        <details className="border-t border-gray-200 dark:border-gray-700">
-          <summary className="px-4 py-2 cursor-pointer text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-            {t("chat:tools.viewResultPreview")}
-          </summary>
-          <div className="px-4 py-3 bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
-            <pre className="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap font-mono overflow-x-auto">
-              {output}
-            </pre>
-          </div>
-        </details>
       )}
 
       {/* Error Message (for error status) */}

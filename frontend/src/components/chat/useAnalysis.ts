@@ -79,6 +79,9 @@ export const useAnalysis = (
   onStreamMode?: (event: ResponseStreamModeEvent) => void,
   onRunState?: (event: RunStateEvent) => void,
   onChatCreated?: (id: string) => void,
+  onThinkingStage?: (stage: string | null) => void,
+  onSymbolDetected?: (symbol: string) => void,
+  agentVersion: "auto" | "v4-deep" = "auto",
 ) => {
   const queryClient = useQueryClient();
   const abortActiveRef = useRef<(() => void) | null>(null);
@@ -126,6 +129,7 @@ export const useAnalysis = (
 
       // Local accumulator to avoid race conditions
       let accumulatedContent = "";
+      onThinkingStage?.("initializing");
 
       // Stream response using persistent MongoDB endpoint
       return new Promise<AnalysisMutationResult>((resolve, reject) => {
@@ -134,6 +138,9 @@ export const useAnalysis = (
           chatId || null,
           (chunk: string) => {
             // Accumulate content locally (SAFE - no race condition)
+            if (!accumulatedContent && chunk.trim()) {
+              onThinkingStage?.("writing");
+            }
             accumulatedContent += chunk;
 
             // Use flushSync to force immediate render of each chunk
@@ -163,6 +170,7 @@ export const useAnalysis = (
           (completedChatId: string) => {
             // Stream complete - use accumulated content (SAFE)
             abortActiveRef.current = null;
+            onThinkingStage?.(null);
             if (setChatId && !chatId) {
               setChatId(completedChatId);
             }
@@ -173,6 +181,7 @@ export const useAnalysis = (
           (error: string) => {
             // Error callback
             abortActiveRef.current = null;
+            onThinkingStage?.(null);
             if (activeRunStatusRef.current === "completed") {
               resolve({ type: "chat", content: accumulatedContent });
               return;
@@ -194,7 +203,12 @@ export const useAnalysis = (
           },
           // Tool event callbacks (agent mode v3 only)
           (event) => {
-            // Tool started - add tool progress message
+            // Tool started - update stage and auto-sync symbol if detected
+            onThinkingStage?.("fetching_data");
+            if (event.symbol) {
+              onSymbolDetected?.(event.symbol);
+            }
+            // Add tool progress message
             const toolProgressMessage = {
               role: "assistant" as const,
               content: "",
@@ -267,9 +281,12 @@ export const useAnalysis = (
           onDeepEvent,
           // LLM Configuration options
           {
-            agent_version: "auto",
+            agent_version: agentVersion,
             onRouteSelected,
             onStreamMode,
+            onThinkingStage: (stage: string) => {
+              onThinkingStage?.(stage);
+            },
             onRunState: (event: RunStateEvent) => {
               activeRunIdRef.current = event.run_id;
               activeRunStatusRef.current = event.status;
@@ -291,6 +308,7 @@ export const useAnalysis = (
             },
             onCancelled: () => {
               abortActiveRef.current = null;
+              onThinkingStage?.(null);
               if (
                 activeRunStatusRef.current === "completed" ||
                 activeRunStatusRef.current === "failed" ||

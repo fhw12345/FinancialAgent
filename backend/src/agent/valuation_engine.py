@@ -92,6 +92,7 @@ class DeterministicValuationSnapshot:
     earnings_growth: float | None = None
     gross_margin: float | None = None
     operating_margin: float | None = None
+    recent_split_note: str | None = None
     eps_basis_source: str = ""
     eps_sanity_note: str | None = None
     scenarios: tuple[ValuationScenario, ...] = ()
@@ -129,6 +130,8 @@ class DeterministicValuationSnapshot:
                 f"financials report in {self.financial_currency}; cross-currency "
                 "EV/FCF ratios are suppressed to prevent ADR distortion."
             )
+        if self.recent_split_note:
+            lines.append(f"- **Stock Split Guard**: {self.recent_split_note}")
         metrics_parts: list[str] = []
         if self.enterprise_value is not None:
             metrics_parts.append(f"EV: {_fmt_compact(self.enterprise_value)}")
@@ -183,6 +186,35 @@ class DeterministicValuationSnapshot:
         return "\n".join(lines)
 
 
+def _detect_recent_stock_split(
+    ticker: yf.Ticker,
+    *,
+    lookback_days: int = 180,
+) -> tuple[str, float] | None:
+    """Return (YYYY-MM-DD, ratio) if a stock split occurred within lookback_days."""
+    try:
+        splits = ticker.splits
+        if splits is None or len(splits) == 0:
+            return None
+        last_dt = splits.index[-1]
+        last_ratio = _safe_float(splits.iloc[-1])
+        if last_ratio is None or last_ratio <= 0 or last_ratio == 1.0:
+            return None
+        now_utc = datetime.now(UTC)
+        dt_py = (
+            last_dt.to_pydatetime() if hasattr(last_dt, "to_pydatetime") else last_dt
+        )
+        if dt_py.tzinfo is None:
+            dt_py = dt_py.replace(tzinfo=UTC)
+        else:
+            dt_py = dt_py.astimezone(UTC)
+        if (now_utc - dt_py).days <= lookback_days:
+            return dt_py.strftime("%Y-%m-%d"), last_ratio
+    except Exception:
+        return None
+    return None
+
+
 def compute_deterministic_valuation(
     symbol: str,
     *,
@@ -192,6 +224,7 @@ def compute_deterministic_valuation(
     base_multiple: float | None = None,
     bull_multiple: float | None = None,
     eps_override: float | None = None,
+    recent_split: tuple[str, float] | None = None,
 ) -> DeterministicValuationSnapshot | None:
     """Compute currency-guarded valuation ratios and 3-scenario targets in Python."""
     spot = _safe_float(price)
@@ -247,16 +280,47 @@ def compute_deterministic_valuation(
             nd_ebitda = net_debt / ebitda
 
     # Build deterministic 3-scenario valuation matrix anchored to Forward/TTM EPS,
-    # with an explicit sanity guard against extreme upstream Yahoo forwardEps outliers.
+    # with an explicit sanity guard against recent stock splits and extreme Yahoo outliers.
     override_val = _safe_float(eps_override)
     eps_basis_source = ""
     eps_sanity_note: str | None = None
+    recent_split_note: str | None = None
     eps_basis: float | None = None
     use_trailing_anchor = False
+
+    if recent_split is not None:
+        split_date, split_ratio = recent_split
+        ratio_label = (
+            f"{int(split_ratio)}:1"
+            if float(split_ratio).is_integer()
+            else f"{split_ratio:.2f}:1"
+        )
+        recent_split_note = (
+            f"{symbol.strip().upper()} executed a {ratio_label} stock split on "
+            f"{split_date}. Upstream Yahoo forwardEps / price targets and historical "
+            "SEC XBRL per-share EPS may mix pre-split and post-split bases — rely on "
+            "share-count-invariant metrics (Market Cap, EV/EBITDA, EV/Rev, FCF Yield) "
+            "and TTM split-adjusted EPS instead of unverified forward EPS."
+        )
 
     if override_val is not None and override_val > 0:
         eps_basis = override_val
         eps_basis_source = "Custom EPS Override"
+    elif (
+        recent_split is not None
+        and eps_ttm is not None
+        and eps_ttm > 0
+        and eps_fwd is not None
+        and (eps_fwd / eps_ttm > 1.5 or eps_fwd / eps_ttm < 0.65)
+    ):
+        eps_basis = eps_ttm
+        eps_basis_source = "TTM EPS (split-guarded)"
+        use_trailing_anchor = True
+        eps_sanity_note = (
+            f"Recent stock split detected and Yahoo forwardEps (${eps_fwd:,.2f}) "
+            f"diverges {eps_fwd / eps_ttm:.2f}x from TTM EPS (${eps_ttm:,.2f}); "
+            "anchored scenarios to split-adjusted TTM EPS to avoid split distortion."
+        )
     elif eps_fwd is not None and eps_fwd > 0:
         if eps_ttm is not None and eps_ttm > 0:
             fwd_ratio = eps_fwd / eps_ttm
@@ -295,8 +359,10 @@ def compute_deterministic_valuation(
         )
         if anchor_mult is None or anchor_mult <= 0:
             anchor_mult = 20.0
-        # Clamp default anchor multiple into a disciplined institutional range
-        clamped_base = min(max(anchor_mult, 8.0), 45.0)
+        # Allow low-multiple cyclicals (e.g. memory/commodities at 5-7x peak earnings)
+        # to anchor near their actual multiple rather than forcing an 8x floor that
+        # fabricates artificial +30% to +200% upside.
+        clamped_base = min(max(anchor_mult, 4.0), 45.0)
         b_mult = _safe_float(bear_multiple) or round(clamped_base * 0.80, 1)
         m_mult = _safe_float(base_multiple) or round(clamped_base * 1.00, 1)
         u_mult = _safe_float(bull_multiple) or round(clamped_base * 1.20, 1)
@@ -345,6 +411,7 @@ def compute_deterministic_valuation(
         earnings_growth=_safe_float(info.get("earningsGrowth")),
         gross_margin=_safe_float(info.get("grossMargins")),
         operating_margin=_safe_float(info.get("operatingMargins")),
+        recent_split_note=recent_split_note,
         eps_basis_source=eps_basis_source,
         eps_sanity_note=eps_sanity_note,
         scenarios=tuple(scenarios),
@@ -359,7 +426,9 @@ def _fetch_valuation_sync(
     eps_override: float | None = None,
 ) -> DeterministicValuationSnapshot | None:
     clean_symbol = symbol.strip().upper()
-    info = yf.Ticker(clean_symbol).info or {}
+    ticker = yf.Ticker(clean_symbol)
+    info = ticker.info or {}
+    recent_split = _detect_recent_stock_split(ticker)
     return compute_deterministic_valuation(
         clean_symbol,
         price=None,
@@ -368,6 +437,7 @@ def _fetch_valuation_sync(
         base_multiple=base_multiple,
         bull_multiple=bull_multiple,
         eps_override=eps_override,
+        recent_split=recent_split,
     )
 
 

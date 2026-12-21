@@ -84,6 +84,8 @@ export function isStreamEvent(value: unknown): value is StreamEvent {
         typeof value.run_id === "string" &&
         typeof value.duration_ms === "number"
       );
+    case "thinking":
+      return typeof value.stage === "string";
     case "tool_info":
       return (
         typeof value.tool_executions === "number" &&

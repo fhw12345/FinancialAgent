@@ -289,6 +289,10 @@ def format_sec_filings_and_facts_markdown(
 
     if quarterly_facts:
         lines.append("### Recent Quarterly XBRL Financials (10-Q Single Quarter)")
+        lines.append(
+            "_Note: 10-Q filings cover Q1–Q3 only (fiscal Q4 is embedded in the annual 10-K), "
+            "and historical Diluted EPS reflects the share count as originally reported before any subsequent stock splits._"
+        )
         lines.append("| Metric | Latest Q | Prior Q | 2Q Ago | 3Q Ago |")
         lines.append("| --- | ---: | ---: | ---: | ---: |")
         for metric, items in quarterly_facts.items():

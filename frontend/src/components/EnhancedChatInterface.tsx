@@ -7,18 +7,17 @@ import { useChatManager } from "./chat/useChatManager";
 import { useAnalysis, useButtonAnalysis } from "./chat/useAnalysis";
 import { ChatMessages } from "./chat/ChatMessages";
 import { ChatInput } from "./chat/ChatInput";
+import { ChatStatusBar } from "./chat/ChatStatusBar";
 import { ChartPanel } from "./chat/ChartPanel";
 import { ChatSidebar } from "./chat/ChatSidebar";
 import { useChatRestoration } from "../hooks/useChatRestoration";
 import { useUIStateSync } from "../hooks/useUIStateSync";
 import type { FibonacciMetadata } from "../utils/analysisMetadataExtractor";
-import { getRecordValue } from "../utils/safeRecord";
 import {
   calculateDateRangeForSymbol,
   getPeriodForInterval,
 } from "../utils/dateRangeCalculator";
 import type {
-  AgentFlow,
   DeepStreamEvent,
   ResponseStreamModeEvent,
   RunStateEvent,
@@ -31,35 +30,6 @@ import {
   mapDeepEventToAction,
 } from "./chat/deep";
 import { parseBackendMessage, replayDeepEvents } from "../utils/messageParser";
-
-function routeLabelKey(flow: AgentFlow): string {
-  if (flow === "v2") return "chat:routing.flows.v2";
-  if (flow === "v4-deep") return "chat:routing.flows.v4Deep";
-  return "chat:routing.flows.v3";
-}
-
-function routeBadgeClass(flow: AgentFlow): string {
-  if (flow === "v2") return "bg-purple-100 text-purple-800";
-  if (flow === "v4-deep") return "bg-amber-100 text-amber-800";
-  return "bg-blue-100 text-blue-800";
-}
-
-function routeReasonKey(reasonCode: string): string {
-  const keys: Record<string, string> = {
-    deep_financial_request: "chat:routing.reasons.deepFinancialRequest",
-    live_data_or_tool_request: "chat:routing.reasons.liveDataOrToolRequest",
-    selected_symbol_analysis: "chat:routing.reasons.selectedSymbolAnalysis",
-    explicit_symbol_analysis: "chat:routing.reasons.explicitSymbolAnalysis",
-    concept_explanation: "chat:routing.reasons.conceptExplanation",
-    classifier_v2: "chat:routing.reasons.classifier",
-    classifier_v3: "chat:routing.reasons.classifier",
-    classifier_v4_deep: "chat:routing.reasons.classifier",
-    classifier_error_fallback: "chat:routing.reasons.classifierFallback",
-    explicit_override: "chat:routing.reasons.explicitOverride",
-    restored_deep: "chat:routing.reasons.restoredDeep",
-  };
-  return getRecordValue(keys, reasonCode) ?? "chat:routing.reasons.default";
-}
 
 interface EnhancedChatInterfaceProps {
   initialSymbol?: string | null;
@@ -89,6 +59,8 @@ export function EnhancedChatInterface({
     ResponseStreamModeEvent["mode"] | null
   >(null);
   const [runInfo, setRunInfo] = useState<RunStateEvent | null>(null);
+  const [thinkingStage, setThinkingStage] = useState<string | null>(null);
+  const [isDeepMode, setIsDeepMode] = useState(false);
 
   const { state: deepState, dispatch: deepDispatch } = useDeepAccordionState();
 
@@ -118,6 +90,30 @@ export function EnhancedChatInterface({
   }, []);
   const handleRunState = useCallback((event: RunStateEvent) => {
     setRunInfo(event);
+    if (
+      event.status === "completed" ||
+      event.status === "failed" ||
+      event.status === "cancelled"
+    ) {
+      setThinkingStage(null);
+    }
+  }, []);
+  const handleThinkingStage = useCallback((stage: string | null) => {
+    setThinkingStage(stage);
+  }, []);
+  const handleSymbolDetected = useCallback((detectedSymbol: string) => {
+    const normalized = detectedSymbol.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9.-]{0,6}$/.test(normalized)) return;
+    if (latestUIStateRef.current.currentSymbol === normalized) return;
+    setCurrentSymbol(normalized);
+    setCurrentCompanyName("");
+    const dateRange = calculateDateRangeForSymbol(
+      { start: "", end: "" },
+      latestUIStateRef.current.selectedInterval,
+      normalized,
+    );
+    setDateRangeStart(dateRange.start);
+    setDateRangeEnd(dateRange.end);
   }, []);
 
   // Pagination state for loading older messages
@@ -259,6 +255,9 @@ export function EnhancedChatInterface({
     handleStreamMode,
     handleRunState,
     setCreatedChatId,
+    handleThinkingStage,
+    handleSymbolDetected,
+    isDeepMode ? "v4-deep" : "auto",
   );
 
   // Button analysis mutation for quick analysis buttons
@@ -387,6 +386,7 @@ export function EnhancedChatInterface({
     setRouteInfo(null);
     setResponseStreamMode(null);
     setRunInfo(null);
+    setThinkingStage("initializing");
     deepDispatch({ type: "RESET" });
     chatMutation.mutate(message);
     setMessage("");
@@ -413,6 +413,7 @@ export function EnhancedChatInterface({
       setChatId(selectedChatId);
       setResponseStreamMode(null);
       setRunInfo(null);
+      setThinkingStage(null);
       try {
         deepDispatch({ type: "RESET" });
 
@@ -491,6 +492,7 @@ export function EnhancedChatInterface({
     setRouteInfo(null);
     setResponseStreamMode(null);
     setRunInfo(null);
+    setThinkingStage(null);
   }, [setMessages, setChatId, deepDispatch]);
 
   const handleLoadMore = useCallback(async () => {
@@ -636,59 +638,23 @@ export function EnhancedChatInterface({
                   hasMore={hasMoreMessages}
                   isLoadingMore={isLoadingMore}
                   deepAccordion={deepAccordionElement}
+                  thinkingStage={thinkingStage}
                   onSymbolCandidateSelect={handleSymbolCandidateSelect}
                 />
 
-                {/* Automatic flow routing status */}
-                <div className="flex-shrink-0 px-4 py-2 border-t border-gray-100 bg-gray-50/50">
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="text-gray-600 font-medium">
-                      {t("chat:routing.label")}:
-                    </span>
-                    {routeInfo ? (
-                      <>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${routeBadgeClass(routeInfo.flow)}`}
-                        >
-                          {t(routeLabelKey(routeInfo.flow))}
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          {t(routeReasonKey(routeInfo.reason_code))}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-xs text-gray-500">
-                        {t("chat:routing.waiting")}
-                      </span>
-                    )}
-                    {responseStreamMode && (
-                      <span
-                        data-testid="response-stream-mode"
-                        data-stream-mode={responseStreamMode}
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          responseStreamMode === "model_tokens"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {responseStreamMode === "model_tokens"
-                          ? t("chat:streaming.modelTokens")
-                          : t("chat:streaming.buffered")}
-                      </span>
-                    )}
-                    {runInfo && (
-                      <span
-                        data-testid="run-state"
-                        data-run-id={runInfo.run_id}
-                        data-run-status={runInfo.status}
-                        className="rounded-full bg-slate-200 px-2.5 py-1 font-mono text-xs text-slate-700"
-                        title={runInfo.run_id}
-                      >
-                        {runInfo.status} · {runInfo.run_id.slice(-8)}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                {/* Automatic flow routing status & Deep Debate toggle */}
+                <ChatStatusBar
+                  routeInfo={routeInfo}
+                  responseStreamMode={responseStreamMode}
+                  runInfo={runInfo}
+                  isDeepMode={isDeepMode}
+                  onToggleDeepMode={() => setIsDeepMode((prev) => !prev)}
+                  disabled={
+                    isRestoringChat ||
+                    chatMutation.isPending ||
+                    buttonMutation.isPending
+                  }
+                />
 
                 <ChatInput
                   message={message}

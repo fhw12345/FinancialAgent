@@ -7,7 +7,11 @@ import { MessageSquare, Clock, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Chat } from "../../types/api";
 import { Translated } from "../Translated";
-import { formatDate, localizeTimestamps } from "../../utils/timeFormatter";
+import {
+  formatDate,
+  localizeTimestamps,
+  parseBackendTimestamp,
+} from "../../utils/timeFormatter";
 
 interface ChatListItemProps {
   chat: Chat;
@@ -37,18 +41,32 @@ export function ChatListItem({
       .replace(/^个股分析\s*·\s*/, "Stock Analysis · ");
   };
 
-  const localizeCardPreview = (raw: string): string => {
-    if (!isZh) return raw;
-    return raw.replace(/^(\d+)\s+analyses:\s*/i, "$1 项分析：");
+  const stripMarkdownForPreview = (raw: string): string => {
+    return raw
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      // Also strip truncated trailing markdown links such as `[闪迪季报](http...`
+      .replace(/\[([^\]]+)\]\([^)]*$/g, "$1")
+      .replace(/^\s*[-*_]{3,}\s*/gm, "")
+      .replace(/^\s*#+\s*/gm, "")
+      .replace(/[*_`~]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
   };
 
-  // Format timestamp
+  const localizeCardPreview = (raw: string): string => {
+    const cleaned = stripMarkdownForPreview(raw);
+    if (!isZh) return cleaned;
+    return cleaned.replace(/^(\d+)\s+analyses:\s*/i, "$1 项分析：");
+  };
+
+  // Format timestamp (treat naive ISO timestamps from MongoDB as UTC)
   const formatTime = (timestamp: string | null) => {
     if (!timestamp) return t("chat:sidebar.noMessages");
 
-    const date = new Date(timestamp);
+    const date = parseBackendTimestamp(timestamp);
+    if (!date) return t("chat:sidebar.noMessages");
     const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
+    const diffMs = Math.max(0, now.getTime() - date.getTime());
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
@@ -118,7 +136,17 @@ export function ChatListItem({
           >
             <Translated
               text={chat.title}
-              precomputed={chat.title_zh ?? null}
+              precomputed={
+                // Guard against stale "新建聊天" left from initial "New Chat"
+                // when chat.title has already been updated to a real title.
+                chat.title_zh &&
+                !(
+                  chat.title_zh === "新建聊天" &&
+                  chat.title.trim() !== "New Chat"
+                )
+                  ? chat.title_zh
+                  : null
+              }
               render={(translated) => localizeCardTitle(translated)}
             />
           </h3>

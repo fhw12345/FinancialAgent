@@ -16,7 +16,22 @@
   },
   "streaming": {
     "modelTokens": "模型实时流",
-    "buffered": "缓冲后响应"
+    "buffered": "缓冲后响应",
+    "stages": {
+      "initializing": "正在初始化分析任务...",
+      "planning": "正在规划分析步骤与工具调用...",
+      "fetching_data": "正在实时抓取市场与财报数据...",
+      "synthesizing": "正在综合多源数据进行分析...",
+      "writing": "正在实时生成分析结论..."
+    },
+    "runStatus": {
+      "queued": "排队中",
+      "running": "运行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "cancelled": "已取消"
+    },
+    "toolsProgress": "已完成 {{completed}}/{{total}} 个工具"
   },
   "message": {
     "you": "你",
@@ -198,10 +213,12 @@
       "conceptExplanation": "属于无需实时数据的概念解释",
       "classifier": "由轻量路由模型判断",
       "classifierFallback": "路由判断失败，使用安全的代理流程",
-      "explicitOverride": "调试请求指定了处理流程",
+      "explicitOverride": "已手动开启深度辩论模式",
       "restoredDeep": "从历史记录恢复深度分析",
       "default": "根据问题内容自动选择"
-    }
+    },
+    "deepToggle": "深度辩论",
+    "deepToggleTooltip": "开启后将启动多智能体并行研究 + 跨厂商多空辩论验证（v4-deep），关闭则由系统自动路由"
   },
   "welcome": {
     "title": "🎯 欢迎使用 Financial Agent",

@@ -81,6 +81,17 @@ describe("timeFormatter", () => {
       });
       expect(result).toContain("12:00");
     });
+
+    it("treats naive UTC ISO timestamps from MongoDB as UTC (+8h in zh-CN)", () => {
+      // MongoDB serializes naive UTC datetimes without trailing 'Z'
+      const naiveUtc = "2026-12-21T03:37:15.175000";
+      const result = formatTime(naiveUtc, "zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+      expect(result).toContain("11:37");
+    });
   });
 
   describe("localizeTimestamps", () => {

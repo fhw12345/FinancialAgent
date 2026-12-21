@@ -14,7 +14,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool
 from pydantic import Field
 
@@ -184,11 +184,14 @@ class RoutedChatModel(BaseChatModel):
         target = self._resolve_target(messages)
         self._verify_generation(target)
         delegate = self._prepare_delegate(target, kwargs)
+        # Suppress nested callback propagation to the inner delegate so
+        # LangGraph astream_events only observes the outer RoutedChatModel.
+        inner_config: RunnableConfig = {"callbacks": []}
 
         async def _invoke() -> Any:
             if stop:
-                return await delegate.ainvoke(messages, stop=stop)
-            return await delegate.ainvoke(messages)
+                return await delegate.ainvoke(messages, config=inner_config, stop=stop)
+            return await delegate.ainvoke(messages, config=inner_config)
 
         ai_message = await retry_transient_async(
             _invoke,
@@ -217,10 +220,13 @@ class RoutedChatModel(BaseChatModel):
         target = self._resolve_target(messages)
         self._verify_generation(target)
         delegate = self._prepare_delegate(target, kwargs)
+        # Isolate inner delegate callbacks so LangChain/LangGraph astream_events
+        # never emits duplicate on_chat_model_stream chunks for the same token.
+        inner_config: RunnableConfig = {"callbacks": []}
         stream_iter = (
-            delegate.astream(messages, stop=stop)
+            delegate.astream(messages, config=inner_config, stop=stop)
             if stop
-            else delegate.astream(messages)
+            else delegate.astream(messages, config=inner_config)
         )
         stamped = False
         async for chunk in stream_iter:

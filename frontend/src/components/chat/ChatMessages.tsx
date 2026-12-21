@@ -12,7 +12,10 @@ import { Loader2 } from "lucide-react";
 import type { ChatMessage, SymbolCandidate } from "../../types/api";
 import { ToolMessageWrapper } from "./ToolMessageWrapper";
 import { useTranslated } from "../../hooks/useTranslated";
-import { ToolExecutionProgress } from "./ToolExecutionProgress";
+import {
+  AnalysisStepsPanel,
+  type AnalysisStepItem,
+} from "./AnalysisStepsPanel";
 import { formatTime, localizeTimestamps } from "../../utils/timeFormatter";
 import { SymbolClarificationCard } from "./SymbolClarificationCard";
 import { RunEvidence } from "./RunEvidence";
@@ -26,6 +29,7 @@ interface ChatMessagesProps {
   isLoadingMore?: boolean;
   sortOrder?: "newest" | "oldest"; // Optional: sort messages by timestamp
   deepAccordion?: React.ReactNode; // Deep agent accordion tree (v4-deep mode)
+  thinkingStage?: string | null; // Live streaming stage (initializing/planning/fetching_data/synthesizing/writing)
   onSymbolCandidateSelect?: (candidate: SymbolCandidate) => void;
 }
 
@@ -170,6 +174,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   isLoadingMore = false,
   sortOrder = "oldest", // Default to oldest first (chronological) for chat messages
   deepAccordion,
+  thinkingStage = null,
   onSymbolCandidateSelect,
 }) => {
   const { t, i18n } = useTranslation(["chat", "common"]);
@@ -237,19 +242,24 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     const isRestoringChat =
       lastScrolledUserMessageRef.current === null && messages.length > 1;
 
+    // Scroll inside the chat scroll container rather than calling scrollIntoView
+    // (scrollIntoView can scroll the outer document window behind the sticky header).
+    const scrollContainer =
+      messagesEndRef.current?.closest<HTMLElement>("[data-chat-scroll]");
+    const scrollToLastUser = () => {
+      const target = lastUserMessageRef.current;
+      if (!target || !scrollContainer) return;
+      const top = Math.max(0, target.offsetTop - 52);
+      scrollContainer.scrollTo({ top, behavior: "smooth" });
+    };
+
     if (isRestoringChat) {
       // On chat restoration: scroll to last USER message to see what was asked
-      lastUserMessageRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+      scrollToLastUser();
       lastScrolledUserMessageRef.current = userMessageId;
     } else if (lastScrolledUserMessageRef.current !== userMessageId) {
       // On new user message: scroll to show that message at the start
-      lastUserMessageRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+      scrollToLastUser();
       lastScrolledUserMessageRef.current = userMessageId;
     }
   }, [messages]);
@@ -319,6 +329,66 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
     return -1;
   }, [visibleMessages]);
 
+  // Group consecutive tool_progress messages into unified step-by-step analysis panels
+  type RenderEntry =
+    | { kind: "message"; msg: ChatMessage; index: number }
+    | {
+        kind: "steps";
+        key: string;
+        steps: AnalysisStepItem[];
+        isCurrentTurn: boolean;
+      };
+
+  const renderEntries = useMemo<RenderEntry[]>(() => {
+    const entries: RenderEntry[] = [];
+    let currentSteps: AnalysisStepItem[] = [];
+    let currentStepsKey = "";
+    let currentStepsAfterLastUser = false;
+
+    const flushSteps = () => {
+      if (currentSteps.length === 0) return;
+      entries.push({
+        kind: "steps",
+        key: currentStepsKey,
+        steps: currentSteps,
+        isCurrentTurn: currentStepsAfterLastUser,
+      });
+      currentSteps = [];
+      currentStepsKey = "";
+      currentStepsAfterLastUser = false;
+    };
+
+    visibleMessages.forEach((msg, index) => {
+      if (msg.role === "assistant" && msg.tool_progress) {
+        if (currentSteps.length === 0) {
+          currentStepsKey = `steps-${msg._id || `${msg.timestamp}-${index}`}`;
+          currentStepsAfterLastUser = lastUserIdx >= 0 && index > lastUserIdx;
+        }
+        currentSteps.push({
+          id: String(msg._id || `${msg.timestamp}-${index}`),
+          ...msg.tool_progress,
+        });
+      } else {
+        flushSteps();
+        entries.push({ kind: "message", msg, index });
+      }
+    });
+    flushSteps();
+    return entries;
+  }, [visibleMessages, lastUserIdx]);
+
+  // Check whether the current turn already has a steps panel or streaming answer text
+  const currentTurnHasSteps = useMemo(
+    () => renderEntries.some((e) => e.kind === "steps" && e.isCurrentTurn),
+    [renderEntries],
+  );
+  const currentTurnHasAnswer = useMemo(() => {
+    if (lastUserIdx < 0) return false;
+    return visibleMessages
+      .slice(lastUserIdx + 1)
+      .some((m) => m.role === "assistant" && !m.tool_progress && m.content.trim());
+  }, [visibleMessages, lastUserIdx]);
+
   return (
     <div
       data-chat-scroll
@@ -341,21 +411,31 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
         </div>
       )}
 
-      {visibleMessages.map((msg: ChatMessage, index: number) => {
+      {renderEntries.map((entry) => {
+        if (entry.kind === "steps") {
+          const isLiveTurn =
+            entry.isCurrentTurn && isAnalysisPending && !deepAccordion;
+          return (
+            <AnalysisStepsPanel
+              key={entry.key}
+              steps={entry.steps}
+              isActive={isLiveTurn}
+              thinkingStage={isLiveTurn ? thinkingStage : null}
+              hasStartedAnswer={
+                entry.isCurrentTurn ? currentTurnHasAnswer : true
+              }
+            />
+          );
+        }
+
+        const { msg, index } = entry;
         const isLastUserMessage = msg.role === "user" && index === lastUserIdx;
-
-        // Check if this is a tool progress message
-        const isToolProgress = msg.role === "assistant" && msg.tool_progress;
-
-        // Check if this is a tool message with tool_call metadata
         const isToolMessage = msg.role === "assistant" && msg.tool_call;
 
         return (
           <React.Fragment key={msg._id || `${msg.timestamp}-${msg.role}-${index}`}>
             <div ref={isLastUserMessage ? lastUserMessageRef : null}>
-              {isToolProgress && msg.tool_progress ? (
-                <ToolExecutionProgress {...msg.tool_progress} />
-              ) : isToolMessage && msg.tool_call ? (
+              {isToolMessage && msg.tool_call ? (
                 <ToolMessageWrapper
                   toolCall={msg.tool_call}
                   content={
@@ -383,26 +463,35 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
             ) : null}
             {/* Deep accordion appears right after the last user message */}
             {isLastUserMessage && deepAccordion}
+            {/* Initial step-by-step analysis panel before first tool call arrives */}
+            {isLastUserMessage &&
+              isAnalysisPending &&
+              !deepAccordion &&
+              !currentTurnHasSteps && (
+                <AnalysisStepsPanel
+                  steps={[]}
+                  isActive={true}
+                  thinkingStage={thinkingStage}
+                  hasStartedAnswer={currentTurnHasAnswer}
+                />
+              )}
           </React.Fragment>
         );
       })}
 
-      {/* Fallback: show accordion even if no user messages exist */}
+      {/* Fallback: show accordion or initial panel even if no user messages exist */}
       {lastUserIdx === -1 && deepAccordion}
-
-      {/* Loading indicator (hidden when deep accordion is visible) */}
-      {isAnalysisPending && !deepAccordion && (
-        <div className="flex justify-start">
-          <div className="w-full bg-white text-gray-900 px-4 py-3 rounded-lg border border-gray-200 shadow-sm">
-            <div className="flex items-center gap-3">
-              <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
-              <span className="text-sm font-medium">
-                {t("chat:message.analyzing")}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      {lastUserIdx === -1 &&
+        isAnalysisPending &&
+        !deepAccordion &&
+        !currentTurnHasSteps && (
+          <AnalysisStepsPanel
+            steps={[]}
+            isActive={true}
+            thinkingStage={thinkingStage}
+            hasStartedAnswer={currentTurnHasAnswer}
+          />
+        )}
 
       {/* Invisible scroll target for bottom */}
       <div ref={messagesEndRef} />

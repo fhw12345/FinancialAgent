@@ -16,7 +16,22 @@
   },
   "streaming": {
     "modelTokens": "Live model stream",
-    "buffered": "Buffered response"
+    "buffered": "Buffered response",
+    "stages": {
+      "initializing": "Initializing analysis...",
+      "planning": "Planning analysis steps and tools...",
+      "fetching_data": "Fetching live market & filing data...",
+      "synthesizing": "Synthesizing multi-source findings...",
+      "writing": "Streaming final analysis..."
+    },
+    "runStatus": {
+      "queued": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "toolsProgress": "{{completed}}/{{total}} tools finished"
   },
   "message": {
     "you": "You",
@@ -198,10 +213,12 @@
       "conceptExplanation": "This is a conceptual question that does not require live data",
       "classifier": "Selected by the lightweight routing model",
       "classifierFallback": "Routing classification failed; using the safe Agent flow",
-      "explicitOverride": "A debugging request explicitly selected the flow",
+      "explicitOverride": "Deep Debate mode enabled manually",
       "restoredDeep": "Restored from a previous deep-analysis result",
       "default": "Selected automatically from the request"
-    }
+    },
+    "deepToggle": "Deep Debate",
+    "deepToggleTooltip": "Force multi-agent parallel research + cross-vendor adversarial debate (v4-deep); off uses automatic routing"
   },
   "welcome": {
     "title": "🎯 Welcome to Financial Agent",
