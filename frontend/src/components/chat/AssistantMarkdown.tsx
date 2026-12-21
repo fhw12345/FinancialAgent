@@ -6,7 +6,7 @@ import { formatReadableMath } from "./mathFormatting";
 
 /** Strip machine-only evidence audit envelopes (`<claims-json>...</claims-json>`)
  *  that belong in the structured dossier backend, never in user-facing Markdown. */
-export function stripInternalReportMarkup(content: string): string {
+function stripInternalReportMarkup(content: string): string {
   return content
     .replace(/<claims-json>[\s\S]*?<\/claims-json>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
