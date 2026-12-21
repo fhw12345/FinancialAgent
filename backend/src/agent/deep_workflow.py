@@ -617,20 +617,21 @@ def build_deep_workflow(
                 )
 
         if verdict is None:
-            # Direct Markdown synthesis avoids giant JSON tool-argument escaping
-            # and lowers reasoning_effort when supported so thinking models do
-            # not burn their entire output budget on chain-of-thought.
+            # Direct Markdown synthesis avoids giant JSON tool-argument escaping.
+            # Honor the user's configured reasoning_effort first so verdict
+            # quality is never sacrificed; only step down to medium/low on
+            # timeout or response_incomplete.
             prose_prompt = (
                 prompt
                 + "\n\nCRITICAL: Output ONLY the final investment committee report "
                 "in clean Markdown (NO JSON, NO tool calls, NO `<claims-json>`). "
                 "Include explicit `Recommendation: BUY | HOLD | SELL`, "
                 "`Conviction: HIGH | MEDIUM | LOW`, and `Risk Level: HIGH | MODERATE | LOW` "
-                "lines near the top, summarize each specialist's evidence and the "
-                "key debate resolutions, and keep the report structured (~1000-1800 words)."
+                "lines near the top, thoroughly synthesize each specialist's evidence "
+                "and every debate/rebuttal resolution with concrete figures."
             )
             prose_text = ""
-            for effort_try, wait_sec in (("low", 100), ("medium", 100), (None, 100)):
+            for effort_try, wait_sec in ((None, 120), ("medium", 100), ("low", 90)):
                 try:
                     invoke_kwargs: dict[str, Any] = {"config": config}
                     if effort_try is not None:
