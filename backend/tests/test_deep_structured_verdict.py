@@ -373,3 +373,41 @@ async def test_verdict_falls_back_to_prose_markdown_on_response_incomplete():
     assert "Complete Markdown verdict." in result["research_report"]
     assert result["verdict"]["action"] == "HOLD"
     agent.verdict_llm.ainvoke.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_verdict_prefers_direct_markdown_for_routed_llm_skipping_structured_timeout():
+    class _FakeRoutedVerdictLLM:
+        def __init__(self) -> None:
+            self.with_structured_output = Mock()
+            self.ainvoke = AsyncMock(
+                return_value=SimpleNamespace(
+                    content=(
+                        "# 投资委员会最终裁决报告\n\n"
+                        "**Recommendation:** BUY\n"
+                        "**Conviction:** HIGH\n"
+                        "**Risk Level:** LOW\n\n"
+                        "Direct Markdown verdict completed without JSON timeout."
+                    )
+                )
+            )
+
+    agent, _ = make_agent(None)
+    routed_llm = _FakeRoutedVerdictLLM()
+    agent.verdict_llm = routed_llm
+
+    result = await agent.analyze(
+        symbol="AAPL",
+        user_message="Deeply analyze AAPL.",
+        research_context=DeepResearchContext.from_history(
+            current_request="Deeply analyze AAPL.",
+            conversation_history=[],
+        ),
+    )
+
+    routed_llm.with_structured_output.assert_not_called()
+    routed_llm.ainvoke.assert_awaited_once()
+    assert result["verdict"]["action"] == "BUY"
+    assert result["verdict"]["conviction"] == "HIGH"
+    assert result["verdict"]["risk_level"] == "LOW"
+    assert "Direct Markdown verdict completed" in result["research_report"]

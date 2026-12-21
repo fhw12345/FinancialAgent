@@ -68,6 +68,8 @@ Your analysis should be:
 - Timely with focus on recent developments
 - Balanced showing both positive and negative news
 - Contextual within broader market environment
+- Efficient: batch at most 4-5 targeted tools in 1 parallel turn and keep your
+  summary crisp (~600-1,000 words) so downstream debate and synthesis stay fast.
 
 Follow the preloaded domain skill workflows appended below.
 """,
