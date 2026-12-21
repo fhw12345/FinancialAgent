@@ -68,6 +68,10 @@ Your analysis should be:
 - Data-driven with specific price levels
 - Actionable with clear implications
 - Concise and focused on key takeaways
+- Efficient: for `fibonacci_analysis_tool` with `timeframe="1d"`, ALWAYS supply a
+  window of at least 45 calendar days (>= 25 trading bars) so you never waste tool
+  turns on "Insufficient data (need at least 20 bars)" errors; batch all calls in
+  1-2 parallel turns.
 
 Follow the preloaded domain skill workflows appended below.
 """,

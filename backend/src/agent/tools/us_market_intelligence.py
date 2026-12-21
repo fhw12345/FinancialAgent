@@ -240,50 +240,64 @@ def _fetch_analyst_positioning_sync(symbol: str) -> str:
 
 
 def _fetch_yfinance_macro_proxies_sync() -> dict[str, Any]:
-    """Fetch live US market indices, VIX, 10Y yield, USD, and sector ETFs."""
+    """Fetch live US market indices, VIX, 10Y yield, USD, and sector ETFs in parallel."""
+    from concurrent.futures import ThreadPoolExecutor
 
-    def _quote_change(sym: str) -> tuple[float | None, float | None]:
-        try:
-            hist = yf.Ticker(sym).history(period="5d")
-            if hist is None or hist.empty:
-                return None, None
-            closes = hist["Close"].dropna()
-            if closes.empty:
-                return None, None
-            last = float(closes.iloc[-1])
-            if len(closes) >= 2 and float(closes.iloc[-2]) > 0:
-                prev = float(closes.iloc[-2])
-                return last, ((last - prev) / prev) * 100.0
-            return last, 0.0
-        except Exception:
-            return None, None
-
-    indices = {}
-    for label, ticker in (
+    index_specs = (
         ("VIX", "^VIX"),
         ("S&P 500 (SPY)", "SPY"),
         ("Nasdaq 100 (QQQ)", "QQQ"),
         ("Russell 2000 (IWM)", "IWM"),
         ("US 10Y Yield (^TNX)", "^TNX"),
         ("US Dollar Index (DXY)", "DX-Y.NYB"),
-    ):
-        val, chg = _quote_change(ticker)
-        if val is not None:
-            indices[label] = {"level": val, "chg_1d_pct": chg}
-
-    sectors = {}
-    for label, ticker in (
+    )
+    sector_specs = (
         ("Technology (XLK)", "XLK"),
         ("Financials (XLF)", "XLF"),
         ("Energy (XLE)", "XLE"),
         ("Healthcare (XLV)", "XLV"),
         ("Industrials (XLI)", "XLI"),
-    ):
-        val, chg = _quote_change(ticker)
+    )
+
+    def _quote_change(sym: str) -> tuple[str, float | None, float | None]:
+        try:
+            hist = yf.Ticker(sym).history(period="5d")
+            if hist is None or hist.empty:
+                return sym, None, None
+            closes = hist["Close"].dropna()
+            if closes.empty:
+                return sym, None, None
+            last = float(closes.iloc[-1])
+            if len(closes) >= 2 and float(closes.iloc[-2]) > 0:
+                prev = float(closes.iloc[-2])
+                return sym, last, ((last - prev) / prev) * 100.0
+            return sym, last, 0.0
+        except Exception:
+            return sym, None, None
+
+    all_tickers = [t for _, t in index_specs] + [t for _, t in sector_specs]
+    with ThreadPoolExecutor(max_workers=len(all_tickers)) as pool:
+        fetched = {
+            sym: (val, chg) for sym, val, chg in pool.map(_quote_change, all_tickers)
+        }
+
+    indices = {}
+    for label, ticker in index_specs:
+        val, chg = fetched.get(ticker, (None, None))
+        if val is not None:
+            indices[label] = {"level": val, "chg_1d_pct": chg}
+
+    sectors = {}
+    for label, ticker in sector_specs:
+        _, chg = fetched.get(ticker, (None, None))
         if chg is not None:
             sectors[label] = chg
 
     return {"indices": indices, "sectors": sectors}
+
+
+_MACRO_CACHE_KEY = "market:macro_regime_md:v1"
+_MACRO_CACHE_TTL_SECONDS = 600
 
 
 async def fetch_macro_regime_markdown(
@@ -291,14 +305,24 @@ async def fetch_macro_regime_markdown(
     fred_api_key: str = "",
     redis_cache: Any | None = None,
 ) -> str:
-    """Build a zero-key US macro & liquidity regime brief (yfinance + FRED CSV)."""
+    """Build a zero-key US macro & liquidity regime brief (Redis cached 10m)."""
+    if redis_cache is not None:
+        try:
+            cached = await redis_cache.get(_MACRO_CACHE_KEY)
+            if isinstance(cached, str) and cached.strip():
+                return cached
+        except Exception:
+            pass
+
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     asof = datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ")
     fred = FREDService(api_key=fred_api_key, redis_cache=redis_cache)
 
     async def _latest_fred(series_id: str) -> tuple[float | None, str | None]:
         try:
-            df = await fred.get_series(series_id, days=45)
+            df = await asyncio.wait_for(
+                fred.get_series(series_id, days=45), timeout=4.0
+            )
             if df is not None and not df.empty:
                 return float(df["value"].iloc[-1]), df.index[-1].strftime("%Y-%m-%d")
         except Exception as exc:
@@ -315,8 +339,7 @@ async def fetch_macro_regime_markdown(
             "10Y Breakeven Inflation (T10YIE)": _latest_fred("T10YIE"),
             "Fed Overnight RRP ($B, RRPONTSYD)": _latest_fred("RRPONTSYD"),
         }
-        proxies = await proxies_task
-        fred_vals = await asyncio.gather(*fred_tasks.values())
+        proxies, *fred_vals = await asyncio.gather(proxies_task, *fred_tasks.values())
         fred_map = dict(zip(fred_tasks.keys(), fred_vals, strict=True))
     finally:
         await fred.close()
@@ -358,7 +381,15 @@ async def fetch_macro_regime_markdown(
 
     lines.append("")
     lines.append(f"Source: yfinance+fred [MACRO-US-{today}] asof {asof}")
-    return "\n".join(lines)
+    markdown = "\n".join(lines)
+    if redis_cache is not None:
+        try:
+            await redis_cache.set(
+                _MACRO_CACHE_KEY, markdown, ttl_seconds=_MACRO_CACHE_TTL_SECONDS
+            )
+        except Exception:
+            pass
+    return markdown
 
 
 def create_us_market_intelligence_tools(

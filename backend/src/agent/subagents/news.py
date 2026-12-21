@@ -68,6 +68,7 @@ Your analysis should be:
 - Timely with focus on recent developments
 - Balanced showing both positive and negative news
 - Contextual within broader market environment
+- Efficient: batch independent tool calls in parallel turns and avoid duplicate queries.
 
 Follow the preloaded domain skill workflows appended below.
 """,

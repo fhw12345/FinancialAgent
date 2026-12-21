@@ -107,6 +107,11 @@ class FREDService:
         response = await client.get(
             FRED_PUBLIC_CSV_URL,
             params={"id": series_id, "cosd": start_date},
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; FinancialAgent/1.0)",
+                "Accept": "text/csv,*/*",
+            },
+            timeout=5.0,
         )
         response.raise_for_status()
         df = self._parse_csv_series(response.text, start_date=start_date)
@@ -222,6 +227,14 @@ class FREDService:
                 )
                 raise
         else:
+            # Skip repeated public-CSV retries for 10m if FRED is currently blocking/down
+            neg_key = f"fred:unavailable:{series_id.upper()}"
+            if self._redis_cache is not None:
+                try:
+                    if await self._redis_cache.get(neg_key):
+                        return pd.DataFrame(columns=["value"])
+                except Exception:
+                    pass
             try:
                 df = await self._fetch_public_csv(series_id, start_date=start_date)
             except Exception as exc:
@@ -230,6 +243,11 @@ class FREDService:
                     series_id=series_id,
                     error=str(exc),
                 )
+                if self._redis_cache is not None:
+                    try:
+                        await self._redis_cache.set(neg_key, "1", ttl_seconds=600)
+                    except Exception:
+                        pass
                 return pd.DataFrame(columns=["value"])
 
         if df is not None and not df.empty and self._redis_cache is not None:
