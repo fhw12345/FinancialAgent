@@ -120,6 +120,7 @@ async def get_universe_sectors(request: Request) -> dict[str, Any]:
 
 class TriggerRequest(BaseModel):
     sectors: list[str] | None = None  # required for flow=picks
+    language: str | None = None  # optional preferred output language ("zh-CN" | "en")
 
 
 async def _get_legacy_run(mongodb: MongoDB, run_id: str) -> AnalysisRun | None:
@@ -175,6 +176,7 @@ async def _run_holdings_flow(
     run_id: str,
     app: Any,
     settings: PortfolioSettings,
+    language: str | None = None,
 ) -> None:
     from ..agent.portfolio.flows import run_analyze_holdings
 
@@ -188,7 +190,7 @@ async def _run_holdings_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_analyze_holdings(app, settings)
+            result = await run_analyze_holdings(app, settings, language=language)
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -258,6 +260,7 @@ async def _run_single_symbol_flow(
     app: Any,
     settings: PortfolioSettings,
     symbol: str,
+    language: str | None = None,
 ) -> None:
     """W2.1+W2.2 background runner for the unified single-symbol flow."""
     from ..agent.portfolio.flows import run_single_symbol
@@ -272,7 +275,7 @@ async def _run_single_symbol_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_single_symbol(app, symbol, settings)
+            result = await run_single_symbol(app, symbol, settings, language=language)
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -347,6 +350,7 @@ async def trigger_analysis(
     if not created:
         return _to_analysis_run(run)
 
+    req_language = payload.language if payload else None
     if flow == "picks":
         sectors = (payload.sectors if payload else None) or []
         background_tasks.add_task(
@@ -366,6 +370,7 @@ async def trigger_analysis(
             request.app,
             settings,
             normalized_symbol,
+            req_language,
         )
     else:
         background_tasks.add_task(
@@ -374,6 +379,7 @@ async def trigger_analysis(
             run.run_id,
             request.app,
             settings,
+            req_language,
         )
 
     return _to_analysis_run(run)

@@ -52,9 +52,15 @@ async function fetchSectors(): Promise<SectorsResponse> {
 async function trigger(
   flow: "holdings" | "picks",
   sectors?: string[],
+  language?: string,
 ): Promise<AnalysisRun> {
   const url = `/api/admin/portfolio/trigger-analysis?flow=${flow}`;
-  const body = flow === "picks" ? { sectors: sectors || [] } : {};
+  const body =
+    flow === "picks"
+      ? { sectors: sectors || [] }
+      : language
+        ? { language }
+        : {};
   const { data } = await apiClient.post<AnalysisRun>(url, body);
   return data;
 }
@@ -141,7 +147,7 @@ export function AnalysisButtons({
   });
 
   const triggerHoldings = useMutation({
-    mutationFn: () => trigger("holdings"),
+    mutationFn: () => trigger("holdings", undefined, isZh ? "zh-CN" : "en"),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["analysis-status", "holdings"] });
     },

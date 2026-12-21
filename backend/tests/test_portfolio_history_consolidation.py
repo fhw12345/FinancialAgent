@@ -268,7 +268,27 @@ def test_portfolio_progress_formats_rich_tool_debate_and_verdict_events() -> Non
     )
     assert tool_start is not None
     assert "斐波那契" in tool_start["label_zh"]
-    assert "symbol=SNDK" in (tool_start["detail_zh"] or "")
+    assert "period=1y" in (tool_start["detail_zh"] or "")
+
+    # Snapshot JSON wrapped in LangChain ToolMessage repr must summarize cleanly
+    snap_end = format_deep_event_for_portfolio(
+        "SNDK",
+        {
+            "type": "deep_tool_end",
+            "subagent_name": "financial_analyst",
+            "tool_name": "get_financial_statements",
+            "status": "success",
+            "duration_ms": 210,
+            "output_preview": (
+                'content=\'{"snapshot_id": "snapshot_abc", "symbol": "SNDK", '
+                '"coverage": {"quote": "complete", "financials": "complete"}}\' '
+                "name='get_financial_statements'"
+            ),
+        },
+    )
+    assert snap_end is not None
+    assert "snapshot_abc" not in (snap_end["detail_zh"] or "")
+    assert "content=" not in (snap_end["detail_zh"] or "")
 
     tool_end = format_deep_event_for_portfolio(
         "SNDK",

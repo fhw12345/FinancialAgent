@@ -1,15 +1,17 @@
 """In-process real-time progress tracker + SSE hub for portfolio analysis runs.
 
 Tracks rich, structured step-by-step progress events (specialist research
-start/done, tool calls with timings & output snippets, adversarial debate
-concerns, specialist rebuttals, verdict synthesis, consistency gate, and
-archival) so Portfolio Dashboard can stream live progress via SSE (or replay
-recent run snapshots on reload) just like the Research Workbench.
+start/done, tool calls with timings & meaningful business summaries,
+adversarial debate concerns, specialist rebuttals, verdict synthesis,
+consistency gate, and archival) so Portfolio Dashboard can stream live
+progress via SSE (or replay recent run snapshots on reload) cleanly without
+raw JSON/ToolMessage noise.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -30,10 +32,18 @@ _TOOL_LABELS: dict[str, tuple[str, str]] = {
     "get_news_sentiment": ("抓取新闻与市场情绪", "News Sentiment"),
     "get_market_movers": ("扫描全市场异动榜", "Market Movers"),
     "get_company_overview": ("获取公司概览与核心估值", "Company Overview"),
-    "get_financial_statements": ("拉取三张核心财务报表", "Financial Statements"),
+    "get_financial_statements": ("拉取核心财务报表", "Financial Statements"),
     "get_company_earnings": ("查询历史盈利与业绩预期", "Earnings Data"),
+    "get_earnings_surprises": ("核查季报超预期与业绩节奏", "Earnings Surprises"),
     "get_insider_activity": ("核查高管与内部人交易", "Insider Activity"),
+    "get_sec_insider_form4": ("核查 SEC Form 4 内部人买卖", "SEC Form 4 Insider"),
+    "get_sec_filings_and_facts": ("核查 SEC 10-K/10-Q 财报原文", "SEC Filings & Facts"),
+    "get_peer_comparison": ("同行业可比公司估值对比", "Peer Comparison"),
+    "compute_valuation_model": ("运行 Python 估值基准模型", "Valuation Baseline Model"),
+    "get_macro_regime": ("读取美股宏观与市场状态", "US Macro Regime"),
     "get_etf_holdings": ("查询机构与 ETF 持仓", "ETF Holdings"),
+    "get_analyst_ratings": ("查询华尔街投行评级与目标价", "Analyst Ratings"),
+    "get_options_sentiment": ("查询期权隐含波动与情绪", "Options Sentiment"),
     "search_ticker": ("代码检索", "Symbol Search"),
     "list_insight_categories": ("读取市场洞察分类", "Insight Categories"),
     "get_insight_category": ("读取行业洞察详情", "Insight Category"),
@@ -42,18 +52,80 @@ _TOOL_LABELS: dict[str, tuple[str, str]] = {
     "get_put_call_ratio": ("查询期权看跌/看涨比", "Put/Call Ratio"),
     "get_copper_commodity": ("查询大宗商品价格", "Commodity Prices"),
     "read_file": ("读取专家方法论手册", "Read Skill File"),
-    "fetch_yfinance_news": ("抓取 Yahoo Finance 新闻", "Yahoo Finance News"),
+    "fetch_yfinance_news": ("抓取 Yahoo Finance 新闻与指标", "Yahoo Finance News"),
+    "finnhub_news": ("抓取 Finnhub 实时财经新闻", "Finnhub News"),
     "search_web_exa": ("联网深度检索（Exa）", "Web Search (Exa)"),
 }
 
 
-def _clean_snippet(text: Any, max_len: int = 180) -> str:
-    """Collapse markdown/whitespace into a crisp single-line preview."""
-    raw = str(text or "").strip()
+def _strip_tool_message_wrapper(raw: str) -> str:
+    """Unwrap LangChain repr(ToolMessage) like `content='...' name='...'` if present."""
+    text = raw.strip()
+    if text.startswith("content='") or text.startswith('content="'):
+        quote = text[8]
+        # Strip leading content=' and trailing ' name=... if present
+        inner = text[9:]
+        tail_idx = inner.find(f"{quote} name=")
+        if tail_idx != -1:
+            inner = inner[:tail_idx]
+        elif inner.endswith(quote):
+            inner = inner[:-1]
+        inner = inner.replace("\\n", "\n").replace("\\'", "'").replace('\\"', '"')
+        return inner.strip()
+    return text
+
+
+def _summarize_snapshot_json(text: str) -> str | None:
+    """Extract crisp business fields if a tool returned an evidence snapshot JSON."""
+    if not text.startswith("{"):
+        return None
+    if '"snapshot_id"' not in text and '"snapshot id"' not in text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        # Truncated JSON preview: extract key fields via regex so we never show snapshot_id
+        sym_m = re.search(r'"symbol"\s*:\s*"([^"]+)"', text)
+        cov_m = re.search(r'"coverage"\s*:\s*\{([^}]{1,120})', text)
+        if cov_m:
+            cov_items = re.findall(r'"(\w+)"\s*:\s*"(\w+)"', cov_m.group(1))
+            if cov_items:
+                summary = ", ".join(f"{k}:{v}" for k, v in cov_items[:4])
+                return f"快照覆盖 {summary}" if sym_m else summary
+        return "已命中统一证据快照数据"
+    if not isinstance(parsed, dict):
+        return None
+    parts: list[str] = []
+    quote = parsed.get("quote")
+    if isinstance(quote, dict) and quote.get("price") is not None:
+        parts.append(f"价格 ${quote['price']}")
+    coverage = parsed.get("coverage")
+    if isinstance(coverage, dict):
+        ok_keys = [k for k, v in coverage.items() if v == "complete"]
+        if ok_keys:
+            parts.append(f"完整数据：{', '.join(ok_keys[:4])}")
+    rows = parsed.get("prices") or parsed.get("statements") or parsed.get("items")
+    if isinstance(rows, list):
+        parts.append(f"共 {len(rows)} 条记录")
+    return " · ".join(parts) if parts else "已命中统一证据快照数据"
+
+
+def _clean_snippet(text: Any, max_len: int = 150) -> str:
+    """Collapse markdown/whitespace into a crisp single-line business preview."""
+    raw = _strip_tool_message_wrapper(str(text or ""))
     if not raw:
         return ""
-    # Strip markdown heading prefixes and excessive symbols for readable logs
-    cleaned = re.sub(r"[#*`>_]+", " ", raw)
+    snap_summary = _summarize_snapshot_json(raw)
+    if snap_summary:
+        return snap_summary
+    # Drop raw markdown table divider lines and noisy boilerplate lines
+    lines = [
+        ln.strip()
+        for ln in raw.splitlines()
+        if ln.strip() and not re.fullmatch(r"[\|\-\s:]+", ln.strip())
+    ]
+    cleaned = " · ".join(lines[:3])
+    cleaned = re.sub(r"[#*`>_]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if len(cleaned) > max_len:
         return cleaned[: max_len - 1].rstrip() + "…"
@@ -61,17 +133,21 @@ def _clean_snippet(text: Any, max_len: int = 180) -> str:
 
 
 def _format_tool_inputs(inputs: Any) -> str:
-    """Render concise key=value summary of tool parameters."""
+    """Render concise key=value summary of meaningful tool parameters (omitting redundant symbol)."""
     if not isinstance(inputs, dict) or not inputs:
         return ""
     parts: list[str] = []
-    for k, v in list(inputs.items())[:3]:
-        val = str(v).strip()
-        if not val:
+    for k, v in inputs.items():
+        if k in ("symbol", "ticker") or v is None:
             continue
-        if len(val) > 42:
-            val = val[:41] + "…"
+        val = str(v).strip()
+        if not val or val in ("[]", "{}", "None"):
+            continue
+        if len(val) > 36:
+            val = val[:35] + "…"
         parts.append(f"{k}={val}")
+        if len(parts) >= 3:
+            break
     return ", ".join(parts)
 
 
@@ -165,7 +241,7 @@ class PortfolioProgressHub:
 def format_deep_event_for_portfolio(
     symbol: str, event: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """Translate a DeepEventEmitter dict into a rich UI progress item."""
+    """Translate a DeepEventEmitter dict into a clean, non-redundant UI progress item."""
     ev_type = str(event.get("type") or "")
 
     if ev_type == "deep_start":
@@ -186,7 +262,7 @@ def format_deep_event_for_portfolio(
     if ev_type == "deep_subagent_start":
         name = str(event.get("subagent_name") or "")
         zh, en = _SUBAGENT_LABELS.get(name, (name, name))
-        tools = [str(t) for t in (event.get("tool_names") or [])]
+        tool_names = [str(t) for t in (event.get("tool_names") or [])]
         stage = "debate" if name == "debater" else "research"
         return {
             "type": ev_type,
@@ -196,21 +272,20 @@ def format_deep_event_for_portfolio(
             "status": "running",
             "label_zh": f"[{symbol}] {zh}开始调研…",
             "label_en": f"[{symbol}] {en} researching…",
-            "detail_zh": f"已挂载 {len(tools)} 项实时数据工具" if tools else None,
-            "detail_en": f"{len(tools)} live data tools attached" if tools else None,
+            "detail_zh": (
+                f"已挂载 {len(tool_names)} 项实时数据工具" if tool_names else None
+            ),
+            "detail_en": (
+                f"{len(tool_names)} live data tools attached" if tool_names else None
+            ),
         }
 
     if ev_type == "deep_tool_start":
         sub = str(event.get("subagent_name") or "")
         sub_zh, sub_en = _SUBAGENT_LABELS.get(sub, (sub, sub))
         tool = str(event.get("tool_name") or "")
-        tool_zh, tool_en = _TOOL_LABELS.get(
-            tool,
-            (
-                str(event.get("display_name") or tool),
-                str(event.get("display_name") or tool),
-            ),
-        )
+        fallback_name = str(event.get("display_name") or tool)
+        tool_zh, tool_en = _TOOL_LABELS.get(tool, (fallback_name, fallback_name))
         arg_str = _format_tool_inputs(event.get("inputs"))
         stage = "debate" if sub == "debater" else "research"
         return {
@@ -220,8 +295,8 @@ def format_deep_event_for_portfolio(
             "tool": tool,
             "stage": stage,
             "status": "running",
-            "label_zh": f"[{symbol}] {sub_zh} → 调用 {tool_zh}",
-            "label_en": f"[{symbol}] {sub_en} → calling {tool_en}",
+            "label_zh": f"[{symbol}] {sub_zh} · {tool_zh}",
+            "label_en": f"[{symbol}] {sub_en} · {tool_en}",
             "detail_zh": arg_str or None,
             "detail_en": arg_str or None,
         }
@@ -232,9 +307,13 @@ def format_deep_event_for_portfolio(
         tool = str(event.get("tool_name") or "")
         tool_zh, tool_en = _TOOL_LABELS.get(tool, (tool, tool))
         dur = event.get("duration_ms")
-        sec = f"{dur / 1000:.1f}s" if isinstance(dur, int | float) else ""
         ok = event.get("status") == "success"
-        preview = _clean_snippet(event.get("output_preview"), max_len=140)
+        preview = _clean_snippet(event.get("output_preview"), max_len=130)
+        # If the preview is only generic snapshot coverage boilerplate, omit it
+        # so the merged UI row keeps the more informative tool input arguments
+        # (e.g., `statement_type=cash_flow` or `period=6mo, interval=weekly`).
+        if preview.startswith("快照覆盖 ") or preview == "已命中统一证据快照数据":
+            preview = ""
         stage = "debate" if sub == "debater" else "research"
         return {
             "type": ev_type,
@@ -244,10 +323,10 @@ def format_deep_event_for_portfolio(
             "stage": stage,
             "status": "done" if ok else "error",
             "duration_ms": dur if isinstance(dur, int | float) else None,
-            "label_zh": f"[{symbol}] {sub_zh} · {tool_zh}{'完成' if ok else '失败'}",
-            "label_en": f"[{symbol}] {sub_en} · {tool_en} {'ok' if ok else 'failed'}",
-            "detail_zh": preview or (f"耗时 {sec}" if sec else None),
-            "detail_en": preview or (f"Duration {sec}" if sec else None),
+            "label_zh": f"[{symbol}] {sub_zh} · {tool_zh}",
+            "label_en": f"[{symbol}] {sub_en} · {tool_en}",
+            "detail_zh": preview or None,
+            "detail_en": preview or None,
         }
 
     if ev_type == "deep_subagent_result":
@@ -256,10 +335,10 @@ def format_deep_event_for_portfolio(
         dur = event.get("duration_ms")
         tool_count = event.get("tool_count")
         st = "done" if event.get("status") == "success" else "error"
-        summary_snippet = _clean_snippet(event.get("result_summary"), max_len=180)
+        summary_snippet = _clean_snippet(event.get("result_summary"), max_len=150)
         stage = "debate" if name == "debater" else "research"
-        meta_zh_parts = []
-        meta_en_parts = []
+        meta_zh_parts: list[str] = []
+        meta_en_parts: list[str] = []
         if isinstance(tool_count, int) and tool_count > 0:
             meta_zh_parts.append(f"调用 {tool_count} 次工具")
             meta_en_parts.append(f"{tool_count} tools")
@@ -317,8 +396,16 @@ def format_deep_event_for_portfolio(
             "highlights": highlights,
             "label_zh": f"[{symbol}] 第 {rnd} 轮辩论完成，提出 {len(concerns)} 条反方质疑",
             "label_en": f"[{symbol}] Debate round {rnd} raised {len(concerns)} concerns",
-            "detail_zh": _clean_snippet(event.get("summary"), max_len=160) or None,
-            "detail_en": _clean_snippet(event.get("summary"), max_len=160) or None,
+            "detail_zh": (
+                None
+                if highlights
+                else (_clean_snippet(event.get("summary"), max_len=150) or None)
+            ),
+            "detail_en": (
+                None
+                if highlights
+                else (_clean_snippet(event.get("summary"), max_len=150) or None)
+            ),
         }
 
     if ev_type == "deep_rebuttal_start":
@@ -358,10 +445,16 @@ def format_deep_event_for_portfolio(
             "highlights": highlights,
             "label_zh": f"[{symbol}] 专家完成第 {rnd} 轮证据反驳（回应 {len(rebuttals)} 条质疑）",
             "label_en": f"[{symbol}] Specialists refuted {len(rebuttals)} concerns (round {rnd})",
-            "detail_zh": _clean_snippet(event.get("defense_summary"), max_len=160)
-            or None,
-            "detail_en": _clean_snippet(event.get("defense_summary"), max_len=160)
-            or None,
+            "detail_zh": (
+                None
+                if highlights
+                else (_clean_snippet(event.get("defense_summary"), max_len=150) or None)
+            ),
+            "detail_en": (
+                None
+                if highlights
+                else (_clean_snippet(event.get("defense_summary"), max_len=150) or None)
+            ),
         }
 
     if ev_type == "deep_synthesis_start":
@@ -372,33 +465,33 @@ def format_deep_event_for_portfolio(
             "status": "running",
             "label_zh": f"[{symbol}] 投资委员会正在综合多空证据撰写最终裁决报告…",
             "label_en": f"[{symbol}] Investment committee synthesizing final verdict…",
-            "detail_zh": "正在权衡技术面、新闻情绪、财务估值及反方质疑，输出结构化研报",
+            "detail_zh": "正在权衡技术面、新闻情绪、财务估值及反方质疑，输出终审研报",
             "detail_en": "Weighing technicals, news, fundamentals & debate concerns into final report",
         }
 
     if ev_type == "deep_verdict":
         dur = event.get("total_duration_ms")
-        tools = event.get("tool_count")
+        total_tools = event.get("tool_count")
         risk = event.get("risk_level")
         verdict_text = str(event.get("verdict_text") or "")
-        detail_parts_zh = []
-        detail_parts_en = []
+        detail_parts_zh: list[str] = []
+        detail_parts_en: list[str] = []
         if risk:
             detail_parts_zh.append(f"风险等级：{risk}")
             detail_parts_en.append(f"Risk: {risk}")
         if verdict_text:
             detail_parts_zh.append(f"研报长度 {len(verdict_text):,} 字符")
             detail_parts_en.append(f"Report {len(verdict_text):,} chars")
-        if isinstance(tools, int) and tools > 0:
-            detail_parts_zh.append(f"累计调用 {tools} 次工具")
-            detail_parts_en.append(f"{tools} tool calls")
+        if isinstance(total_tools, int) and total_tools > 0:
+            detail_parts_zh.append(f"累计调用 {total_tools} 次工具")
+            detail_parts_en.append(f"{total_tools} tool calls")
         return {
             "type": ev_type,
             "symbol": symbol,
             "stage": "verdict",
             "status": "done",
             "duration_ms": dur if isinstance(dur, int | float) else None,
-            "tool_count": tools if isinstance(tools, int) else None,
+            "tool_count": total_tools if isinstance(total_tools, int) else None,
             "risk_level": risk,
             "label_zh": f"[{symbol}] v4-deep 终审研报生成完成",
             "label_en": f"[{symbol}] v4-deep final verdict complete",

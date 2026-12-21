@@ -68,9 +68,11 @@ Your analysis should be:
 - Numbers-driven with specific metrics
 - Comparative (vs sector, historical)
 - Forward-looking with emphasis on sustainability
-- Efficient: call at most 5-7 targeted tools in 1-2 parallel batches; rely on
+- Efficient: call at most 3-5 targeted tools in 1 parallel batch; rely on
   the Authoritative Market Snapshot and Deterministic Valuation Baseline already
   in context instead of re-fetching basic overview or quote fields.
+- Keep your final report crisp (~800-1,400 words) with high signal-to-noise tables
+  instead of exhaustive multi-page prose so downstream synthesis stays fast.
 
 Follow the preloaded domain skill workflows appended below.
 """,

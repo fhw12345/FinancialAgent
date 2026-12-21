@@ -122,6 +122,7 @@ class RoutedChatModel(BaseChatModel):
         temp = float(runtime_kwargs.get("temperature", self.temperature))
         max_tok = int(runtime_kwargs.get("max_tokens", self.max_tokens))
         timeout = float(runtime_kwargs.get("timeout", self.timeout))
+        effort = runtime_kwargs.get("reasoning_effort", target.reasoning_effort)
         return service.build_chat_model(
             provider=target.provider,
             model=target.model,
@@ -130,7 +131,7 @@ class RoutedChatModel(BaseChatModel):
             max_tokens=max_tok,
             streaming=self.streaming,
             timeout=timeout,
-            reasoning_effort=target.reasoning_effort,
+            reasoning_effort=effort,
         )
 
     def _prepare_delegate(
@@ -146,7 +147,7 @@ class RoutedChatModel(BaseChatModel):
         extra = {
             k: v
             for k, v in runtime_kwargs.items()
-            if k not in ("temperature", "max_tokens", "timeout")
+            if k not in ("temperature", "max_tokens", "timeout", "reasoning_effort")
         }
         if extra:
             delegate = delegate.bind(**extra)

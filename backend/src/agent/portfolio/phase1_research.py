@@ -71,6 +71,7 @@ class Phase1ResearchMixin:
         suppress_chat: bool = False,
         use_deep_research: bool = False,
         progress_key: str | None = None,
+        language: str | None = None,
     ) -> SymbolAnalysisResult | None:
         """
         Phase 1: Independent symbol research using ReAct agent with tools.
@@ -207,13 +208,18 @@ class Phase1ResearchMixin:
 
                         on_event_cb = _forward_event
 
+                    effective_lang = (
+                        "zh-CN"
+                        if (language or "").lower().startswith("zh")
+                        else ANALYSIS_OUTPUT_LANG
+                    )
                     deep_result = await deep_agent.analyze(
                         symbol=symbol,
                         user_id=user_id,
                         enable_debate=True,
                         on_event=on_event_cb,
                         user_message=prompt,
-                        language=ANALYSIS_OUTPUT_LANG,
+                        language=effective_lang,
                     )
                     deep_report = (
                         deep_result.get("research_report")
@@ -392,6 +398,7 @@ class Phase1ResearchMixin:
         suppress_chat: bool = False,
         use_deep_research: bool = False,
         progress_key: str | None = None,
+        language: str | None = None,
     ) -> list[SymbolAnalysisResult]:
         """
         Run Phase 1: Independent symbol research (concurrent, pure analysis).
@@ -431,6 +438,7 @@ class Phase1ResearchMixin:
                         suppress_chat=suppress_chat,
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
+                        language=language,
                     )
                     for position in positions
                 ]
@@ -492,6 +500,7 @@ class Phase1ResearchMixin:
                         suppress_chat=suppress_chat,
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
+                        language=language,
                     )
                     for watchlist_item in unique_watchlist_items
                 ]

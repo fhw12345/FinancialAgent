@@ -220,6 +220,7 @@ async def _research_and_assess(
     source: str,
     *,
     as_holdings: bool,
+    language: str | None = None,
 ) -> dict[str, Any]:
     mongo, dm, pa = (
         _resolve_mongo(app),
@@ -299,12 +300,15 @@ async def _research_and_assess(
         if use_deep:
             phase1_kwargs["use_deep_research"] = True
             phase1_kwargs["progress_key"] = progress_key
+            if language:
+                phase1_kwargs["language"] = language
         with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
             try:
                 results = await pa._run_phase1_research(**phase1_kwargs)
             except TypeError:
                 phase1_kwargs.pop("use_deep_research", None)
                 phase1_kwargs.pop("progress_key", None)
+                phase1_kwargs.pop("language", None)
                 results = await pa._run_phase1_research(**phase1_kwargs)
         portfolio_progress_hub.emit(
             progress_key,
@@ -425,7 +429,9 @@ async def _research_and_assess(
     }
 
 
-async def run_analyze_holdings(app: Any, settings: PortfolioSettings) -> dict[str, Any]:
+async def run_analyze_holdings(
+    app: Any, settings: PortfolioSettings, *, language: str | None = None
+) -> dict[str, Any]:
     mongo, dm = _resolve_mongo(app), _resolve_data_manager(app)
     if mongo is None or dm is None:
         raise RuntimeError("MongoDB/DataManager unavailable")
@@ -445,11 +451,16 @@ async def run_analyze_holdings(app: Any, settings: PortfolioSettings) -> dict[st
         context,
         "holdings",
         as_holdings=True,
+        language=language,
     )
 
 
 async def run_single_symbol(
-    app: Any, symbol: str, settings: PortfolioSettings | None = None
+    app: Any,
+    symbol: str,
+    settings: PortfolioSettings | None = None,
+    *,
+    language: str | None = None,
 ) -> dict[str, Any]:
     mongo, dm = _resolve_mongo(app), _resolve_data_manager(app)
     if mongo is None or dm is None:
@@ -464,7 +475,13 @@ async def run_single_symbol(
         else {"positions": [], "cash": 0.0, "total_equity": 0.0, "buying_power": 0.0}
     )
     result = await _research_and_assess(
-        app, settings, [sym], context, "single_symbol", as_holdings=False
+        app,
+        settings,
+        [sym],
+        context,
+        "single_symbol",
+        as_holdings=False,
+        language=language,
     )
     return {**result, "symbol": sym}
 

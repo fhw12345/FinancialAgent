@@ -77,6 +77,7 @@ class PortfolioAnalysisAgent(
         suppress_chat: bool = False,
         use_deep_research: bool = False,
         progress_key: str | None = None,
+        language: str | None = None,
     ) -> list[SymbolAnalysisResult]:
         # The reused graph owns a react_agent client. Bind its logical role in
         # this task (and inherited research tasks), without mutating the singleton.
@@ -90,6 +91,7 @@ class PortfolioAnalysisAgent(
                 suppress_chat,
                 use_deep_research=use_deep_research,
                 progress_key=progress_key,
+                language=language,
             )
 
     async def _run_phase2_decisions(

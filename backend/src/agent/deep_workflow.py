@@ -578,7 +578,7 @@ def build_deep_workflow(
                     [HumanMessage(content=prompt)],
                     config=config,
                 ),
-                timeout=120,
+                timeout=70,
             )
             verdict = (
                 raw_verdict
@@ -621,7 +621,7 @@ def build_deep_workflow(
                         config=config,
                         reasoning_effort="medium",
                     ),
-                    timeout=120,
+                    timeout=90,
                 )
             except Exception:
                 prose_msg = await asyncio.wait_for(
@@ -629,7 +629,7 @@ def build_deep_workflow(
                         [HumanMessage(content=prose_prompt)],
                         config=config,
                     ),
-                    timeout=120,
+                    timeout=90,
                 )
             prose_text = (
                 prose_msg.content
