@@ -260,7 +260,9 @@ async def enrich_quote_with_24h_sessions(
         __import__("pandas").Timestamp(now_dt).tz_convert("America/New_York")
     )
 
-    sym = quote.symbol.upper().strip()
+    sym = str(getattr(quote, "symbol", "") or "").upper().strip()
+    if not sym:
+        return quote
     cache_key = f"market:quote_24h:{sym}"
 
     cnbc_info: dict[str, Any] = {}
