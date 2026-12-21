@@ -2,125 +2,228 @@
  * Symbol Search Autocomplete Component
  *
  * Features:
- * - Search triggered on Enter key press (not every keystroke)
- * - Top N results displayed in dropdown
+ * - Live debounced autocomplete dropdown as you type (220ms + stale-response guard)
+ * - Unmistakable visual state distinguishing "Confirmed Selected" (emerald check +
+ *   symbol/company badge + clear button) vs "Typing / Unselected"
  * - Company name to symbol mapping (e.g., "Apple" → "AAPL")
  * - Keyboard navigation support (Arrow keys, Enter, Escape)
- * - Loading state and error handling
- * - Clean, accessible UI
  */
 
-import React, {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  useMemo,
-} from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, Building2, TrendingUp, CornerDownLeft } from "lucide-react";
+import {
+  Search,
+  Building2,
+  TrendingUp,
+  CheckCircle2,
+  X,
+} from "lucide-react";
 import { marketService, SymbolSearchResult } from "../services/market";
 
 interface SymbolSearchProps {
   onSymbolSelect: (symbol: string, name: string) => void;
+  onClear?: () => void;
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
-  value?: string; // Controlled component: current symbol value
+  value?: string; // Controlled component: current confirmed symbol value
   companyName?: string; // Company name for formatted display
+}
+
+interface SelectedSymbolState {
+  symbol: string;
+  name: string;
+}
+
+function formatSelectedLabel(symbol: string, name: string): string {
+  return name ? `${symbol} · ${name}` : symbol;
 }
 
 export const SymbolSearch: React.FC<SymbolSearchProps> = ({
   onSymbolSelect,
+  onClear,
   placeholder,
   className = "",
   autoFocus = false,
-  value = "", // Default to empty string
-  companyName = "", // Default to empty string
+  value = "",
+  companyName = "",
 }) => {
-  const { t } = useTranslation(["market", "common"]);
-  const [query, setQuery] = useState(value);
+  const { t, i18n } = useTranslation(["market", "common"]);
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+
+  const [selected, setSelected] = useState<SelectedSymbolState | null>(() =>
+    value ? { symbol: value, name: companyName } : null,
+  );
+  const [query, setQuery] = useState(() =>
+    value ? formatSelectedLabel(value, companyName) : "",
+  );
   const [results, setResults] = useState<SymbolSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
 
-  // Use provided placeholder or default from translations
   const searchPlaceholder = placeholder || t("market:search.placeholder");
 
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeqRef = useRef(0);
 
-  // Sync internal query state with external value prop
+  // Sync with external controlled `value` / `companyName` without clobbering a
+  // company name we already resolved locally during dropdown selection.
   useEffect(() => {
-    // Format display value: "SYMBOL - Company Name" or just "SYMBOL" if no company name
-    const displayValue =
-      value && companyName ? `${value} - ${companyName}` : value;
-    setQuery(displayValue);
+    if (!value) {
+      setSelected((prev) => {
+        if (prev) {
+          setQuery("");
+        }
+        return null;
+      });
+      return;
+    }
+    setSelected((prev) => {
+      const resolvedName =
+        companyName || (prev?.symbol === value ? prev.name : "");
+      setQuery(formatSelectedLabel(value, resolvedName));
+      return { symbol: value, name: resolvedName };
+    });
   }, [value, companyName]);
 
-  // Debounced search function
-  const debouncedSearch = useMemo(
-    () => marketService.createDebouncedSearch(300),
-    [],
-  );
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isConfirmed =
+    selected !== null &&
+    query.trim() === formatSelectedLabel(selected.symbol, selected.name).trim();
+
+  const handleClearSelection = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    requestSeqRef.current += 1;
+    setSelected(null);
+    setQuery("");
+    setResults([]);
+    setIsOpen(false);
+    setIsLoading(false);
+    setHasSearched(false);
+    setSelectedIndex(-1);
+    onClear?.();
+    inputRef.current?.focus();
+  }, [onClear]);
 
   const handleResultSelect = useCallback(
     (result: SymbolSearchResult) => {
-      setQuery(`${result.symbol} - ${result.name}`);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      requestSeqRef.current += 1;
+      const nextSelected = { symbol: result.symbol, name: result.name || "" };
+      setSelected(nextSelected);
+      setQuery(formatSelectedLabel(nextSelected.symbol, nextSelected.name));
       setIsOpen(false);
+      setIsLoading(false);
+      setHasSearched(false);
       setResults([]);
+      setSelectedIndex(-1);
       onSymbolSelect(result.symbol, result.name);
     },
     [onSymbolSelect],
   );
 
-  // Search function. When `autoSelectOnReady` is true, the top high-confidence
-  // result is selected automatically as soon as the response arrives — so a
-  // single Enter press goes from typing to chart load without requiring the
-  // user to press Enter twice.
-  const performSearch = useCallback(
-    (searchQuery: string, autoSelectOnReady: boolean = false) => {
-      if (searchQuery.trim().length < 1) {
-        setResults([]);
-        setIsOpen(false);
-        return;
-      }
-
-      setIsLoading(true);
-
-      try {
-        debouncedSearch(searchQuery, (searchResults) => {
-          setResults(searchResults.results);
-          setIsOpen(searchResults.results.length > 0);
-          setSelectedIndex(-1);
-          setIsLoading(false);
-
-          if (autoSelectOnReady && searchResults.results.length > 0) {
-            const top = searchResults.results.at(0);
-            if (top?.confidence && top.confidence >= 0.85) {
-              handleResultSelect(top);
-            }
-          }
-        });
-      } catch (error) {
-        console.error("Search error:", error);
+  const runSearch = useCallback(
+    async (
+      rawQuery: string,
+      options: { autoSelectOnReady?: boolean } = {},
+    ) => {
+      const trimmed = rawQuery.trim();
+      if (trimmed.length < 1) {
         setResults([]);
         setIsOpen(false);
         setIsLoading(false);
+        setHasSearched(false);
+        return;
+      }
+
+      const seq = ++requestSeqRef.current;
+      setIsLoading(true);
+
+      try {
+        const searchResults = await marketService.searchSymbols(trimmed);
+        if (seq !== requestSeqRef.current) return;
+
+        const list = searchResults.results ?? [];
+        setResults(list);
+        setHasSearched(true);
+        setSelectedIndex(list.length > 0 ? 0 : -1);
+        setIsLoading(false);
+
+        if (options.autoSelectOnReady && list.length > 0) {
+          const top = list.at(0);
+          if (
+            top &&
+            (top.confidence === undefined ||
+              top.confidence >= 0.85 ||
+              list.length === 1)
+          ) {
+            handleResultSelect(top);
+            return;
+          }
+        }
+        setIsOpen(true);
+      } catch (error) {
+        if (seq !== requestSeqRef.current) return;
+        console.error("Search error:", error);
+        setResults([]);
+        setHasSearched(true);
+        setIsOpen(true);
+        setIsLoading(false);
       }
     },
-    [debouncedSearch, handleResultSelect],
+    [handleResultSelect],
   );
 
-  // Handle input change (just update query, don't search)
+  const scheduleLiveSearch = useCallback(
+    (nextQuery: string) => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      const trimmed = nextQuery.trim();
+      if (trimmed.length < 1) {
+        requestSeqRef.current += 1;
+        setResults([]);
+        setIsOpen(false);
+        setIsLoading(false);
+        setHasSearched(false);
+        return;
+      }
+      setIsLoading(true);
+      debounceTimerRef.current = setTimeout(() => {
+        void runSearch(trimmed, { autoSelectOnReady: false });
+      }, 220);
+    },
+    [runSearch],
+  );
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newQuery = e.target.value;
     setQuery(newQuery);
-    // Don't trigger search on every keystroke - only on Enter key
+    setHasSearched(false);
+    // Editing text invalidates any prior confirmed selection so the user always
+    // knows they must pick from the dropdown again.
+    if (selected !== null) {
+      setSelected(null);
+      onClear?.();
+    }
+    scheduleLiveSearch(newQuery);
   };
 
-  // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     switch (e.key) {
       case "ArrowDown":
@@ -135,34 +238,37 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
         break;
       case "Enter":
         e.preventDefault();
-        // If dropdown is open with results, select the highlighted item
+        if (isConfirmed) return;
         if (results.length > 0) {
-          if (selectedIndex >= 0 && selectedIndex < results.length) {
-            const selected = results.at(selectedIndex);
-            if (selected) handleResultSelect(selected);
-          } else {
-            // Auto-select top result if high confidence
-            const top = results.at(0);
-            if (top?.confidence && top.confidence >= 0.85) {
-              handleResultSelect(top);
-            }
+          const targetIdx =
+            selectedIndex >= 0 && selectedIndex < results.length
+              ? selectedIndex
+              : 0;
+          const selectedResult = results.at(targetIdx);
+          if (selectedResult) {
+            handleResultSelect(selectedResult);
+            return;
           }
-        } else {
-          // No results yet - trigger search and auto-select on response
-          if (query.trim().length >= 1) {
-            performSearch(query, true);
+        }
+        if (query.trim().length >= 1) {
+          if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
           }
+          void runSearch(query, { autoSelectOnReady: true });
         }
         break;
       case "Escape":
-        setIsOpen(false);
-        setSelectedIndex(-1);
-        inputRef.current?.blur();
+        if (isOpen) {
+          e.stopPropagation();
+          setIsOpen(false);
+          setSelectedIndex(-1);
+        } else {
+          inputRef.current?.blur();
+        }
         break;
     }
   };
 
-  // Handle click outside to close
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -180,7 +286,6 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Auto focus
   useEffect(() => {
     if (autoFocus && inputRef.current) {
       inputRef.current.focus();
@@ -192,99 +297,130 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
       {/* Search Input */}
       <div className="relative">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Search className="h-5 w-5 text-gray-400" />
+          {isConfirmed ? (
+            <CheckCircle2
+              data-testid="symbol-selected-check"
+              className="h-4 w-4 text-emerald-600"
+            />
+          ) : (
+            <Search className="h-4 w-4 text-slate-400" />
+          )}
         </div>
         <input
           data-testid="symbol-search-input"
+          data-selected={isConfirmed ? "true" : "false"}
           ref={inputRef}
           type="text"
           value={query}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={() => {
+            if (isConfirmed) return;
             if (results.length > 0) {
               setIsOpen(true);
+            } else if (query.trim().length >= 1) {
+              scheduleLiveSearch(query);
             }
           }}
           placeholder={searchPlaceholder}
-          className="block w-full pl-10 pr-24 py-3 border border-gray-300 rounded-lg text-sm placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+          className={`block w-full pl-9 pr-24 py-2.5 rounded-lg text-sm transition-colors focus:outline-none ${
+            isConfirmed
+              ? "bg-emerald-50/60 border border-emerald-500 text-slate-950 font-semibold focus:ring-2 focus:ring-emerald-500/20"
+              : "bg-white border border-slate-300 text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900"
+          }`}
           autoComplete="off"
         />
-        {/* Enter Button - Always visible */}
-        {!isLoading && (
-          <button
-            onClick={() => {
-              if (query.trim().length >= 1) {
-                performSearch(query, true);
-              }
-            }}
-            disabled={query.trim().length < 1}
-            className="absolute inset-y-0 right-0 pr-2 flex items-center group"
-            title={t("market:search.enterToSearch")}
-          >
-            <div
-              className={`flex items-center gap-1 px-2 py-1 rounded transition-colors ${
-                query.trim().length >= 1
-                  ? "bg-blue-500 text-white hover:bg-blue-600 cursor-pointer"
-                  : "bg-gray-100 text-gray-400 cursor-not-allowed"
-              }`}
+
+        {/* Right-side Status / Clear / Spinner */}
+        <div className="absolute inset-y-0 right-0 pr-2 flex items-center gap-1.5">
+          {isLoading && (
+            <div className="animate-spin rounded-full h-4 w-4 border-2 border-slate-300 border-t-slate-900 mr-1" />
+          )}
+
+          {!isLoading && isConfirmed && (
+            <>
+              <span
+                data-testid="symbol-selected-badge"
+                className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-600 text-white"
+              >
+                {isZh ? "已选" : "Selected"}
+              </span>
+              <button
+                type="button"
+                data-testid="symbol-clear-button"
+                onClick={handleClearSelection}
+                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-emerald-100/80 transition-colors"
+                title={isZh ? "清除并重选标的" : "Clear selection"}
+                aria-label={isZh ? "清除已选标的" : "Clear selection"}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+
+          {!isLoading && !isConfirmed && query.trim().length > 0 && (
+            <span
+              data-testid="symbol-unconfirmed-badge"
+              className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-100 text-amber-800 border border-amber-200"
             >
-              <CornerDownLeft className="h-3 w-3" />
-              <span className="text-xs font-medium">Enter</span>
-            </div>
-          </button>
-        )}
-        {/* Loading Spinner */}
-        {isLoading && (
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
-          </div>
-        )}
+              {isZh ? "待选择" : "Select"}
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Search Results */}
+      {/* Explicit guidance when user typed text but hasn't picked an item yet */}
+      {!isConfirmed && !isLoading && query.trim().length > 0 && !isOpen && (
+        <p className="mt-1 text-[11px] text-amber-700">
+          {isZh
+            ? "请在下拉列表中点击对应股票，出现绿色「已选」即确认。"
+            : "Click a ticker from the dropdown to confirm selection."}
+        </p>
+      )}
+
+      {/* Search Results Dropdown */}
       {isOpen && results.length > 0 && (
         <div
           ref={resultsRef}
-          className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-auto"
+          data-testid="symbol-search-dropdown"
+          className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-64 overflow-auto"
         >
           {results.map((result, index) => (
             <button
+              type="button"
               key={`${result.symbol}-${index}`}
+              data-testid={`symbol-option-${result.symbol}`}
               onClick={() => handleResultSelect(result)}
-              className={`w-full px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none border-b border-gray-100 last:border-b-0 transition-colors ${
-                index === selectedIndex ? "bg-blue-50" : ""
+              className={`w-full px-3.5 py-2.5 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none border-b border-slate-100 last:border-b-0 transition-colors ${
+                index === selectedIndex ? "bg-slate-100/80" : ""
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-semibold text-gray-900">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-sm text-slate-950">
                       {result.symbol}
                     </span>
-                    {result.match_type && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700">
-                        {result.match_type.replace("_", " ")}
-                        {result.confidence !== undefined
-                          ? ` ${(result.confidence * 100).toFixed(0)}%`
-                          : ""}
-                      </span>
-                    )}
                     {result.exchange && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-100 text-slate-600">
                         {result.exchange}
                       </span>
                     )}
+                    {result.type && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200/70">
+                        {result.type}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-sm text-gray-600 truncate mt-1">
+                  <p className="text-xs text-slate-500 truncate mt-0.5">
                     {result.name}
                   </p>
                 </div>
-                <div className="flex items-center text-gray-400">
+                <div className="flex items-center text-slate-400 flex-shrink-0">
                   {result.type === "EQUITY" ? (
-                    <TrendingUp className="h-4 w-4" />
+                    <TrendingUp className="h-3.5 w-3.5" />
                   ) : (
-                    <Building2 className="h-4 w-4" />
+                    <Building2 className="h-3.5 w-3.5" />
                   )}
                 </div>
               </div>
@@ -294,32 +430,26 @@ export const SymbolSearch: React.FC<SymbolSearchProps> = ({
       )}
 
       {/* No Results */}
-      {isOpen && !isLoading && query.length > 0 && results.length === 0 && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg p-4">
-          <div className="text-center text-gray-500">
-            <Search className="h-8 w-8 mx-auto mb-2 text-gray-400" />
-            <p className="text-sm">{t("market:search.noResults", { query })}</p>
-            <p className="text-xs text-gray-400 mt-1">
-              {t("market:search.noResultsHint")}
-            </p>
+      {isOpen &&
+        !isLoading &&
+        hasSearched &&
+        query.trim().length > 0 &&
+        results.length === 0 && (
+          <div
+            ref={resultsRef}
+            className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg p-4"
+          >
+            <div className="text-center text-slate-500">
+              <Search className="h-6 w-6 mx-auto mb-1.5 text-slate-300" />
+              <p className="text-xs font-medium">
+                {t("market:search.noResults", { query })}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {t("market:search.noResultsHint")}
+              </p>
+            </div>
           </div>
-        </div>
-      )}
-
-      {/* Search Tips */}
-      {query.length === 0 && (
-        <div className="mt-2 text-xs text-gray-500">
-          <p>
-            {t("market:search.searchTip")}{" "}
-            <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded font-mono">
-              Enter
-            </kbd>
-          </p>
-          <p className="mt-1 text-gray-400">
-            {t("market:search.searchExamples")}
-          </p>
-        </div>
-      )}
+        )}
     </div>
   );
 };

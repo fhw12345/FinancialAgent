@@ -109,6 +109,11 @@ export interface QuoteData {
   previous_close: number;
   change: number;
   change_percent: string;
+  session?: "pre" | "regular" | "post" | "overnight" | "closed" | null;
+  ext_hours_price?: number | null;
+  ext_hours_session?: "pre" | "post" | "overnight" | null;
+  ext_hours_change_percent?: number | null;
+  ext_hours_asof?: string | null;
 }
 
 // Time interval options for charts

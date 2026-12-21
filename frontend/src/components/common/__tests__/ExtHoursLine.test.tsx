@@ -47,6 +47,15 @@ describe("ExtHoursLine", () => {
     expect(container.textContent).toContain("$214.80");
   });
 
+  it("labels overnight 24h session as 24H", () => {
+    const { container } = render(
+      <ExtHoursLine price={143.18} session="overnight" changePercent={1.39} />,
+    );
+    expect(container.textContent).toContain("24H");
+    expect(container.textContent).toContain("$143.18");
+    expect(container.textContent).toContain("+1.39%");
+  });
+
   it("prefixes positive change with +", () => {
     const { container } = render(
       <ExtHoursLine price={216.5} session="post" changePercent={0.6} />,

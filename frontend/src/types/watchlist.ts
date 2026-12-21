@@ -10,11 +10,11 @@ export interface WatchlistItem {
   notes: string | null;
   current_price: number | null;
   last_price_update: string | null;
-  last_session: "pre" | "regular" | "post" | "closed" | null;
+  last_session: "pre" | "regular" | "post" | "overnight" | "closed" | null;
   day_change_percent: number | null;
-  // W3.18 — extended-hours companion (response-only, see portfolio.ts).
+  // W3.18 — extended-hours / 24h overnight companion (response-only, see portfolio.ts).
   ext_hours_price: number | null;
-  ext_hours_session: "pre" | "post" | null;
+  ext_hours_session: "pre" | "post" | "overnight" | null;
   ext_hours_change_percent: number | null;
   ext_hours_asof: string | null;
 }

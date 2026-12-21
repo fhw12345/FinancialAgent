@@ -114,6 +114,15 @@ async def _enrich_with_quote(
         quote = await asyncio.wait_for(
             dm.get_quote(holding.symbol), timeout=QUOTE_TIMEOUT_SECONDS
         )
+        from ...services.data_manager.extended_quotes import (
+            enrich_quote_with_24h_sessions,
+        )
+
+        redis = getattr(request.app.state, "redis_cache", None)
+        await asyncio.wait_for(
+            enrich_quote_with_24h_sessions(quote, redis_cache=redis),
+            timeout=QUOTE_TIMEOUT_SECONDS,
+        )
         price = float(getattr(quote, "price", 0) or 0)
         if price <= 0:
             return holding
@@ -323,6 +332,15 @@ async def refresh_holding_prices(
                 await dm.invalidate_quote(h.symbol)
                 quote = await asyncio.wait_for(
                     dm.get_quote(h.symbol), timeout=QUOTE_TIMEOUT_SECONDS
+                )
+                from ...services.data_manager.extended_quotes import (
+                    enrich_quote_with_24h_sessions,
+                )
+
+                redis = getattr(request.app.state, "redis_cache", None)
+                await asyncio.wait_for(
+                    enrich_quote_with_24h_sessions(quote, redis_cache=redis),
+                    timeout=QUOTE_TIMEOUT_SECONDS,
                 )
                 price = float(getattr(quote, "price", 0) or 0)
                 if price <= 0:

@@ -152,10 +152,16 @@ export function HoldingFormModal({
                 />
                 <SymbolSearch
                   value={watch("symbol") || ""}
-                  placeholder="AAPL — Apple Inc."
+                  placeholder="输入代码或公司名，如 NVDA / AAPL..."
                   onSymbolSelect={(sym) => {
                     setValue("symbol", sym, {
                       shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                  }}
+                  onClear={() => {
+                    setValue("symbol", "", {
+                      shouldValidate: false,
                       shouldDirty: true,
                     });
                   }}

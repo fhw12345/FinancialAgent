@@ -217,7 +217,7 @@ class QuoteData:
     # `price` already IS the ext-hours print) and when no companion is
     # available (older cache rows, providers that don't expose it).
     ext_hours_price: float | None = None
-    ext_hours_session: Literal["pre", "post"] | None = None
+    ext_hours_session: Literal["pre", "post", "overnight"] | None = None
     ext_hours_change_percent: float | None = None
     ext_hours_asof: datetime | None = None
 

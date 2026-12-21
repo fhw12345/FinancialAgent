@@ -70,7 +70,8 @@ class WatchlistItem(BaseModel):
         ),
     )
     ext_hours_session: str | None = Field(
-        None, description='"pre" or "post" — origin of the companion price.'
+        None,
+        description='"pre", "post", or "overnight" — origin of the companion price.',
     )
     ext_hours_change_percent: float | None = Field(
         None, description="Companion's % move vs the primary current_price."

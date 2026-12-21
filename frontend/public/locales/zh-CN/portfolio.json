@@ -215,6 +215,7 @@
   "session": {
     "pre": "盘前",
     "post": "盘后",
+    "overnight": "夜盘",
     "closed": "已收盘"
   }
 }

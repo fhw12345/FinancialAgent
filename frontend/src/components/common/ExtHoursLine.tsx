@@ -13,7 +13,7 @@
 
 export interface ExtHoursLineProps {
   price: number | null;
-  session: "pre" | "post" | null;
+  session: "pre" | "post" | "overnight" | null;
   changePercent: number | null;
 }
 
@@ -27,7 +27,8 @@ export function ExtHoursLine({
   if (price == null || session == null) {
     return null;
   }
-  const label = session === "pre" ? "PM" : "AH";
+  const label =
+    session === "pre" ? "PM" : session === "overnight" ? "24H" : "AH";
   const pct = changePercent;
   const colorClass =
     pct == null
@@ -35,10 +36,17 @@ export function ExtHoursLine({
       : pct >= 0
         ? "text-green-600"
         : "text-red-600";
+  const badgeClass =
+    session === "overnight"
+      ? "text-violet-700 font-semibold"
+      : "font-medium";
   return (
-    <div className="text-[11px] text-gray-500 leading-tight">
-      <span className="font-medium">{label}</span>{" "}
-      <span>{fmt(price)}</span>
+    <div
+      data-testid="ext-hours-line"
+      data-ext-session={session}
+      className="text-[11px] font-mono tabular-nums text-gray-500 leading-tight"
+    >
+      <span className={badgeClass}>{label}</span> <span>{fmt(price)}</span>
       {pct != null && (
         <span className={`ml-1 ${colorClass}`}>
           ({pct >= 0 ? "+" : ""}

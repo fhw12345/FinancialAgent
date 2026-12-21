@@ -206,10 +206,16 @@ export function AddTransactionModal({
                 />
                 <SymbolSearch
                   value={symbolValue || ""}
-                  placeholder="AAPL — Apple Inc."
+                  placeholder="输入代码或公司名，如 NVDA / AAPL..."
                   onSymbolSelect={(sym) =>
                     setValue("symbol", sym, {
                       shouldValidate: true,
+                      shouldDirty: true,
+                    })
+                  }
+                  onClear={() =>
+                    setValue("symbol", "", {
+                      shouldValidate: false,
                       shouldDirty: true,
                     })
                   }
