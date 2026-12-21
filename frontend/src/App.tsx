@@ -1,5 +1,15 @@
 import { useState } from "react";
-import { HelpCircle } from "lucide-react";
+import {
+  Activity,
+  Briefcase,
+  Cpu,
+  HelpCircle,
+  LineChart,
+  MessageSquare,
+  ShieldCheck,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EnhancedChatInterface } from "./components/EnhancedChatInterface";
 import EvaluationPage from "./pages/EvaluationPage";
@@ -9,12 +19,20 @@ import ModelsPage from "./pages/ModelsPage";
 import PortfolioDashboard from "./pages/PortfolioDashboard";
 import HelpModal from "./components/HelpModal";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
+import { MarketTape } from "./components/MarketTape";
+
+type ActiveTab =
+  | "health"
+  | "models"
+  | "chat"
+  | "portfolio"
+  | "insights"
+  | "evaluation";
 
 function App() {
-  const { t } = useTranslation("common");
-  const [activeTab, setActiveTab] = useState<
-    "health" | "models" | "chat" | "portfolio" | "insights" | "evaluation"
-  >("portfolio");
+  const { t, i18n } = useTranslation("common");
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("portfolio");
   const [selectedChatTicker, setSelectedChatTicker] = useState<string | null>(
     null,
   );
@@ -25,111 +43,176 @@ function App() {
     setActiveTab("chat");
   };
 
+  const primaryTabs: {
+    id: ActiveTab;
+    testId: string;
+    label: string;
+    icon: LucideIcon;
+  }[] = [
+    {
+      id: "portfolio",
+      testId: "nav-portfolio",
+      label: t("navigation.portfolio"),
+      icon: Briefcase,
+    },
+    {
+      id: "chat",
+      testId: "nav-chat",
+      label: t("navigation.platform"),
+      icon: MessageSquare,
+    },
+    {
+      id: "insights",
+      testId: "nav-insights",
+      label: t("navigation.insights"),
+      icon: LineChart,
+    },
+  ];
+
+  const utilityTabs: {
+    id: ActiveTab;
+    testId: string;
+    label: string;
+    icon: LucideIcon;
+  }[] = [
+    {
+      id: "models",
+      testId: "nav-models",
+      label: t("navigation.models"),
+      icon: Cpu,
+    },
+    {
+      id: "evaluation",
+      testId: "nav-evaluation",
+      label: t("navigation.evaluation"),
+      icon: ShieldCheck,
+    },
+    {
+      id: "health",
+      testId: "nav-health",
+      label: t("navigation.health"),
+      icon: Activity,
+    },
+  ];
+
+  const isWorkbenchTab = activeTab === "chat" || activeTab === "portfolio";
+
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-      {/* Mobile-responsive glassmorphism header */}
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-white/70 border-b border-gray-200/50 shadow-sm">
-        <div className="mx-auto px-3 sm:px-6 lg:px-8">
-          {/* Mobile-first responsive layout */}
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center py-2 gap-2">
-            {/* Logo and title */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="w-9 h-9 sm:w-11 sm:h-11 bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/30 ring-2 ring-white/50">
-                  <span className="text-xl sm:text-2xl">📊</span>
-                </div>
-                <div>
-                  <h1 className="text-lg sm:text-xl font-bold bg-gradient-to-r from-gray-900 via-blue-900 to-indigo-900 bg-clip-text text-transparent tracking-tight">
-                    Financial Agent
-                  </h1>
-                  <span className="text-xs font-medium text-gray-500 hidden sm:inline">
-                    {t("app.subtitle")}
-                  </span>
-                </div>
+    <div className="min-h-screen flex flex-col bg-[#f3f5f8] text-slate-900">
+      {/* Tuxedo High-Contrast Dark Header + Live Market Tape */}
+      <header className="sticky top-0 z-50 bg-gradient-to-b from-[#131823] to-[#171e2c] text-slate-100 border-b border-white/[0.08] shadow-sm">
+        <MarketTape onSelectTicker={handleOpenTickerInChat} />
+
+        <div className="px-3 sm:px-5 h-12 flex items-center justify-between gap-3">
+          {/* Brand + Primary Navigation */}
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab("portfolio")}
+              className="flex items-center gap-2.5 flex-shrink-0 group"
+            >
+              <div className="w-7 h-7 rounded-lg bg-sky-400 text-[#0b0f17] flex items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.28)] group-hover:bg-sky-300 transition-colors">
+                <TrendingUp className="w-4 h-4 stroke-[2.5]" />
               </div>
-              {/* Mobile user info */}
-              <div className="flex items-center gap-2 sm:hidden"></div>
+              <div className="text-left leading-none">
+                <h1 className="text-sm sm:text-[15px] font-bold tracking-tight text-white">
+                  Financial Agent
+                </h1>
+              </div>
+            </button>
+
+            <nav
+              className="flex items-center gap-1 overflow-x-auto"
+              aria-label="Primary navigation"
+            >
+              {primaryTabs.map(({ id, testId, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={testId}
+                    onClick={() => setActiveTab(id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-medium transition-all flex-shrink-0 ${
+                      isActive
+                        ? "bg-white/[0.13] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                        : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Right Utility Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
+            <div className="hidden md:flex items-center gap-1 pr-2 mr-1 border-r border-white/[0.08]">
+              {utilityTabs.map(({ id, testId, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={testId}
+                    onClick={() => setActiveTab(id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      isActive
+                        ? "bg-white/[0.14] text-white"
+                        : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Navigation - stacks vertically on mobile */}
-            <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <button
-                data-testid="nav-health"
-                onClick={() => setActiveTab("health")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "health"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.health")}
-              </button>
-              <button
-                data-testid="nav-models"
-                onClick={() => setActiveTab("models")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "models"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.models")}
-              </button>
-              <button
-                data-testid="nav-chat"
-                onClick={() => setActiveTab("chat")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "chat"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.platform")}
-              </button>
-              <button
-                data-testid="nav-portfolio"
-                onClick={() => setActiveTab("portfolio")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "portfolio"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.portfolio")}
-              </button>
-              <button
-                data-testid="nav-evaluation"
-                onClick={() => setActiveTab("evaluation")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "evaluation"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.evaluation")}
-              </button>
-              <button
-                data-testid="nav-insights"
-                onClick={() => setActiveTab("insights")}
-                className={`px-3 sm:px-5 py-1.5 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg sm:rounded-xl transition-all duration-200 ${
-                  activeTab === "insights"
-                    ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-lg shadow-blue-500/30"
-                    : "text-gray-700 hover:bg-gray-100/80"
-                }`}
-              >
-                {t("navigation.insights")}
-              </button>
-              {/* Desktop user info */}
-              <div className="hidden sm:flex items-center gap-3 pl-4 border-l border-gray-200">
-                <LanguageSwitcher variant="minimal" />
-                <span className="text-sm text-gray-700">👤 Local</span>
-              </div>
-            </nav>
+            {/* Compact utility icons on smaller screens */}
+            <div className="flex md:hidden items-center gap-1">
+              {utilityTabs.map(({ id, testId, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`${testId}-mobile`}
+                    onClick={() => setActiveTab(id)}
+                    title={label}
+                    className={`p-1.5 rounded-md transition-colors ${
+                      isActive
+                        ? "bg-white/[0.14] text-white"
+                        : "text-slate-400 hover:text-white hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <LanguageSwitcher
+              variant="minimal"
+              className="text-slate-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08]"
+            />
+
+            <button
+              type="button"
+              onClick={() => setIsHelpModalOpen(true)}
+              aria-label="Open help modal"
+              title={isZh ? "自动路由与使用说明" : "Help & Routing Guide"}
+              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full">
+      <main className="flex-1 w-full min-h-0">
         {activeTab === "health" && (
           <HealthPage onOpenModels={() => setActiveTab("models")} />
         )}
@@ -152,29 +235,24 @@ function App() {
         {activeTab === "insights" && <InsightsPage />}
       </main>
 
-      <footer className="bg-white border-t" data-testid="app-footer">
-        <div className="mx-auto py-3 px-6 lg:px-8">
-          <p className="text-center text-sm text-gray-500">
-            Financial Agent - {t("app.subtitle")}
-          </p>
-          <p
-            className="text-center text-xs text-gray-400 mt-1"
-            data-testid="ai-disclaimer"
-          >
-            🤖 AI-generated · Not investment advice. Verify all data and consult
-            a licensed advisor before executing any trade.
+      {/* Compact single-line institutional footer (non-intrusive for full-height workbenches) */}
+      <footer
+        className={`border-t border-slate-200/80 bg-white/90 text-slate-400 ${
+          isWorkbenchTab ? "py-1.5 px-4" : "py-2.5 px-6"
+        }`}
+        data-testid="app-footer"
+      >
+        <div className="mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-medium text-slate-500">
+            Financial Agent · {t("app.subtitle")}
+          </span>
+          <p data-testid="ai-disclaimer" className="text-slate-400">
+            {isZh
+              ? "AI 研究辅助输出 · 不构成投资建议，请核实原始数据并结合自身风险承受能力决策。"
+              : "AI-generated research · Not investment advice. Verify all data before executing any trade."}
           </p>
         </div>
       </footer>
-
-      {/* Floating Help Button */}
-      <button
-        onClick={() => setIsHelpModalOpen(true)}
-        className="fixed bottom-6 left-6 w-14 h-14 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-full shadow-lg shadow-blue-500/30 hover:shadow-xl hover:shadow-blue-500/40 hover:scale-110 transition-all duration-200 flex items-center justify-center z-40 group"
-        aria-label="Open help modal"
-      >
-        <HelpCircle className="w-7 h-7 group-hover:rotate-12 transition-transform duration-200" />
-      </button>
 
       {/* Help Modal */}
       <HelpModal

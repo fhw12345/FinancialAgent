@@ -87,31 +87,31 @@ export function AnalysisStepsPanel({
       data-stage={isActive ? thinkingStage || "analyzing" : "completed"}
       className={`rounded-xl border transition-colors ${
         isActive
-          ? "border-blue-200/90 bg-gradient-to-b from-blue-50/70 to-white shadow-sm"
-          : "border-gray-200/80 bg-gray-50/60"
+          ? "border-slate-300 bg-slate-50 shadow-xs"
+          : "border-slate-200 bg-slate-50/70"
       }`}
     >
       {/* Header row */}
       <button
         type="button"
         onClick={() => setIsExpanded((prev) => !prev)}
-        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-black/[0.02] transition-colors rounded-xl"
+        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-slate-100/60 transition-colors rounded-xl"
       >
         {isActive ? (
-          <Loader2 className="h-4 w-4 animate-spin text-blue-600 flex-shrink-0" />
+          <Loader2 className="h-4 w-4 animate-spin text-slate-900 flex-shrink-0" />
         ) : (
           <Sparkles className="h-4 w-4 text-emerald-600 flex-shrink-0" />
         )}
         <span
-          className={`text-sm font-medium ${
-            isActive ? "text-blue-950" : "text-gray-700"
+          className={`text-xs font-semibold ${
+            isActive ? "text-slate-950" : "text-slate-700"
           }`}
         >
           {headerTitle}
         </span>
 
         {isActive && steps.length > 0 && (
-          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100/80 text-blue-700 font-medium">
+          <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-slate-900 text-white font-semibold">
             {completedCount}/{steps.length}
           </span>
         )}

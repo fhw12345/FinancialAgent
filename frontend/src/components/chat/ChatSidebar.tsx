@@ -103,56 +103,42 @@ export const ChatSidebar = memo(function ChatSidebar({
   // If collapsed, show minimal sidebar
   if (isCollapsed) {
     return (
-      <aside className="w-12 h-full flex flex-col bg-gradient-to-b from-white/80 to-gray-50/80 backdrop-blur-xl border-l border-gray-200/50 items-center justify-center relative">
+      <aside className="w-12 h-full flex flex-col bg-slate-50 border-r border-slate-200 items-center justify-center relative">
         <button
           onClick={onToggleCollapse}
-          className="group relative"
+          className="group p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
           title={t('chat:sidebar.expandSidebar')}
         >
-          {/* Vertical bar with hover effect */}
-          <div className="w-1 h-16 bg-gradient-to-b from-blue-400 via-indigo-500 to-blue-600 rounded-full transition-all duration-300 group-hover:h-20 group-hover:w-1.5 group-hover:shadow-lg group-hover:shadow-blue-500/50" />
-          {/* Chevron icon - always visible */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <ChevronLeft size={20} strokeWidth={2.5} className="text-white drop-shadow-md opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all duration-200" />
-          </div>
+          <ChevronLeft size={18} strokeWidth={2} className="rotate-180" />
         </button>
       </aside>
     );
   }
 
   return (
-    <aside className="w-full h-full flex flex-col bg-gradient-to-b from-white/80 to-gray-50/80 backdrop-blur-xl relative">
-      {/* Artistic Collapse Toggle - Vertical Bar Design */}
-      <button
-        onClick={onToggleCollapse}
-        className="group absolute right-0 top-1/2 -translate-y-1/2 z-10"
-        title={t('chat:sidebar.collapseSidebar')}
-      >
-        {/* Elegant vertical bar that peeks from edge */}
-        <div className="relative flex items-center">
-          <div className="w-1 h-16 bg-gradient-to-b from-blue-400 via-indigo-500 to-blue-600 rounded-l-full transition-all duration-300 group-hover:h-20 group-hover:w-1.5 group-hover:shadow-lg group-hover:shadow-blue-500/50" />
-          {/* Chevron appears on hover */}
-          <div className="absolute right-2 opacity-0 group-hover:opacity-100 transition-all duration-200 group-hover:-translate-x-1">
-            <div className="bg-white/90 backdrop-blur-sm rounded-full p-1.5 shadow-md">
-              <ChevronLeft size={14} strokeWidth={2.5} className="text-indigo-600" />
-            </div>
-          </div>
-        </div>
-      </button>
-
+    <aside className="w-full h-full flex flex-col bg-[#f8fafc] relative">
       {/* Header */}
-      <div className="px-4 py-4 border-b border-gray-200/50">
-        <h2 className="text-xl font-bold bg-gradient-to-r from-gray-900 via-blue-900 to-indigo-900 bg-clip-text text-transparent mb-3">
-          {isPortfolioMode ? t('chat:sidebar.analysisHistory') : t('chat:sidebar.title')}
-        </h2>
+      <div className="px-3.5 py-3.5 border-b border-slate-200/80">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {isPortfolioMode ? t('chat:sidebar.analysisHistory') : t('chat:sidebar.title')}
+          </h2>
+          <button
+            onClick={onToggleCollapse}
+            className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
+            title={t('chat:sidebar.collapseSidebar')}
+          >
+            <ChevronLeft size={15} strokeWidth={2} />
+          </button>
+        </div>
 
         {/* New Chat Button - Hidden in readOnly mode */}
         {!readOnly && (
           <button
             onClick={onNewChat}
-            className="w-full px-4 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white font-semibold rounded-xl shadow-lg shadow-blue-500/30 hover:shadow-xl hover:shadow-blue-500/40 transition-all duration-200 flex items-center justify-center gap-2"
+            className="w-full px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center justify-center gap-1.5"
           >
-            <Plus size={18} />
+            <Plus size={15} />
             {t('chat:sidebar.newChat')}
           </button>
         )}
@@ -223,16 +209,16 @@ export const ChatSidebar = memo(function ChatSidebar({
         <button
           onClick={() => setShowArchived(!showArchived)}
           className={`
-            w-full ${readOnly || (isPortfolioMode && onDateChange) ? "mt-2" : readOnly ? "" : "mt-2"} px-4 py-2 text-sm font-medium rounded-lg transition-all
+            w-full ${readOnly || (isPortfolioMode && onDateChange) ? "mt-2" : readOnly ? "" : "mt-2"} px-3 py-1.5 text-xs font-medium rounded-lg transition-colors border
             ${
               showArchived
-                ? "bg-blue-100/80 text-blue-700 border border-blue-200"
-                : "bg-gray-100/80 text-gray-700 hover:bg-gray-200/80"
+                ? "bg-slate-900 text-white border-slate-900"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
             }
-            flex items-center justify-center gap-2
+            flex items-center justify-center gap-1.5
           `}
         >
-          <Archive size={16} />
+          <Archive size={14} />
           {showArchived ? t('chat:sidebar.hideArchived') : t('chat:sidebar.showArchived')}
         </button>
       </div>

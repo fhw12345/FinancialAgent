@@ -39,11 +39,13 @@ export function LanguageSwitcher({
           const nextLanguage = supportedLanguages.at(nextIndex);
           if (nextLanguage) handleLanguageChange(nextLanguage.code);
         }}
-        className={`flex items-center gap-1 px-2 py-1 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 ${className}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+          className || "text-gray-600 hover:text-gray-900"
+        }`}
         title={t("labels.language")}
       >
-        <Globe className="h-4 w-4" />
-        <span>{currentLanguage.flag}</span>
+        <Globe className="h-3.5 w-3.5" />
+        <span>{currentLanguage.code.startsWith("zh") ? "中文" : "EN"}</span>
       </button>
     );
   }

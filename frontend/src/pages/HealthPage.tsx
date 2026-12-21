@@ -85,13 +85,13 @@ export default function HealthPage({ onOpenModels }: Props) {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-[#f3f5f8] p-6">
       <div className="max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">
+        <div className="pb-4 border-b border-slate-200/90">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-950">
             {isZh ? "系统健康状态" : "System Health"}
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-xs font-mono tabular-nums text-slate-500 mt-1">
             {isZh ? "更新于 " : "Updated "}
             {formatTimestamp(metrics.timestamp, i18n.language)}
           </p>

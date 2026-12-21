@@ -100,10 +100,10 @@ const MessageBubble = React.memo<{
             ? "chat-error"
             : undefined
         }
-        className={`px-4 py-3 rounded-lg ${
+        className={`px-4 py-3.5 rounded-xl ${
           msg.role === "user"
-            ? "max-w-[85%] bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm"
-            : "w-full bg-white text-gray-900 border border-gray-200 shadow-sm"
+            ? "max-w-[82%] bg-slate-900 text-white shadow-xs"
+            : "w-full bg-white text-slate-900 border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         }`}
       >
         {/* Thinking Content (Collapsible) */}
@@ -155,7 +155,7 @@ const MessageBubble = React.memo<{
             <AssistantMarkdown>{localizedContent}</AssistantMarkdown>
           )}
         </div>
-        <div className="text-xs opacity-70 mt-1">
+        <div className="text-[11px] font-mono tabular-nums opacity-60 mt-1.5">
           {formatTimestamp(msg.timestamp, locale)}
         </div>
       </div>
@@ -390,18 +390,22 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
   }, [visibleMessages, lastUserIdx]);
 
   return (
-    <div
-      data-chat-scroll
-      className="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0"
-    >
+    <div className="flex-1 flex flex-col min-h-0 bg-white">
       <p
-        className="sticky top-0 z-10 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900"
+        className="flex-shrink-0 border-b border-slate-200/80 bg-slate-50/90 px-5 py-1.5 text-[11px] text-slate-500 flex items-center gap-2"
         data-testid="chat-research-only"
       >
-        {i18n.language.startsWith("zh")
-          ? "Stage A：以下内容仅为未验证研究，不构成已批准的买卖行动；运行完成不等于投资建议通过验证。"
-          : "Stage A: unverified research only, not approved trading actions. A completed run is not a validated investment recommendation."}
+        <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+        <span>
+          {i18n.language.startsWith("zh")
+            ? "Stage A 研究辅助 · 内容仅为未验证投研参考，不构成买卖建议。"
+            : "Stage A research only · Unverified analysis, not approved trading advice."}
+        </span>
       </p>
+      <div
+        data-chat-scroll
+        className="flex-1 overflow-y-auto px-5 sm:px-7 py-4 space-y-4 min-h-0"
+      >
       {/* Infinite scroll sentinel — triggers load when visible */}
       {chatId && hasMore && onLoadMore && (
         <div ref={sentinelRef} className="flex justify-center py-2">
@@ -495,6 +499,7 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
 
       {/* Invisible scroll target for bottom */}
       <div ref={messagesEndRef} />
+      </div>
     </div>
   );
 };

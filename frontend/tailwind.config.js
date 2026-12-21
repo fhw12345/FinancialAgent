@@ -4,9 +4,17 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
+        sans: ["Inter", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        mono: ["JetBrains Mono", "Cascadia Mono", "Consolas", "monospace"],
       },
       colors: {
+        tuxedo: {
+          950: "#0b0f17",
+          900: "#111622",
+          850: "#161d2c",
+          800: "#1e2738",
+          border: "#263147",
+        },
         primary: {
           50: "#eff6ff",
           500: "#3b82f6",

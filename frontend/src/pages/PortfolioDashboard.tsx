@@ -69,20 +69,20 @@ export default function PortfolioDashboard({
   const error = summaryError;
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="flex h-screen">
+    <div className="bg-[#f3f5f8]">
+      <div className="flex h-[calc(100vh-6.75rem)]">
         {/* Left Sidebar - Market Movers & Transactions */}
         <ResizableColumn
           side="left"
           storageKey="portfolio:leftWidth"
-          defaultWidth={384}
-          className="border-r border-gray-200 bg-gray-50"
+          defaultWidth={368}
+          className="border-r border-slate-200 bg-[#f8fafc]"
         >
           <div className="h-full overflow-y-auto">
             <div className="p-3 space-y-4">
               {/* Left column quick focus filter */}
               <div
-                className="flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-white p-1"
+                className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
                 role="tablist"
                 aria-label={isZh ? "侧栏视图筛选" : "Sidebar section filter"}
               >
@@ -101,10 +101,10 @@ export default function PortfolioDashboard({
                     aria-selected={leftSection === id}
                     data-testid={`portfolio-left-tab-${id}`}
                     onClick={() => setLeftSection(id)}
-                    className={`flex-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                    className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                       leftSection === id
-                        ? "bg-blue-600 text-white"
-                        : "text-gray-600 hover:bg-gray-100"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:bg-slate-100"
                     }`}
                   >
                     {label}
@@ -141,48 +141,60 @@ export default function PortfolioDashboard({
         </ResizableColumn>
 
         {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto">
-          <div className="max-w-6xl mx-auto px-3 py-6">
+        <div className="flex-1 overflow-y-auto bg-white">
+          <div className="max-w-6xl mx-auto px-5 py-5">
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-sm text-red-700">
+              <div className="mb-5 p-4 bg-rose-50 border border-rose-200 rounded-xl">
+                <p className="text-sm text-rose-700">
                   {error.message || t("portfolio:errors.loadFailed")}
                 </p>
               </div>
             )}
 
-            {/* Portfolio Value Header */}
-            <div className="mb-6">
-              <div className="text-4xl font-bold text-gray-900 mb-2">
-                {isLoading ? (
-                  <div className="h-10 w-48 bg-gray-200 animate-pulse rounded" />
-                ) : (
-                  `$${currentValue.toLocaleString("en-US", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}`
+            {/* Institutional Portfolio KPI Strip */}
+            <div className="mb-5 rounded-xl border border-slate-200 bg-[#f8fafc] p-5">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
+                    {isZh ? "PORTFOLIO VALUE · USD" : "PORTFOLIO VALUE · USD"}
+                  </div>
+                  <div className="mt-1 text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight text-slate-950">
+                    {isLoading ? (
+                      <div className="h-10 w-48 bg-slate-200 animate-pulse rounded" />
+                    ) : (
+                      `$${currentValue.toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}`
+                    )}
+                  </div>
+                </div>
+
+                {/* P/L Display */}
+                {!isLoading && totalPL !== null && (
+                  <div className="text-left sm:text-right">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                      {isZh ? "未实现盈亏" : "UNREALIZED P/L"}
+                    </div>
+                    <div
+                      className={`mt-1 inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-mono font-bold tabular-nums ${
+                        plColor === "green"
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                          : plColor === "red"
+                            ? "bg-rose-50 text-rose-700 border border-rose-200/80"
+                            : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {formatPL(totalPL, totalPLPct)}
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {/* P/L Display */}
-              {!isLoading && totalPL !== null && (
-                <div
-                  className={`text-lg font-medium ${
-                    plColor === "green"
-                      ? "text-green-600"
-                      : plColor === "red"
-                        ? "text-red-600"
-                        : "text-gray-500"
-                  }`}
-                >
-                  {formatPL(totalPL, totalPLPct)}
-                </div>
-              )}
-
               {/* Main workspace section switcher */}
               <div
-                className="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1"
+                className="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
                 role="tablist"
                 aria-label={isZh ? "主面板分组" : "Portfolio sections"}
               >
@@ -201,10 +213,10 @@ export default function PortfolioDashboard({
                     aria-selected={mainSection === id}
                     data-testid={`portfolio-main-tab-${id}`}
                     onClick={() => setMainSection(id)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                       mainSection === id
-                        ? "bg-white text-blue-700 shadow-sm"
-                        : "text-gray-600 hover:text-gray-900"
+                        ? "bg-slate-900 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-950 hover:bg-slate-100"
                     }`}
                   >
                     {label}

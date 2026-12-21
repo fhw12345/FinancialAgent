@@ -212,22 +212,22 @@ export function PortfolioSummaryTable({
 
   return (
     <>
-      <div className="bg-white rounded-lg shadow p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-xl font-bold">
+            <h2 className="text-base font-bold text-slate-950 tracking-tight">
               {bi("Portfolio Holdings", "投资组合持仓")}
             </h2>
             {latestPriceUpdate && (
-              <p className="mt-0.5 text-xs text-gray-500">
+              <p className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
                 {bi("Last updated:", "最近更新：")}{" "}
-                <span className="font-medium text-gray-700">
+                <span className="font-medium text-slate-700">
                   {formatTime(latestPriceUpdate, language, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}
                 </span>
-                <span className="ml-1 text-gray-400">
+                <span className="ml-1 text-slate-400">
                   · {formatRelativeAge(latestPriceUpdate, now, isZh)}
                 </span>
                 {latestSession && latestSession !== "regular" && (
@@ -240,14 +240,14 @@ export function PortfolioSummaryTable({
             <button
               onClick={() => refreshMut.mutate()}
               disabled={refreshMut.isPending}
-              className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
               title={bi(
                 "Fetch latest prices and recompute P/L for every holding",
                 "拉取最新报价并重新计算每笔持仓盈亏",
               )}
             >
               <RefreshCw
-                className={`h-4 w-4 ${refreshMut.isPending ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 ${refreshMut.isPending ? "animate-spin" : ""}`}
               />
               {refreshMut.isPending
                 ? bi("Refreshing…", "刷新中…")
@@ -255,29 +255,29 @@ export function PortfolioSummaryTable({
             </button>
             <button
               onClick={() => setTxModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
               title={bi(
                 "Record a manual buy/sell — auto-syncs holdings",
                 "登记手动买卖交易并自动同步持仓",
               )}
             >
-              <ArrowLeftRight className="h-4 w-4" />
+              <ArrowLeftRight className="h-3.5 w-3.5" />
               {bi("Add Transaction", "记录交易")}
             </button>
             <button
               onClick={openAdd}
-              className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               {bi("Add Holding", "添加持仓")}
             </button>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full font-mono text-sm border-collapse">
+          <table className="w-full font-mono tabular-nums text-xs sm:text-sm border-collapse">
             <thead>
-              <tr className="border-b-2 border-gray-300">
+              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-400">
                 <th className="text-left py-2 px-2">{bi("Symbol", "代码")}</th>
                 <th className="text-right py-2 px-2">{bi("Qty", "数量")}</th>
                 <th className="text-right py-2 px-2">

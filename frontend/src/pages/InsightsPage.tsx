@@ -200,27 +200,27 @@ function CategoryListCard({
   return (
     <button
       onClick={onClick}
-      className="w-full bg-white/80 border border-gray-200/50 rounded-xl p-6 text-left hover:shadow-lg hover:shadow-blue-100/50 hover:border-blue-200/50 hover:scale-[1.01] transition-all duration-200 group"
+      className="w-full bg-white border border-slate-200 rounded-xl p-5 text-left hover:border-slate-400 hover:shadow-sm transition-all duration-150 group"
     >
       <div className="flex items-start gap-4">
-        <div className="text-4xl p-2 bg-gray-50 rounded-xl group-hover:bg-blue-50 transition-colors">
+        <div className="text-3xl p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl group-hover:bg-slate-100 transition-colors">
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-lg font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
+          <h3 className="text-base font-bold text-slate-950 group-hover:text-slate-900 transition-colors">
             {name}
           </h3>
-          <p className="text-sm text-gray-600 mt-1 line-clamp-2">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 line-clamp-2">
             {description}
           </p>
-          <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
-            <TrendingUp className="w-4 h-4" />
+          <div className="mt-3 flex items-center gap-1.5 text-xs font-mono text-slate-400">
+            <TrendingUp className="w-3.5 h-3.5" />
             <span>
               {metricCount} {t("insights:category.metrics").toLowerCase()}
             </span>
           </div>
         </div>
-        <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-500 group-hover:translate-x-1 transition-all flex-shrink-0 mt-2" />
+        <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-slate-900 group-hover:translate-x-0.5 transition-all flex-shrink-0 mt-2" />
       </div>
     </button>
   );
@@ -252,7 +252,7 @@ export default function InsightsPage() {
   // Show category detail view if selected
   if (selectedCategory) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 py-8">
+      <div className="min-h-screen bg-[#f3f5f8] py-6">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <CategoryDetail
             categoryId={selectedCategory}
@@ -264,19 +264,21 @@ export default function InsightsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 py-8">
+    <div className="min-h-screen bg-[#f3f5f8] py-6">
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
         {/* Page header */}
-        <div className="mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-gray-900 via-blue-900 to-indigo-900 bg-clip-text text-transparent mb-2">
+        <div className="mb-6 pb-4 border-b border-slate-200/90">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-950">
             {t("insights:page.title")}
           </h1>
-          <p className="text-gray-600">{t("insights:page.description")}</p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            {t("insights:page.description")}
+          </p>
         </div>
 
         {/* Categories list */}
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
             {t("insights:categories.title")}
           </h2>
 

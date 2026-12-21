@@ -57,8 +57,8 @@ export function ChatStatusBar({
   const { t } = useTranslation(["chat", "common"]);
 
   return (
-    <div className="flex-shrink-0 px-4 py-2 border-t border-gray-100 bg-gray-50/50">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex-shrink-0 px-4 sm:px-6 pt-2.5 pb-1.5 border-t border-slate-200/80 bg-white">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         <button
           type="button"
           data-testid="deep-debate-toggle"
@@ -68,74 +68,76 @@ export function ChatStatusBar({
           title={t("chat:routing.deepToggleTooltip")}
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
             isDeepMode
-              ? "bg-amber-100 text-amber-900 border-amber-300 shadow-xs"
-              : "bg-white text-gray-600 border-gray-200 hover:bg-gray-100"
+              ? "bg-slate-900 text-amber-300 border-slate-900 shadow-xs"
+              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
           }`}
         >
           <Scale className="h-3.5 w-3.5" />
           <span>{t("chat:routing.deepToggle")}</span>
           <span
-            className={`ml-0.5 inline-block h-2 w-2 rounded-full ${
-              isDeepMode ? "bg-amber-500" : "bg-gray-300"
+            className={`ml-0.5 inline-block h-1.5 w-1.5 rounded-full ${
+              isDeepMode ? "bg-amber-400" : "bg-slate-300"
             }`}
           />
         </button>
-        <span className="text-gray-300">|</span>
-        <span className="text-gray-600 font-medium">
+        <span className="text-slate-200">|</span>
+        <span className="text-slate-500 font-medium">
           {t("chat:routing.label")}:
         </span>
         {routeInfo ? (
           <>
             <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${routeBadgeClass(routeInfo.flow)}`}
+              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${routeBadgeClass(routeInfo.flow)}`}
             >
               {t(routeLabelKey(routeInfo.flow))}
             </span>
-            <span className="text-xs text-gray-500">
+            <span className="text-[11px] text-slate-400 hidden sm:inline">
               {t(routeReasonKey(routeInfo.reason_code))}
             </span>
           </>
         ) : (
-          <span className="text-xs text-gray-500">
+          <span className="text-[11px] text-slate-400">
             {t("chat:routing.waiting")}
           </span>
         )}
-        {responseStreamMode && (
-          <span
-            data-testid="response-stream-mode"
-            data-stream-mode={responseStreamMode}
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-              responseStreamMode === "model_tokens"
-                ? "bg-emerald-100 text-emerald-700"
-                : "bg-amber-100 text-amber-700"
-            }`}
-          >
-            {responseStreamMode === "model_tokens"
-              ? t("chat:streaming.modelTokens")
-              : t("chat:streaming.buffered")}
-          </span>
-        )}
-        {runInfo && (
-          <span
-            data-testid="run-state"
-            data-run-id={runInfo.run_id}
-            data-run-status={runInfo.status}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-              runInfo.status === "completed"
-                ? "bg-emerald-50 text-emerald-700"
-                : runInfo.status === "failed"
-                  ? "bg-red-50 text-red-700"
-                  : runInfo.status === "cancelled"
-                    ? "bg-amber-50 text-amber-700"
-                    : "bg-blue-50 text-blue-700"
-            }`}
-            title={`${runInfo.status} · ${runInfo.run_id}`}
-          >
-            {t(`chat:streaming.runStatus.${runInfo.status}`, {
-              defaultValue: runInfo.status,
-            })}
-          </span>
-        )}
+        <div className="ml-auto flex items-center gap-1.5">
+          {responseStreamMode && (
+            <span
+              data-testid="response-stream-mode"
+              data-stream-mode={responseStreamMode}
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                responseStreamMode === "model_tokens"
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                  : "bg-amber-50 text-amber-700 border border-amber-200/70"
+              }`}
+            >
+              {responseStreamMode === "model_tokens"
+                ? t("chat:streaming.modelTokens")
+                : t("chat:streaming.buffered")}
+            </span>
+          )}
+          {runInfo && (
+            <span
+              data-testid="run-state"
+              data-run-id={runInfo.run_id}
+              data-run-status={runInfo.status}
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                runInfo.status === "completed"
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                  : runInfo.status === "failed"
+                    ? "bg-rose-50 text-rose-700 border border-rose-200/70"
+                    : runInfo.status === "cancelled"
+                      ? "bg-amber-50 text-amber-700 border border-amber-200/70"
+                      : "bg-sky-50 text-sky-700 border border-sky-200/70"
+              }`}
+              title={`${runInfo.status} · ${runInfo.run_id}`}
+            >
+              {t(`chat:streaming.runStatus.${runInfo.status}`, {
+                defaultValue: runInfo.status,
+              })}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
