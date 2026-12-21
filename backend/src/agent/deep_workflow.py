@@ -20,6 +20,10 @@ from ..core.localization import (
     normalize_language_code,
 )
 from .context import AgentContext
+from .debate_synthesis import (
+    parse_or_synthesize_debater_output,
+    parse_or_synthesize_rebuttal_output,
+)
 from .debate_types import (
     Concern,
     DebaterOutputValidationError,
@@ -34,6 +38,7 @@ from .debate_types import (
     validate_rebuttal_coverage,
     validate_verdict_assessments,
 )
+from .deep_checkpoint import RunBudget
 from .deep_report_slicing import (
     build_balanced_report_excerpt,
     route_concerns_to_subagents,
@@ -69,9 +74,12 @@ def build_deep_workflow(
     cache: AnalysisToolCache,
     emitter: DeepEventEmitter | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
+    checkpointer: Any | None = None,
+    budget: RunBudget | None = None,
 ) -> Any:
     """Build the symmetric Deep debate graph using StateGraph(AnalysisState)."""
     subagents = agent._create_subagents(context, cache=cache)
+    run_budget = budget or RunBudget()
 
     def emit(event: dict[str, Any]) -> None:
         if on_event is not None:
@@ -168,7 +176,7 @@ def build_deep_workflow(
             reports: dict[str, str] = {}
             if len(active_tasks) == 1:
                 subagent_key, prompt = active_tasks[0]
-                report, _ = await agent._invoke_with_events(
+                report, tool_count = await agent._invoke_with_events(
                     subagents[subagent_key],
                     prompt,
                     config=config,
@@ -176,6 +184,7 @@ def build_deep_workflow(
                     on_event=on_event,
                     emit_fn=emit,
                 )
+                run_budget.record_tool_calls(tool_count)
                 reports[subagent_key] = report
             elif active_tasks:
                 results = await asyncio.gather(
@@ -191,9 +200,10 @@ def build_deep_workflow(
                         for subagent_key, prompt in active_tasks
                     )
                 )
-                for (subagent_key, _), (report, _) in zip(
+                for (subagent_key, _), (report, tool_count) in zip(
                     active_tasks, results, strict=True
                 ):
+                    run_budget.record_tool_calls(tool_count)
                     reports[subagent_key] = report
 
             if emitter and not context.enable_debate:
@@ -281,8 +291,17 @@ def build_deep_workflow(
                 emit_fn=emit,
                 raise_on_error=False,
             )
+            run_budget.record_tool_calls(bucket_tools)
+            specialist_llm = getattr(agent, f"_llm_{subagent_key}", None) or getattr(
+                agent, "verdict_llm", None
+            )
             try:
-                parsed = parse_rebuttal_output_tolerant(raw_defense)
+                parsed = await parse_or_synthesize_rebuttal_output(
+                    raw_defense,
+                    concerns=bucket_concerns,
+                    llm=specialist_llm,
+                    config=config,
+                )
             except RebuttalOutputValidationError:
                 expected_ids = ", ".join(c.id for c in bucket_concerns)
                 repair_prompt = (
@@ -303,9 +322,10 @@ def build_deep_workflow(
                     emit_fn=emit,
                     raise_on_error=False,
                 )
+                run_budget.record_tool_calls(retry_tools)
                 bucket_tools += retry_tools
                 parsed = parse_rebuttal_output_tolerant(raw_defense)
-            return subagent_key, raw_defense, bucket_tools, parsed.rebuttals
+            return subagent_key, parsed.raw_text, bucket_tools, parsed.rebuttals
 
         if len(routed) == 1:
             subagent_key, bucket_concerns = next(iter(routed.items()))
@@ -396,7 +416,7 @@ def build_deep_workflow(
             termination_signal=TERMINATION_SIGNAL,
         )
         subagent_key = constrained_subagent(state, "debater")
-        critique, _ = await agent._invoke_with_events(
+        critique, debater_tools = await agent._invoke_with_events(
             subagents[subagent_key],
             prompt,
             config=config,
@@ -404,9 +424,18 @@ def build_deep_workflow(
             on_event=on_event,
             emit_fn=emit,
         )
+        run_budget.record_tool_calls(debater_tools)
         new_round = round_count + 1
+        debater_llm = getattr(agent, "_llm_debater", None) or getattr(
+            agent, "verdict_llm", None
+        )
         try:
-            output = parse_debater_output_tolerant(critique)
+            output = await parse_or_synthesize_debater_output(
+                critique,
+                llm=debater_llm,
+                termination_signal=TERMINATION_SIGNAL,
+                config=config,
+            )
         except DebaterOutputValidationError:
             repair_prompt = (
                 "Your previous response did not match the required JSON format. "
@@ -416,7 +445,7 @@ def build_deep_workflow(
                 f'"{TERMINATION_SIGNAL}". No markdown fences or extra prose.\n\n'
                 f"Previous response:\n{critique[:3000]}"
             )
-            critique, _ = await agent._invoke_with_events(
+            critique, retry_tools = await agent._invoke_with_events(
                 subagents[subagent_key],
                 repair_prompt,
                 config=config,
@@ -424,7 +453,9 @@ def build_deep_workflow(
                 on_event=on_event,
                 emit_fn=emit,
             )
+            run_budget.record_tool_calls(retry_tools)
             output = parse_debater_output_tolerant(critique)
+        critique = output.raw_text
         namespaced_concerns = namespace_concern_ids(
             output.concerns,
             round_number=new_round,
@@ -457,6 +488,15 @@ def build_deep_workflow(
         if not state.get("debate_active", True):
             logger.info("Debater satisfied, ending debate")
             return "end"
+        budget_hit, reason = run_budget.should_converge_to_verdict()
+        if budget_hit:
+            logger.warning(
+                "Run budget reached after debate; converging directly to verdict",
+                reason=reason,
+                elapsed_s=round(run_budget.elapsed_seconds, 1),
+                tool_calls=run_budget.tool_calls_used,
+            )
+            return "end"
         round_count = state.get("round_count", 1)
         if round_count >= agent.max_debate_rounds:
             logger.info(
@@ -470,6 +510,15 @@ def build_deep_workflow(
     def after_main_agent(state: AnalysisState) -> str:
         if state.get("round_count", 0) >= agent.max_debate_rounds:
             logger.info("Final rebuttal complete, proceeding to verdict")
+            return "verdict"
+        budget_hit, reason = run_budget.should_converge_to_verdict()
+        if budget_hit:
+            logger.warning(
+                "Run budget reached after main agent; converging directly to verdict",
+                reason=reason,
+                elapsed_s=round(run_budget.elapsed_seconds, 1),
+                tool_calls=run_budget.tool_calls_used,
+            )
             return "verdict"
         return "debate"
 
@@ -593,4 +642,4 @@ def build_deep_workflow(
         builder.add_edge("verdict", END)
     else:
         builder.add_edge("main_agent", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)

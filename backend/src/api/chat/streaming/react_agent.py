@@ -107,11 +107,22 @@ async def stream_with_react_agent(
 
             yield create_latency_event("context_prepared", lifecycle.elapsed_ms())
             yield create_thinking_event("reasoning", lifecycle.chat_id)
-            yield create_stream_mode_event("buffered")
+            supports_token_streaming = callable(
+                getattr(agent, "ainvoke_streaming", None)
+            )
+            yield create_stream_mode_event(
+                "model_tokens" if supports_token_streaming else "buffered"
+            )
 
             tool_event_queue = asyncio.Queue()
             tool_callback = ToolExecutionCallback(tool_event_queue, request.language)
             stream_active = True
+
+            def on_model_token(token_text: str) -> None:
+                if tool_event_queue is not None and token_text:
+                    tool_event_queue.put_nowait(
+                        {"type": "chunk", "content": token_text}
+                    )
 
             async def stream_tool_events_background() -> AsyncGenerator[str, None]:
                 nonlocal stream_active, agent_task
@@ -161,34 +172,55 @@ async def stream_with_react_agent(
             try:
                 yield create_latency_event("agent_started", lifecycle.elapsed_ms())
 
-                agent_task = asyncio.create_task(
-                    asyncio.wait_for(
-                        agent.ainvoke(
-                            user_message=prepared_context.current_message,
-                            conversation_history=prepared_context.history,
-                            debug=debug,
-                            additional_callbacks=[tool_callback],
-                            language=request.language,
-                            chat_id=lifecycle.require_chat_id(),
-                        ),
-                        timeout=120.0,
+                if supports_token_streaming:
+                    agent_coro = agent.ainvoke_streaming(
+                        user_message=prepared_context.current_message,
+                        conversation_history=prepared_context.history,
+                        debug=debug,
+                        additional_callbacks=[tool_callback],
+                        language=request.language,
+                        chat_id=lifecycle.require_chat_id(),
+                        on_token=on_model_token,
                     )
+                else:
+                    agent_coro = agent.ainvoke(
+                        user_message=prepared_context.current_message,
+                        conversation_history=prepared_context.history,
+                        debug=debug,
+                        additional_callbacks=[tool_callback],
+                        language=request.language,
+                        chat_id=lifecycle.require_chat_id(),
+                    )
+
+                agent_task = asyncio.create_task(
+                    asyncio.wait_for(agent_coro, timeout=120.0)
                 )
 
+                streamed_live_chunks = False
                 async for tool_event in stream_tool_events_background():
-                    if not first_tool_recorded:
+                    event_type = None
+                    tool_name = None
+                    if isinstance(tool_event, str) and tool_event.startswith("data: "):
+                        try:
+                            event_data = json.loads(tool_event[6:].strip())
+                            event_type = event_data.get("type")
+                            tool_name = event_data.get("tool_name")
+                        except (json.JSONDecodeError, AttributeError):
+                            pass
+                    elif isinstance(tool_event, dict):
+                        event_type = tool_event.get("type")
+                        tool_name = tool_event.get("tool_name")
+
+                    if event_type == "chunk":
+                        streamed_live_chunks = True
+                        if not first_response_chunk_recorded:
+                            first_response_chunk_recorded = True
+                            yield create_latency_event(
+                                "first_model_token",
+                                lifecycle.elapsed_ms(),
+                            )
+                    elif not first_tool_recorded:
                         first_tool_recorded = True
-                        tool_name = None
-                        if isinstance(tool_event, str) and tool_event.startswith(
-                            "data: "
-                        ):
-                            try:
-                                event_data = json.loads(tool_event[6:].strip())
-                                tool_name = event_data.get("tool_name")
-                            except (json.JSONDecodeError, AttributeError):
-                                pass
-                        elif isinstance(tool_event, dict):
-                            tool_name = tool_event.get("tool_name")
                         yield create_latency_event(
                             "first_tool",
                             lifecycle.elapsed_ms(),
@@ -294,7 +326,7 @@ async def stream_with_react_agent(
                 )
 
             await raise_if_disconnected(client_request)
-            if final_answer:
+            if final_answer and not streamed_live_chunks:
                 if not first_response_chunk_recorded:
                     first_response_chunk_recorded = True
                     yield create_latency_event(

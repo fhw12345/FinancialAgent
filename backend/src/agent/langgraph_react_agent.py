@@ -197,6 +197,7 @@ class FinancialAnalysisReActAgent:
         self.llm = get_llm(
             "react_agent",
             temperature=settings.default_llm_temperature,
+            streaming=True,
             timeout=180,
         )
 
@@ -423,6 +424,223 @@ class FinancialAnalysisReActAgent:
         """
         query_lower = query.lower()
         return any(kw in query_lower for kw in self._FINANCIAL_KEYWORDS)
+
+    def _prepare_messages(
+        self,
+        user_message: str,
+        conversation_history: list[dict[str, str]] | None,
+        language: SupportedLanguage,
+    ) -> list[BaseMessage]:
+        messages: list[BaseMessage] = []
+        if conversation_history:
+            for msg in conversation_history:
+                if msg["role"] == "user":
+                    messages.append(HumanMessage(content=msg["content"]))
+                elif msg["role"] == "assistant":
+                    messages.append(AIMessage(content=msg["content"]))
+        language_instruction = get_brief_language_instruction(language)
+        messages.append(
+            HumanMessage(content=f"{user_message}\n\n{language_instruction}")
+        )
+        return messages
+
+    async def ainvoke_streaming(
+        self,
+        user_message: str,
+        conversation_history: list[dict[str, str]] | None = None,
+        debug: bool = False,
+        additional_callbacks: list[typing.Any] | None = None,
+        language: SupportedLanguage = DEFAULT_LANGUAGE,
+        chat_id: str | None = None,
+        on_token: typing.Callable[[str], typing.Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run ReAct agent using ``astream_events(version="v2")`` for true token streaming.
+
+        Streams model text tokens from non-tool-call LLM chunks to ``on_token``
+        in real time while preserving ToolExecutionCallback events, token usage
+        accounting, and fallback safety.
+        """
+        trace_id = f"trace_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+        agent_start_time = time.perf_counter()
+        messages = self._prepare_messages(user_message, conversation_history, language)
+
+        langfuse_handler = self._get_langfuse_handler()
+        config: RunnableConfig = {"recursion_limit": 50}
+        callbacks: list[Any] = []
+        if additional_callbacks:
+            callbacks.extend(additional_callbacks)
+        if langfuse_handler:
+            callbacks.append(langfuse_handler)
+        if callbacks:
+            config["callbacks"] = callbacks
+
+        logger.info(
+            "ReAct agent streaming invocation started",
+            trace_id=trace_id,
+            chat_id=chat_id,
+            user_message_preview=user_message[:100],
+        )
+
+        # Strip optional trailing [chat_title: ...] tag from live streamed tokens
+        # by holding back any partial bracket tail until confirmed not a title tag.
+        title_tail_buf = ""
+        streamed_any_token = False
+        final_messages: list[BaseMessage] = []
+        streamed_text_parts: list[str] = []
+
+        def _emit_token(text: str) -> None:
+            nonlocal streamed_any_token
+            if not text:
+                return
+            streamed_any_token = True
+            if on_token is not None:
+                on_token(text)
+
+        def _push_live_text(delta: str) -> None:
+            nonlocal title_tail_buf
+            if not delta:
+                return
+            combined = title_tail_buf + delta
+            bracket_idx = combined.rfind("[")
+            if bracket_idx != -1:
+                suffix = combined[bracket_idx:]
+                lower_suffix = suffix.lower()
+                if "[chat_title:".startswith(lower_suffix) or lower_suffix.startswith(
+                    "[chat_title:"
+                ):
+                    if bracket_idx > 0:
+                        _emit_token(combined[:bracket_idx])
+                    title_tail_buf = suffix
+                    return
+            title_tail_buf = ""
+            _emit_token(combined)
+
+        try:
+            async for event in self.agent.astream_events(
+                {"messages": messages},
+                config=config,
+                version="v2",
+            ):
+                ev_type = event.get("event")
+                if ev_type == "on_chat_model_stream":
+                    chunk = (event.get("data") or {}).get("chunk")
+                    if chunk is None:
+                        continue
+                    # Skip chunks carrying tool call deltas so we only stream
+                    # natural-language tokens to the user.
+                    if getattr(chunk, "tool_call_chunks", None) or getattr(
+                        chunk, "tool_calls", None
+                    ):
+                        continue
+                    text = message_content_to_text(getattr(chunk, "content", ""))
+                    if text:
+                        streamed_text_parts.append(text)
+                        _push_live_text(text)
+                elif ev_type == "on_chain_end":
+                    output = (event.get("data") or {}).get("output")
+                    if isinstance(output, dict) and isinstance(
+                        output.get("messages"), list
+                    ):
+                        final_messages = list(output["messages"])
+
+            # Flush any buffered tail that wasn't a [chat_title: ...] suffix
+            if title_tail_buf:
+                if not title_tail_buf.strip().lower().startswith("[chat_title:"):
+                    _emit_token(title_tail_buf)
+                title_tail_buf = ""
+
+            if final_messages:
+                final_message = final_messages[-1]
+                final_answer = message_content_to_text(
+                    final_message.content if hasattr(final_message, "content") else ""
+                )
+            else:
+                final_answer = "".join(streamed_text_parts)
+
+            tool_messages = [
+                msg for msg in final_messages if msg.__class__.__name__ == "ToolMessage"
+            ]
+
+            # Zero-tool guard when no tokens were streamed yet or no tools ran
+            if (
+                len(tool_messages) == 0
+                and not streamed_any_token
+                and self._query_likely_needs_tools(user_message)
+            ):
+                nudge = HumanMessage(
+                    content=(
+                        "You have not used any tools yet. This query requires "
+                        "real-time financial data. Please call the appropriate "
+                        "tools to gather data before answering."
+                    )
+                )
+                retry_result = await asyncio.wait_for(
+                    self.agent.ainvoke(
+                        {"messages": list(final_messages or messages) + [nudge]},
+                        config=config,
+                    ),
+                    timeout=60.0,
+                )
+                final_messages = list(retry_result.get("messages") or [])
+                if final_messages:
+                    fm = final_messages[-1]
+                    final_answer = message_content_to_text(
+                        fm.content if hasattr(fm, "content") else ""
+                    )
+                tool_messages = [
+                    msg
+                    for msg in final_messages
+                    if msg.__class__.__name__ == "ToolMessage"
+                ]
+
+            total_input_tokens, total_output_tokens, _ = (
+                extract_token_usage_from_messages(final_messages)
+            )
+            agent_duration_ms = int((time.perf_counter() - agent_start_time) * 1000)
+
+            logger.info(
+                "ReAct agent streaming invocation completed",
+                trace_id=trace_id,
+                total_messages=len(final_messages),
+                tool_executions=len(tool_messages),
+                final_answer_length=len(final_answer),
+                streamed_tokens=streamed_any_token,
+                input_tokens=total_input_tokens,
+                output_tokens=total_output_tokens,
+                agent_duration_ms=agent_duration_ms,
+            )
+            return {
+                "trace_id": trace_id,
+                "messages": final_messages,
+                "final_answer": final_answer,
+                "tool_executions": len(tool_messages),
+                "input_tokens": total_input_tokens,
+                "output_tokens": total_output_tokens,
+                "total_tokens": total_input_tokens + total_output_tokens,
+                "agent_duration_ms": agent_duration_ms,
+                "streamed_tokens": streamed_any_token,
+            }
+        except Exception as e:
+            agent_duration_ms = int((time.perf_counter() - agent_start_time) * 1000)
+            logger.error(
+                "ReAct agent streaming invocation failed",
+                trace_id=trace_id,
+                error=str(e),
+                error_type=type(e).__name__,
+                agent_duration_ms=agent_duration_ms,
+            )
+            return {
+                "trace_id": trace_id,
+                "messages": messages,
+                "final_answer": f"Agent execution failed: {e!s}",
+                "error": str(e),
+                "tool_executions": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "total_tokens": 0,
+                "agent_duration_ms": agent_duration_ms,
+                "streamed_tokens": streamed_any_token,
+            }
 
     async def ainvoke(
         self,
