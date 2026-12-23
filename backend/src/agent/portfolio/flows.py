@@ -331,14 +331,23 @@ async def _research_and_assess(
     from ...services.portfolio_progress import portfolio_progress_hub
 
     portfolio_progress_hub.start_run(progress_key, run_id, symbols)
+    is_picks = source == "picks"
     portfolio_progress_hub.emit(
         progress_key,
         {
             "type": "evidence_prepare",
             "stage": "prepare",
             "status": "running",
-            "label_zh": f"正在收集 {', '.join(symbols)} 的行情、财报与风险快照…",
-            "label_en": f"Collecting market, financial & risk snapshots for {', '.join(symbols)}…",
+            "label_zh": (
+                f"正在拉取 {len(symbols)} 只候选标的的行情与财务基线（{', '.join(symbols)}）…"
+                if is_picks
+                else f"正在收集 {', '.join(symbols)} 的行情、财报与风险快照…"
+            ),
+            "label_en": (
+                f"Loading quote & fundamentals baseline for {len(symbols)} candidates ({', '.join(symbols)})…"
+                if is_picks
+                else f"Collecting market, financial & risk snapshots for {', '.join(symbols)}…"
+            ),
         },
     )
     from ...services.evidence import service as evidence_service
@@ -402,10 +411,18 @@ async def _research_and_assess(
             progress_key,
             {
                 "type": "consistency_gate",
-                "stage": "gate",
+                "stage": "archive" if is_picks else "gate",
                 "status": "running",
-                "label_zh": "正在校验研报一致性与组合风险约束…",
-                "label_en": "Verifying research consistency and portfolio risk constraints…",
+                "label_zh": (
+                    "正在核验候选标的数据一致性…"
+                    if is_picks
+                    else "正在校验研报一致性与组合风险约束…"
+                ),
+                "label_en": (
+                    "Verifying candidate data consistency…"
+                    if is_picks
+                    else "Verifying research consistency and portfolio risk constraints…"
+                ),
             },
         )
         await _apply_consistency_gate(results)
@@ -470,8 +487,16 @@ async def _research_and_assess(
             "type": "archiving_report",
             "stage": "archive",
             "status": "running",
-            "label_zh": "正在汇总研报并归档至投资组合分析历史…",
-            "label_en": "Archiving full deep research report to Portfolio Analysis History…",
+            "label_zh": (
+                "正在汇总今日精选初筛报告…"
+                if is_picks
+                else "正在汇总研报并归档至投资组合分析历史…"
+            ),
+            "label_en": (
+                "Archiving Today's Picks screening report…"
+                if is_picks
+                else "Archiving full deep research report to Portfolio Analysis History…"
+            ),
         },
     )
     # The absent-agent path never invokes _phase2_for_symbols or another model.
@@ -660,9 +685,26 @@ async def run_today_picks(
             "actionable_count": 0,
         }
     from ...data.sector_universe import filter_universe
+    from ...services.portfolio_progress import portfolio_progress_hub
+
+    picks_run_id = current_run_id() or f"picks_{uuid.uuid4().hex}"
+    portfolio_progress_hub.start_run("picks", picks_run_id, [])
+    portfolio_progress_hub.emit(
+        "picks",
+        {
+            "type": "universe_filter",
+            "stage": "prepare",
+            "status": "running",
+            "label_zh": f"正在从所选行业（{', '.join(sectors)}）按风险偏好筛选 Top {PICKS_PHASE1_CAP} 候选…",
+            "label_en": f"Filtering top {PICKS_PHASE1_CAP} candidates from {', '.join(sectors)}…",
+        },
+    )
 
     candidates = filter_universe(sectors)
     if not candidates:
+        portfolio_progress_hub.finish_run(
+            "picks", status="error", message="No symbols match selected sectors."
+        )
         return {
             "message": "No symbols match selected sectors.",
             "result_count": 0,
@@ -674,6 +716,9 @@ async def run_today_picks(
         )
     )[:PICKS_PHASE1_CAP]
     if not finalists:
+        portfolio_progress_hub.finish_run(
+            "picks", status="error", message="Universe filter returned 0 finalists."
+        )
         return {
             "message": "Universe filter returned 0 finalists.",
             "result_count": 0,

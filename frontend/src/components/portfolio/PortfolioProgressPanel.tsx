@@ -423,14 +423,76 @@ export function PortfolioProgressPanel({
       {symbolRows.length > 0 && (
         <div className="p-3 bg-slate-50/40 border-b border-slate-100 space-y-2">
           {mode === "picks" ? (
-            <div className="flex flex-wrap gap-1.5">
-              {symbolRows.map((row) => (
-                <StatusChip
-                  key={row.symbol}
-                  state={row.screenState}
-                  label={row.symbol}
-                />
-              ))}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  {isZh
+                    ? `候选初筛进度：${
+                        symbolRows.filter(
+                          (r) =>
+                            r.screenState === "done" ||
+                            r.screenState === "error",
+                        ).length
+                      } / ${symbolRows.length}`
+                    : `Screened: ${
+                        symbolRows.filter(
+                          (r) =>
+                            r.screenState === "done" ||
+                            r.screenState === "error",
+                        ).length
+                      } / ${symbolRows.length}`}
+                </span>
+                <span className="font-mono text-[10px]">
+                  {isZh ? "轻量 v3 速览卡片" : "Fast v3 screen cards"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {symbolRows.map((row) => (
+                  <div
+                    key={row.symbol}
+                    data-testid={`picks-symbol-card-${row.symbol}`}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      row.screenState === "done"
+                        ? "border-emerald-200/80 bg-emerald-50/30"
+                        : row.screenState === "running"
+                          ? "border-sky-200 bg-sky-50/50"
+                          : row.screenState === "error"
+                            ? "border-rose-200 bg-rose-50/40"
+                            : "border-slate-200/70 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <StatusChip
+                        state={row.screenState}
+                        label={row.symbol}
+                        sub={
+                          row.screenDurationMs
+                            ? formatDuration(row.screenDurationMs)
+                            : null
+                        }
+                      />
+                      <span className="text-[11px] text-slate-600 truncate">
+                        {row.screenNote ||
+                          (row.screenState === "running"
+                            ? isZh
+                              ? "初筛中…"
+                              : "Screening…"
+                            : row.screenState === "done"
+                              ? isZh
+                                ? "已完成"
+                                : "Done"
+                              : row.screenState === "error"
+                                ? isZh
+                                  ? "失败"
+                                  : "Failed"
+                                : isZh
+                                  ? "排队中"
+                                  : "Queued")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2">

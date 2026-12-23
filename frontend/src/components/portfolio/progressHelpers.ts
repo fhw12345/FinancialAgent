@@ -47,6 +47,8 @@ export interface SymbolProgressRow {
   rebuttal: CellState;
   verdict: CellState;
   screenState: CellState;
+  screenDurationMs?: number | null;
+  screenNote?: string | null;
   verdictDurationMs?: number | null;
   activeLabelZh: string;
   activeLabelEn: string;
@@ -196,6 +198,8 @@ export function buildSymbolRows(steps: ProgressStep[]): SymbolProgressRow[] {
       row.screenState = "running";
     } else if (st.type === "symbol_research_done") {
       row.screenState = st.status === "error" ? "error" : "done";
+      row.screenDurationMs = st.duration_ms ?? null;
+      row.screenNote = st.detail_zh ?? st.detail_en ?? null;
     }
   }
 

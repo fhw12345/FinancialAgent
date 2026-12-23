@@ -292,10 +292,13 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "running",
-                            "label_zh": f"[{symbol}] 正在进行轻量初筛调研（v3）…",
-                            "label_en": f"[{symbol}] Screening with fast v3 ReAct…",
+                            "label_zh": f"[{symbol}] 正在抓取行情与财务生成速览卡…",
+                            "label_en": f"[{symbol}] Screening quote & fundamentals…",
                         },
                     )
+                import time as _time
+
+                _screen_t0 = _time.perf_counter()
                 eff_react_lang = (
                     "zh-CN"
                     if (language or "").lower().startswith("zh")
@@ -309,6 +312,7 @@ class Phase1ResearchMixin:
                 if progress_key:
                     from ...services.portfolio_progress import portfolio_progress_hub
 
+                    _screen_ms = int((_time.perf_counter() - _screen_t0) * 1000)
                     ok = not (isinstance(response, dict) and response.get("error"))
                     zh_label = f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败"
                     en_label = (
@@ -316,6 +320,23 @@ class Phase1ResearchMixin:
                         if ok
                         else f"[{symbol}] Screen failed"
                     )
+                    snippet = ""
+                    if ok and isinstance(response, dict):
+                        raw_ans = str(response.get("final_answer") or "")
+                        for ln in raw_ans.splitlines():
+                            s_ln = ln.strip().lstrip("#*-• ").strip()
+                            if any(
+                                k in s_ln
+                                for k in (
+                                    "值得深度研究",
+                                    "继续观察",
+                                    "暂不考虑",
+                                    "Screen Verdict",
+                                    "初筛结论",
+                                )
+                            ):
+                                snippet = s_ln[:90]
+                                break
                     portfolio_progress_hub.emit(
                         progress_key,
                         {
@@ -323,8 +344,11 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "done" if ok else "error",
+                            "duration_ms": _screen_ms,
                             "label_zh": zh_label,
                             "label_en": en_label,
+                            "detail_zh": snippet or None,
+                            "detail_en": snippet or None,
                         },
                     )
 
