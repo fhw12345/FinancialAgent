@@ -351,7 +351,13 @@ function PortfolioSettingsAndAnalysis({
   const refreshMut = useRefreshHoldingPrices();
   const refreshPrices = refreshMut.mutate;
   const { data: portfolioChatsData } = usePortfolioChats();
-  const latestReportId = portfolioChatsData?.chats?.[0]?.chat_id ?? null;
+  const latestReportId =
+    portfolioChatsData?.chats?.find(
+      (c) =>
+        c.title.includes("持仓分析") ||
+        c.title.includes("Holdings") ||
+        (!c.title.includes("今日推荐") && !c.title.includes("Picks")),
+    )?.chat_id ?? null;
 
   const onRunComplete = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["decisions"] });

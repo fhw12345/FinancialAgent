@@ -327,10 +327,11 @@ export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {})
   );
   const latestPicksReportId =
     portfolioChatsData?.chats?.find(
-      (c) => c.title.includes("今日推荐") || c.title.includes("Picks"),
-    )?.chat_id ??
-    portfolioChatsData?.chats?.[0]?.chat_id ??
-    null;
+      (c) =>
+        c.title.includes("今日推荐") ||
+        c.title.includes("今日精选") ||
+        c.title.includes("Picks"),
+    )?.chat_id ?? null;
 
   // Show category detail view if selected
   if (selectedCategory) {
