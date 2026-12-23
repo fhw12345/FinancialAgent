@@ -6,7 +6,7 @@ This module handles concurrent research for individual symbols without portfolio
 
 import asyncio
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 
@@ -28,7 +28,9 @@ if TYPE_CHECKING:
 logger = structlog.get_logger()
 
 
-def _resolve_phase1_language(language: str | None = None) -> str:
+def _resolve_phase1_language(
+    language: str | None = None,
+) -> Literal["zh-CN", "en"]:
     """Resolve effective language for Phase 1 symbol research.
 
     Honors explicit Chinese UI requests (e.g. ``zh-CN``) while falling back
