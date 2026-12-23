@@ -316,6 +316,10 @@ class PortfolioProgressHub:
             if is_picks
             else "Portfolio deep analysis complete — archived to Analysis History"
         )
+        label_zh = done_zh if status == "done" else f"分析结束：{message or status}"
+        label_en = (
+            done_en if status == "done" else f"Analysis ended: {message or status}"
+        )
         self.emit(
             run_key,
             {
@@ -323,8 +327,8 @@ class PortfolioProgressHub:
                 "stage": "done",
                 "status": status,
                 "message": message,
-                "label_zh": done_zh if status == "done" else f"分析结束：{message or status}",
-                "label_en": done_en if status == "done" else f"Analysis ended: {message or status}",
+                "label_zh": label_zh,
+                "label_en": label_en,
                 "detail_zh": message or None,
                 "detail_en": message or None,
             },
