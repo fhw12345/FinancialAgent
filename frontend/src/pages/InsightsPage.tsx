@@ -310,12 +310,6 @@ function PicksReportModal({
           )}
         </div>
       </div>
-      {activePicksReportId && (
-        <PicksReportModal
-          chatId={activePicksReportId}
-          onClose={() => setActivePicksReportId(null)}
-        />
-      )}
     </div>
   );
 }
