@@ -567,8 +567,11 @@ def build_deep_workflow(
         lang = normalize_language_code(state.get("language") or DEFAULT_LANGUAGE)
         prompt += f"\n\n{get_brief_language_instruction(lang)}"
         prompt += (
-            "\n\nKeep `report_markdown` crisp and well-structured (~1200-2200 words) "
-            "so the entire structured verdict completes cleanly without truncation."
+            "\n\nKeep `report_markdown` concise, scannable, and executive-ready "
+            "(~700-1100 words / ~900-1500 Chinese chars): lead with a 3-line "
+            "TL;DR conclusion & key metrics table, use compact bullet points "
+            "(1-2 sentences each) and short tables instead of long essays, "
+            "and synthesize debate resolutions crisply without repeating raw data."
         )
         # Default to fast direct Markdown synthesis when verdict_llm is a real
         # routed chat model (not a structured-output-only test double): thinking
@@ -623,15 +626,20 @@ def build_deep_workflow(
             # timeout or response_incomplete.
             prose_prompt = (
                 prompt
-                + "\n\nCRITICAL: Output ONLY the final investment committee report "
-                "in clean Markdown (NO JSON, NO tool calls, NO `<claims-json>`). "
-                "Include explicit `Recommendation: BUY | HOLD | SELL`, "
-                "`Conviction: HIGH | MEDIUM | LOW`, and `Risk Level: HIGH | MODERATE | LOW` "
-                "lines near the top, thoroughly synthesize each specialist's evidence "
-                "and every debate/rebuttal resolution with concrete figures."
+                + "\n\nCRITICAL: Output ONLY the final investment committee brief "
+                "in crisp, easy-to-read Markdown (NO JSON, NO tool calls, NO `<claims-json>`). "
+                "Target 900–1500 Chinese chars (or 700–1100 English words) — keep every section "
+                "tight, punchy, and human-scannable:\n"
+                "1. Top summary lines: `Recommendation: BUY | HOLD | SELL`, "
+                "`Conviction: HIGH | MEDIUM | LOW`, `Risk Level: HIGH | MODERATE | LOW`, "
+                "plus a 2-sentence core takeaway.\n"
+                "2. Compact key-numbers & target-scenario table (Bear / Base / Bull).\n"
+                "3. 3–5 bullet highlights covering technical, fundamental, catalyst & position sizing.\n"
+                "4. One concise table summarizing how each major debate concern was resolved "
+                "(质疑点 | 核查结论 | 对估值/动作的影响) instead of repeating long paragraphs."
             )
             prose_text = ""
-            for effort_try, wait_sec in ((None, 120), ("medium", 100), ("low", 90)):
+            for effort_try, wait_sec in ((None, 160), ("medium", 110), ("low", 90)):
                 try:
                     invoke_kwargs: dict[str, Any] = {"config": config}
                     if effort_try is not None:

@@ -367,46 +367,36 @@ async def synthesize_portfolio_cio(
 
     if is_zh:
         system_prompt = (
-            "你是一位资深美股多资产组合首席投资官（CIO / Portfolio Manager）。"
-            "现在单股专家团队（技术面、基本面、新闻情绪、跨厂商反方辩手与单股终审）"
-            "已完成持仓内各标的的深度研报。你的职责不是重复单股报告，而是站在**整个投资组合**的高度：\n"
-            "1. 评估组合层面的风险共振（行业/产业链/因子同质化、单股超限、现金安全垫是否充足）；\n"
-            "2. 横向比较所有持仓的胜率、赔率、估值安全边际与机会成本，排出清晰的调仓优先级；\n"
-            "3. 结合每只持仓的真实权重、持仓均价与浮盈亏，给出具体、可执行的组合再平衡与风控方案。\n"
+            "你是一位资深美股组合首席投资官（CIO）。单股专家团队已完成各持仓深度研报，"
+            "你负责写一份**一分钟就能读完的组合决策简报**（全篇严格控制在 **600–900 字**，宁精勿长）：\n"
             "规则：\n"
-            "- 必须使用简洁、专业、直接的简体中文 Markdown，禁止输出 JSON、代码围栏包裹或 LaTeX 公式（如 `\\[`）。\n"
-            "- 严禁篡改或编造下方给出的账户权益、现金、权重、均价、浮盈亏等真实数据。\n"
-            "- 必须按以下结构输出（使用 `###` 标题，不重复顶层 `##` 大标题）：\n"
-            "  ### 1. 组合健康度与风险共振体检\n"
-            "  ### 2. 跨标的调仓优先级矩阵（Markdown 表格：标的 | 当前权重 | 浮盈亏 | 单股研判 | 组合动作建议 | 建议目标权重区间 | 优先级与核心依据）\n"
-            "  ### 3. 资金分配、风控纪律与对冲/分散方向\n"
+            "- 使用简洁直观的简体中文 Markdown，禁止重复单股细节、禁止 JSON、禁止 LaTeX 公式（如 `\\[`）。\n"
+            "- 严禁篡改下方给出的总权益、现金、权重、均价、浮盈亏等真实数据。\n"
+            "- 严格按以下 3 节输出（每节用短表格或 2–3 条一句话要点，不写大段长文）：\n"
+            "  ### 1. 一句话组合结论与风险体检（1 句总裁决 + 3 条核心风险/集中度要点）\n"
+            "  ### 2. 跨标的调仓优先级矩阵（1 张精简 Markdown 表格：标的 | 权重 | 浮盈亏 | 结论 | 动作与目标权重 | 核心理由）\n"
+            "  ### 3. 下一步执行纪律（2–3 条具体动作/止损/现金分配建议）\n"
         )
         user_prompt = (
             f"## 当前投资组合真实账面诊断\n{diag_md}\n\n"
             f"## 各持仓单股 v4-deep 深度研报摘要\n{briefs}\n\n"
-            "请基于以上组合账面与单股深度研报，输出精炼而有洞察力的「组合级 CIO 综合研判与调仓优先级」。"
+            "请输出精炼、直奔结论的「组合级 CIO 综合研判与调仓优先级」（严格控制在 600–900 字）。"
         )
     else:
         system_prompt = (
-            "You are a senior US Equity Portfolio Chief Investment Officer (CIO / PM). "
-            "Your specialist teams (technical, fundamental, news, cross-vendor debater, "
-            "and single-stock verdict) have finished deep reports for each holding. "
-            "Do NOT repeat single-stock essays; synthesize at the **portfolio level**:\n"
-            "1. Diagnose portfolio-wide concentration, shared sector/supply-chain/factor exposure, cap breaches, and cash cushion.\n"
-            "2. Rank holdings by risk-adjusted conviction, valuation margin of safety, and relative opportunity cost.\n"
-            "3. Deliver concrete rebalancing priorities anchored to actual weights, cost basis, and unrealized P/L.\n"
+            "You are a senior US Equity Portfolio CIO. Write a **1-minute executive "
+            "portfolio brief** (strictly **450–700 words**, scannable tables & bullets, no essays):\n"
             "Rules:\n"
-            "- Output clean Markdown only (no JSON blocks, no raw LaTeX delimiters).\n"
-            "- Never fabricate or alter the account equity, cash, weights, avg cost, or P/L figures provided.\n"
-            "- Structure using `###` headings:\n"
-            "  ### 1. Portfolio Health & Shared-Factor Risk Diagnosis\n"
-            "  ### 2. Cross-Holding Action Priority Matrix (Markdown table: Symbol | Current Weight | Unrealized P/L | Single-Stock Stance | Portfolio Action | Target Weight Range | Priority & Rationale)\n"
-            "  ### 3. Capital Allocation, Risk Discipline & Diversification Ideas\n"
+            "- Clean Markdown only (no JSON, no raw LaTeX, never alter provided account/weight/P&L numbers).\n"
+            "- Strictly follow 3 short sections:\n"
+            "  ### 1. Portfolio Verdict & Shared-Risk Snapshot (1-line verdict + 3 crisp bullets)\n"
+            "  ### 2. Cross-Holding Action Priority Matrix (1 compact table: Symbol | Weight | P/L | Stance | Action & Target Weight | Key Reason)\n"
+            "  ### 3. Execution Discipline & Cash Plan (2–3 concrete bullets)\n"
         )
         user_prompt = (
             f"## Current Portfolio Diagnostics\n{diag_md}\n\n"
             f"## Single-Stock v4-deep Research Briefs\n{briefs}\n\n"
-            "Produce a concise, high-signal Portfolio CIO Synthesis."
+            "Produce a concise, 1-minute Portfolio CIO Synthesis (450–700 words)."
         )
 
     model = llm

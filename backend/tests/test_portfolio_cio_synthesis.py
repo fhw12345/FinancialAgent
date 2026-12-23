@@ -181,7 +181,7 @@ async def test_synthesize_portfolio_cio_skips_single_holding_and_runs_for_multi(
         ainvoke=AsyncMock(
             return_value=SimpleNamespace(
                 content=(
-                    "### 1. 组合健康度与风险共振体检\n两只标的均集中于 AI 算力与存储链，集中度偏高。\n\n"
+                    "### 1. 一句话组合结论与风险体检\n两只标的均集中于 AI 算力与存储链，集中度偏高。\n\n"
                     "### 2. 跨标的调仓优先级矩阵\n| 标的 | 建议 |\n|---|---|\n| SNDK | 优先减仓 |\n| NVDA | 核心持有 |"
                 )
             )
@@ -203,7 +203,7 @@ async def test_synthesize_portfolio_cio_skips_single_holding_and_runs_for_multi(
         llm=fake_llm,
     )
     assert cio is not None
-    assert "组合健康度与风险共振体检" in cio
+    assert "一句话组合结论与风险体检" in cio
     fake_llm.ainvoke.assert_awaited_once()
 
 
