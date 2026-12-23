@@ -219,6 +219,7 @@ class Phase2DecisionsMixin:
         symbol_analyses: list[SymbolAnalysisResult],
         portfolio_context: dict[str, Any],
         flow: str | None = None,
+        cio_synthesis: str | None = None,
     ) -> None:
         """
         Store Phase 2 portfolio decision as a chat message for history viewing.
@@ -250,6 +251,13 @@ class Phase2DecisionsMixin:
             message_content += (
                 f"**Decisions Made:** {len(decision_result.decisions)}\n\n"
             )
+
+            # Optional Portfolio CIO Synthesis section (when multi-holding v4-deep ran)
+            if cio_synthesis and cio_synthesis.strip():
+                message_content += (
+                    "### 🧠 Portfolio CIO Synthesis\n\n"
+                    f"{cio_synthesis.strip()}\n\n"
+                )
 
             # Portfolio assessment
             message_content += "### Portfolio Assessment\n\n"
@@ -305,9 +313,17 @@ class Phase2DecisionsMixin:
 
             # Append full Phase 1 deep research reports so the Portfolio Analysis
             # History modal contains the complete multi-specialist analysis, not
-            # only the short Phase 2 decision table.
+            # only the short Phase 2 decision table. Strip machine-only <claims-json>.
+            import re as _re
+
             research_blocks = [
-                f"#### {a.symbol} — Deep Research Report\n\n{a.analysis_text.strip()}"
+                f"#### {a.symbol} — Deep Research Report\n\n"
+                + _re.sub(
+                    r"<claims-json>[\s\S]*?</claims-json>",
+                    "",
+                    a.analysis_text,
+                    flags=_re.IGNORECASE,
+                ).strip()
                 for a in symbol_analyses
                 if isinstance(a.analysis_text, str) and a.analysis_text.strip()
             ]
@@ -436,6 +452,7 @@ class Phase2DecisionsMixin:
                 symbol_analyses=all_analysis_results,
                 portfolio_context=portfolio_context,
                 flow=flow,
+                cio_synthesis=portfolio_context.get("cio_synthesis"),
             )
 
         return decision_result, trading_decisions

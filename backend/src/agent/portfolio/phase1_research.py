@@ -72,6 +72,7 @@ class Phase1ResearchMixin:
         use_deep_research: bool = False,
         progress_key: str | None = None,
         language: str | None = None,
+        portfolio_context: dict[str, Any] | None = None,
     ) -> SymbolAnalysisResult | None:
         """
         Phase 1: Independent symbol research using ReAct agent with tools.
@@ -213,17 +214,39 @@ class Phase1ResearchMixin:
                         if (language or "").lower().startswith("zh")
                         else ANALYSIS_OUTPUT_LANG
                     )
-                    deep_result = await deep_agent.analyze(
-                        symbol=symbol,
-                        user_id=user_id,
-                        enable_debate=True,
-                        on_event=on_event_cb,
-                        user_message=prompt,
-                        language=effective_lang,
-                    )
+                    holding_ctx_block = ""
+                    if portfolio_context:
+                        from .cio_synthesis import render_holding_context_block
+
+                        holding_ctx_block = render_holding_context_block(
+                            symbol,
+                            portfolio_context,
+                            language=effective_lang,
+                        )
+                    analyze_kwargs: dict[str, Any] = {
+                        "symbol": symbol,
+                        "user_id": user_id,
+                        "enable_debate": True,
+                        "on_event": on_event_cb,
+                        "user_message": prompt,
+                        "language": effective_lang,
+                    }
+                    if holding_ctx_block:
+                        analyze_kwargs["holding_context_block"] = holding_ctx_block
+                    try:
+                        deep_result = await deep_agent.analyze(**analyze_kwargs)
+                    except TypeError:
+                        analyze_kwargs.pop("holding_context_block", None)
+                        deep_result = await deep_agent.analyze(**analyze_kwargs)
                     deep_report = (
                         deep_result.get("research_report")
                         if isinstance(deep_result, dict)
+                        else None
+                    )
+                    deep_verdict = (
+                        deep_result.get("verdict")
+                        if isinstance(deep_result, dict)
+                        and isinstance(deep_result.get("verdict"), dict)
                         else None
                     )
                     if isinstance(deep_report, str) and deep_report.strip():
@@ -231,6 +254,7 @@ class Phase1ResearchMixin:
                             "final_answer": deep_report,
                             "input_tokens": deep_result.get("input_tokens", 0) or 0,
                             "output_tokens": deep_result.get("output_tokens", 0) or 0,
+                            "verdict": deep_verdict,
                         }
                         research_mode = "v4-deep"
                 except Exception as deep_exc:
@@ -325,6 +349,12 @@ class Phase1ResearchMixin:
                 analysis_id=analysis_id,
                 chat_id=chat_id,
                 message_id=message.message_id if message else None,
+                verdict=(
+                    response.get("verdict")
+                    if isinstance(response, dict)
+                    and isinstance(response.get("verdict"), dict)
+                    else None
+                ),
             )
 
         except Exception as e:
@@ -399,6 +429,7 @@ class Phase1ResearchMixin:
         use_deep_research: bool = False,
         progress_key: str | None = None,
         language: str | None = None,
+        portfolio_context: dict[str, Any] | None = None,
     ) -> list[SymbolAnalysisResult]:
         """
         Run Phase 1: Independent symbol research (concurrent, pure analysis).
@@ -439,6 +470,7 @@ class Phase1ResearchMixin:
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
                         language=language,
+                        portfolio_context=portfolio_context,
                     )
                     for position in positions
                 ]
@@ -501,6 +533,7 @@ class Phase1ResearchMixin:
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
                         language=language,
+                        portfolio_context=portfolio_context,
                     )
                     for watchlist_item in unique_watchlist_items
                 ]

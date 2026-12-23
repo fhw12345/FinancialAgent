@@ -56,7 +56,8 @@ const PIPELINE_STAGES = [
   { key: "prepare", zh: "数据快照", en: "Evidence" },
   { key: "research", zh: "多专家调研", en: "Specialists" },
   { key: "debate", zh: "多空辩论", en: "Debate" },
-  { key: "verdict", zh: "终审归档", en: "Verdict" },
+  { key: "verdict", zh: "单股终审", en: "Verdicts" },
+  { key: "cio", zh: "CIO综合归档", en: "CIO & Archive" },
 ] as const;
 
 const SPECIALIST_META = [
@@ -68,7 +69,8 @@ const SPECIALIST_META = [
 
 function stageIndexFromStep(step: ProgressStep): number {
   const s = step.stage ?? "";
-  if (s === "done" || s === "archive" || s === "gate" || s === "verdict") return 3;
+  if (s === "done" || s === "archive" || s === "cio") return 4;
+  if (s === "gate" || s === "verdict") return 3;
   if (s === "debate" || s === "rebuttal") return 2;
   if (s === "research") return 1;
   return 0;
@@ -116,9 +118,13 @@ function formatClock(ts?: string): string {
  */
 function buildMergedRows(steps: ProgressStep[], showTools: boolean): MergedRow[] {
   const completedSubagents = new Set<string>();
+  let cioDone = false;
   for (const st of steps) {
     if (st.type === "deep_subagent_result" && st.subagent) {
       completedSubagents.add(`${st.symbol ?? ""}:${st.subagent}`);
+    }
+    if (st.type === "cio_synthesis_done") {
+      cioDone = true;
     }
   }
 
@@ -133,6 +139,9 @@ function buildMergedRows(steps: ProgressStep[], showTools: boolean): MergedRow[]
       st.subagent &&
       completedSubagents.has(`${st.symbol ?? ""}:${st.subagent}`)
     ) {
+      continue;
+    }
+    if (st.type === "cio_synthesis_start" && cioDone) {
       continue;
     }
 

@@ -54,8 +54,13 @@ async def build_context_from_mongo(
 
         market_value = (h.quantity * price) if price > 0 else (h.market_value or 0)
         cost_basis = h.cost_basis or (h.quantity * h.avg_price)
+        unrealized_pl = (
+            (market_value - cost_basis)
+            if cost_basis > 0 and market_value > 0
+            else 0.0
+        )
         upl_pct = (
-            ((market_value - cost_basis) / cost_basis * 100.0)
+            (unrealized_pl / cost_basis * 100.0)
             if cost_basis > 0 and market_value > 0
             else 0.0
         )
@@ -63,8 +68,12 @@ async def build_context_from_mongo(
         positions.append(
             {
                 "symbol": h.symbol,
-                "quantity": h.quantity,
+                "quantity": float(h.quantity),
+                "avg_price": float(h.avg_price),
+                "current_price": float(price),
+                "cost_basis": float(cost_basis),
                 "market_value": float(market_value),
+                "unrealized_pl": float(unrealized_pl),
                 "unrealized_pl_percent": float(upl_pct),
                 "session": session,
             }
@@ -72,12 +81,25 @@ async def build_context_from_mongo(
         total_market_value += market_value
 
     total_equity = total_market_value + settings.cash_balance
+    for pos in positions:
+        pos["weight_pct"] = (
+            round((pos["market_value"] / total_equity) * 100.0, 2)
+            if total_equity > 0
+            else 0.0
+        )
+    cash_weight_pct = (
+        round((settings.cash_balance / total_equity) * 100.0, 2)
+        if total_equity > 0
+        else 100.0
+    )
     return {
         "total_equity": float(total_equity),
+        "total_market_value": float(total_market_value),
         "buying_power": float(settings.cash_balance),
         "cash": float(settings.cash_balance),
+        "cash_weight_pct": float(cash_weight_pct),
         "positions": positions,
-        # Surface risk knobs so Phase 2 can use them
+        # Surface risk knobs so Phase 2 / CIO synthesis can use them
         "risk_tolerance": settings.risk_tolerance,
         "max_position_pct": settings.max_position_pct,
     }

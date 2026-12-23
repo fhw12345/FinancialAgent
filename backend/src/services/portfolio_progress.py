@@ -239,8 +239,16 @@ class PortfolioProgressHub:
                 "symbols": symbols,
                 "label_zh": f"已启动组合深度分析：{', '.join(symbols)}",
                 "label_en": f"Started portfolio deep analysis: {', '.join(symbols)}",
-                "detail_zh": f"共 {len(symbols)} 只持仓标的，将执行多专家并行调研 + 跨厂商多空辩论 + 终审裁决",
-                "detail_en": f"{len(symbols)} holding(s): parallel specialists + adversarial debate + verdict",
+                "detail_zh": (
+                    f"共 {len(symbols)} 只持仓标的，将执行多专家并行调研 + 跨厂商多空辩论 + 单股终审 + 组合 CIO 综合研判"
+                    if len(symbols) >= 2
+                    else "将执行多专家并行调研 + 跨厂商多空辩论 + 终审裁决"
+                ),
+                "detail_en": (
+                    f"{len(symbols)} holdings: parallel specialists + adversarial debate + per-stock verdicts + Portfolio CIO synthesis"
+                    if len(symbols) >= 2
+                    else "1 holding: parallel specialists + adversarial debate + verdict"
+                ),
                 "status": "running",
             },
         )
