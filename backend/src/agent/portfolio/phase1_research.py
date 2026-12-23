@@ -130,7 +130,19 @@ class Phase1ResearchMixin:
             # to help" introduction (observed Apr 2026 with sonnet-4.6 + 24 tools).
             from .research_prompt import render_research_prompt
 
-            prompt = render_research_prompt(symbol, _phase1_language_directive())
+            concise_screen = not use_deep_research and analysis_type == "watchlist"
+            eff_lang_dir = _phase1_language_directive()
+            if (language or "").lower().startswith("zh"):
+                eff_lang_dir = (
+                    "LANGUAGE REQUIREMENT:\n"
+                    "Respond in Simplified Chinese (简体中文).\n"
+                    "Keep ticker symbols, numbers, percentages, and [ID] source tokens verbatim."
+                )
+            prompt = render_research_prompt(
+                symbol,
+                eff_lang_dir,
+                concise_screen=concise_screen,
+            )
 
             # Apply context window management (sliding window + summary)
             conversation_history = []
@@ -293,6 +305,12 @@ class Phase1ResearchMixin:
                     from ...services.portfolio_progress import portfolio_progress_hub
 
                     ok = not (isinstance(response, dict) and response.get("error"))
+                    zh_label = f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败"
+                    en_label = (
+                        f"[{symbol}] Screen completed"
+                        if ok
+                        else f"[{symbol}] Screen failed"
+                    )
                     portfolio_progress_hub.emit(
                         progress_key,
                         {
@@ -300,12 +318,8 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "done" if ok else "error",
-                            "label_zh": f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败",
-                            "label_en": (
-                                f"[{symbol}] Screen completed"
-                                if ok
-                                else f"[{symbol}] Screen failed"
-                            ),
+                            "label_zh": zh_label,
+                            "label_en": en_label,
                         },
                     )
 

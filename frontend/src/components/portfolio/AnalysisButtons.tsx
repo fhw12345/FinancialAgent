@@ -58,7 +58,7 @@ async function trigger(
   const url = `/api/admin/portfolio/trigger-analysis?flow=${flow}`;
   const body =
     flow === "picks"
-      ? { sectors: sectors || [] }
+      ? { sectors: sectors || [], ...(language ? { language } : {}) }
       : language
         ? { language }
         : {};
@@ -162,7 +162,7 @@ export function AnalysisButtons({
     },
   });
   const triggerPicks = useMutation({
-    mutationFn: () => trigger("picks", selectedSectors),
+    mutationFn: () => trigger("picks", selectedSectors, isZh ? "zh-CN" : "en"),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["analysis-status", "picks"] });
     },

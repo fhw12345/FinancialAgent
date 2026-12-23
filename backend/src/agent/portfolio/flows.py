@@ -23,7 +23,7 @@ from .decision_persistence import _phase2_for_symbols as _phase2_for_symbols
 from .universe_filter import filter_by_risk
 
 logger = structlog.get_logger(__name__)
-PICKS_PHASE1_CAP = 20
+PICKS_PHASE1_CAP = 8
 
 
 @dataclass
@@ -642,7 +642,11 @@ async def run_single_symbol(
 
 
 async def run_today_picks(
-    app: Any, settings: PortfolioSettings, sectors: list[str]
+    app: Any,
+    settings: PortfolioSettings,
+    sectors: list[str],
+    *,
+    language: str | None = None,
 ) -> dict[str, Any]:
     if not sectors:
         return {
@@ -686,4 +690,5 @@ async def run_today_picks(
         context,
         "picks",
         as_holdings=False,
+        language=language,
     )

@@ -232,6 +232,7 @@ async def _run_picks_flow(
     app: Any,
     settings: PortfolioSettings,
     sectors: list[str],
+    language: str | None = None,
 ) -> None:
     from ..agent.portfolio.flows import run_today_picks
 
@@ -245,7 +246,7 @@ async def _run_picks_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_today_picks(app, settings, sectors)
+            result = await run_today_picks(app, settings, sectors, language=language)
         if result.get("research_failed"):
             await run_service.transition_portfolio(
                 run_id,
@@ -409,6 +410,7 @@ async def trigger_analysis(
             request.app,
             settings,
             sectors,
+            req_language,
         )
     elif flow == "single_symbol":
         assert normalized_symbol is not None
