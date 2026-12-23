@@ -30,8 +30,16 @@ export function AssistantMarkdown({ children }: { children: string }) {
           <h2 className="text-lg font-bold mb-3 text-gray-900">{children}</h2>
         ),
         h3: ({ children }) => (
-          <h3 className="text-base font-bold mb-2 text-gray-800">{children}</h3>
+          <h3 className="text-base font-bold mt-4 mb-2 text-slate-900">
+            {children}
+          </h3>
         ),
+        h4: ({ children }) => (
+          <h4 className="text-sm font-bold mt-3 mb-1.5 text-slate-900">
+            {children}
+          </h4>
+        ),
+        hr: () => <hr className="my-4 border-slate-200" />,
         p: ({ children }) => (
           <p className="mb-3 last:mb-0 leading-relaxed text-sm">{children}</p>
         ),

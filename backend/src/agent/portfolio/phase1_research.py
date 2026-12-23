@@ -28,6 +28,18 @@ if TYPE_CHECKING:
 logger = structlog.get_logger()
 
 
+def _resolve_phase1_language(language: str | None = None) -> str:
+    """Resolve effective language for Phase 1 symbol research.
+
+    Honors explicit Chinese UI requests (e.g. ``zh-CN``) while falling back
+    to ``ANALYSIS_OUTPUT_LANG`` so default runs never inherit the ReAct
+    agent's hardcoded ``zh-CN`` default.
+    """
+    if (language or "").lower().startswith("zh"):
+        return "zh-CN"
+    return ANALYSIS_OUTPUT_LANG
+
+
 def _phase1_language_directive() -> str:
     """W2.3 — language of Phase1 research output.
 
@@ -221,11 +233,7 @@ class Phase1ResearchMixin:
 
                         on_event_cb = _forward_event
 
-                    effective_lang = (
-                        "zh-CN"
-                        if (language or "").lower().startswith("zh")
-                        else ANALYSIS_OUTPUT_LANG
-                    )
+                    effective_lang = _resolve_phase1_language(language)
                     holding_ctx_block = ""
                     if portfolio_context:
                         from .cio_synthesis import render_holding_context_block
@@ -299,11 +307,7 @@ class Phase1ResearchMixin:
                 import time as _time
 
                 _screen_t0 = _time.perf_counter()
-                eff_react_lang = (
-                    "zh-CN"
-                    if (language or "").lower().startswith("zh")
-                    else ANALYSIS_OUTPUT_LANG
-                )
+                eff_react_lang = _resolve_phase1_language(language)
                 response = await self.react_agent.ainvoke(
                     prompt,
                     conversation_history=conversation_history,

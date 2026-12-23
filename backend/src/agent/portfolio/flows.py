@@ -161,77 +161,84 @@ async def _persist_portfolio_history_entry(
             source, "投资组合分析" if is_zh else "Portfolio Analysis"
         )
         date_str = utcnow().strftime("%Y-%m-%d %H:%M UTC")
-        syms_str = ", ".join(r.symbol for r in results)
-        sections: list[str] = [
-            f"## 📊 {heading}",
-            (
-                f"**分析时间**：{date_str}  \n**覆盖标的**：{syms_str}"
-                if is_zh
-                else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
-            ),
-        ]
-        if cio_synthesis and cio_synthesis.strip():
-            cio_title = (
-                "## 🧠 组合级 CIO 综合研判与调仓优先级"
-                if is_zh
-                else "## 🧠 Portfolio CIO Synthesis & Rebalancing Priority"
-            )
-            sections.append(f"{cio_title}\n\n{cio_synthesis.strip()}")
-        if proposals:
-            rows = [
+        if source == "picks" and not proposals:
+            from .picks_formatter import format_picks_report
+
+            content = format_picks_report(results, date_str=date_str, is_zh=is_zh)
+        else:
+            syms_str = ", ".join(r.symbol for r in results)
+            sections: list[str] = [
+                f"## 📊 {heading}",
                 (
-                    "### 组合调仓参考草案"
+                    f"**分析时间**：{date_str}  \n**覆盖标的**：{syms_str}"
                     if is_zh
-                    else "### Portfolio Proposals (Stage A Non-Actionable Drafts)"
+                    else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
                 ),
-                "",
-                "| Symbol | Action | Size % | Entry | Stop | Target |",
-                "|--------|--------|--------|-------|------|--------|",
             ]
-            for p in proposals:
-                entry = (
-                    f"${p['entry_price']:.2f}"
-                    if p.get("entry_price") is not None
-                    else "—"
+            if cio_synthesis and cio_synthesis.strip():
+                cio_title = (
+                    "## 🧠 组合级 CIO 综合研判与调仓优先级"
+                    if is_zh
+                    else "## 🧠 Portfolio CIO Synthesis & Rebalancing Priority"
                 )
-                stop = (
-                    f"${p['stop_loss']:.2f}" if p.get("stop_loss") is not None else "—"
-                )
-                target = (
-                    f"${p['take_profit']:.2f}"
-                    if p.get("take_profit") is not None
-                    else "—"
-                )
-                size = (
-                    f"{p['position_size_percent']}%"
-                    if p.get("position_size_percent")
-                    else "-"
-                )
-                rows.append(
-                    f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
-                )
-            sections.append("\n".join(rows))
+                sections.append(f"{cio_title}\n\n{cio_synthesis.strip()}")
+            if proposals:
+                rows = [
+                    (
+                        "### 组合调仓参考草案"
+                        if is_zh
+                        else "### Portfolio Proposals (Stage A Non-Actionable Drafts)"
+                    ),
+                    "",
+                    "| Symbol | Action | Size % | Entry | Stop | Target |",
+                    "|--------|--------|--------|-------|------|--------|",
+                ]
+                for p in proposals:
+                    entry = (
+                        f"${p['entry_price']:.2f}"
+                        if p.get("entry_price") is not None
+                        else "—"
+                    )
+                    stop = (
+                        f"${p['stop_loss']:.2f}"
+                        if p.get("stop_loss") is not None
+                        else "—"
+                    )
+                    target = (
+                        f"${p['take_profit']:.2f}"
+                        if p.get("take_profit") is not None
+                        else "—"
+                    )
+                    size = (
+                        f"{p['position_size_percent']}%"
+                        if p.get("position_size_percent")
+                        else "-"
+                    )
+                    rows.append(
+                        f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
+                    )
+                sections.append("\n".join(rows))
 
-        if len(results) > 1 and cio_synthesis and cio_synthesis.strip():
+            if len(results) > 1 and cio_synthesis and cio_synthesis.strip():
+                sections.append(
+                    "## 📑 单标的深度研报明细"
+                    if is_zh
+                    else "## 📑 Per-Symbol Deep Research Reports"
+                )
+            for r in results:
+                body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
+                if body:
+                    if len(results) > 1:
+                        sections.append(f"---\n\n{body}")
+                    else:
+                        sections.append(body)
+
             sections.append(
-                "## 📑 单标的深度研报明细"
+                "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
                 if is_zh
-                else "## 📑 Per-Symbol Deep Research Reports"
+                else "---\n_🤖 AI-generated · Not investment advice. Verify all data and consult a licensed advisor before executing any trade._"
             )
-        for r in results:
-            body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
-            if body:
-                if len(results) > 1:
-                    sections.append(f"---\n\n{body}")
-                else:
-                    sections.append(body)
-
-        sections.append(
-            "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
-            if is_zh
-            else "---\n_🤖 AI-generated · Not investment advice. Verify all data and consult a licensed advisor before executing any trade._"
-        )
-        content = "\n\n".join(sections)
+            content = "\n\n".join(sections)
         metadata = MessageMetadata(
             symbol=symbols[0] if len(symbols) == 1 else None,
             analysis_id=run_id,

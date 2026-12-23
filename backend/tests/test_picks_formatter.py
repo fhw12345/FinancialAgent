@@ -1,0 +1,50 @@
+"""Unit tests for uniform Today's Picks Markdown formatter."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from src.agent.portfolio.picks_formatter import format_picks_report
+
+
+def test_format_picks_report_builds_ranked_table_with_company_names() -> None:
+    results = [
+        SimpleNamespace(
+            symbol="SO",
+            analysis_text=(
+                "### SO 快速行业初筛卡（2026-12-23）\n\n"
+                "- **快照（Snapshot）**：现价 `$92.81` [`ev_abcdef1234567890`]；"
+                "市值 `$108.06B`。\n"
+                "- **参考价位（Reference Price Levels）**："
+                "观察/参考买区：`$90.40–$91.50`；"
+                "止盈/减仓参考：`$97.00`；止损参考：`$88.00`。\n"
+                "- **初筛结论（Screen Verdict）**：**继续观察** — "
+                "估值偏满，等回踩再评估。"
+            ),
+        ),
+        SimpleNamespace(
+            symbol="NEE",
+            analysis_text=(
+                "### NEE 快速行业初筛卡\n\n"
+                "- **快照**：现价 **$83.13**；市值 **$174.16B**。\n"
+                "- **参考价位**：观察买入区 **$79.20–$81.50**；"
+                "止盈/减仓参考 **$88.50–$90.00**；止损参考 **$76.50**。\n"
+                "- **初筛结论**：**值得深度研究** — "
+                "静态 P/E 14.83x 与 40% 净利率具吸引力。"
+            ),
+        ),
+    ]
+
+    md = format_picks_report(results, date_str="2026-12-23 10:04 UTC", is_zh=True)
+    assert "### 1. 候选标的速览对比表（按推荐优先级排序）" in md
+    assert "NextEra Energy" in md
+    assert "Southern Company" in md
+    assert "$79.20–$81.50" in md
+    assert "$88.50–$90.00" in md
+    assert "$76.50" in md
+    assert "ev_abcdef1234567890" not in md
+    assert "（Snapshot）" not in md
+    # NEE ("值得深度研究") must be ranked before SO ("继续观察")
+    assert md.index("| **NEE**") < md.index("| **SO**")
+    assert "#### 1. NEE — NextEra Energy" in md
+    assert "#### 2. SO — " in md
