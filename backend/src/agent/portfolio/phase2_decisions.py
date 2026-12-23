@@ -255,8 +255,7 @@ class Phase2DecisionsMixin:
             # Optional Portfolio CIO Synthesis section (when multi-holding v4-deep ran)
             if cio_synthesis and cio_synthesis.strip():
                 message_content += (
-                    "### 🧠 Portfolio CIO Synthesis\n\n"
-                    f"{cio_synthesis.strip()}\n\n"
+                    f"### 🧠 Portfolio CIO Synthesis\n\n{cio_synthesis.strip()}\n\n"
                 )
 
             # Portfolio assessment

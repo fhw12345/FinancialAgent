@@ -292,7 +292,9 @@ def _render_diagnostics_markdown(diag: dict[str, Any], *, is_zh: bool) -> str:
     if diag["beta_exposure"] is not None:
         lines.append(f"- Portfolio Beta vs SPY: {diag['beta_exposure']:.2f}")
     if diag["account_sigma_pct"] is not None:
-        lines.append(f"- Annualized Account Volatility: {diag['account_sigma_pct']:.1f}%")
+        lines.append(
+            f"- Annualized Account Volatility: {diag['account_sigma_pct']:.1f}%"
+        )
     if diag["sector_weights_pct"]:
         sec_str = ", ".join(
             f"{k}: {v:.1f}%" for k, v in diag["sector_weights_pct"].items()
