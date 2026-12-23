@@ -22,6 +22,9 @@ import {
 import { MarketMovers } from "../components/MarketMovers";
 import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
+import { usePortfolioChats } from "../hooks/usePortfolioChats";
+import { usePortfolioChatDetail } from "../hooks/usePortfolioChatDetail";
+import { ChatMessages } from "../components/chat/ChatMessages";
 import { formatTimestamp } from "../utils/timeFormatter";
 import { getRecordValue } from "../utils/safeRecord";
 
@@ -250,13 +253,90 @@ interface InsightsPageProps {
   onSelectTicker?: (ticker: string) => void;
 }
 
+function PicksReportModal({
+  chatId,
+  onClose,
+}: {
+  chatId: string;
+  onClose: () => void;
+}) {
+  const { i18n } = useTranslation();
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+  const { data: chatDetail, isLoading } = usePortfolioChatDetail(chatId);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
+      <button
+        type="button"
+        aria-label={isZh ? "关闭" : "Close"}
+        onClick={onClose}
+        className="fixed inset-0 w-full h-full cursor-default"
+        tabIndex={-1}
+      />
+      <div className="relative z-10 bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col">
+        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-gray-900">
+            {chatDetail?.chat?.title ||
+              (isZh ? "今日精选初筛报告" : "Today's Sector Picks Report")}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 px-2 py-1 text-sm"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12 text-sm text-gray-500">
+              {isZh ? "正在加载精选报告…" : "Loading picks report…"}
+            </div>
+          ) : chatDetail?.messages ? (
+            <ChatMessages
+              messages={chatDetail.messages}
+              isAnalysisPending={false}
+              chatId={chatId}
+              sortOrder="newest"
+            />
+          ) : (
+            <div className="flex items-center justify-center py-12 text-sm text-gray-500">
+              {isZh ? "暂无报告内容" : "No report messages"}
+            </div>
+          )}
+        </div>
+      </div>
+      {activePicksReportId && (
+        <PicksReportModal
+          chatId={activePicksReportId}
+          onClose={() => setActivePicksReportId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Main Market Discovery & Insights page */
 export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {}) {
   const { t, i18n } = useTranslation(["insights", "common"]);
   const isZh = i18n.language.toLowerCase().startsWith("zh");
   const { data: categoriesData, isLoading, isError } = useCategories();
   const portfolioSettings = usePortfolioSettings();
+  const { data: portfolioChatsData } = usePortfolioChats();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [activePicksReportId, setActivePicksReportId] = useState<string | null>(
+    null,
+  );
+  const latestPicksReportId =
+    portfolioChatsData?.chats?.find(
+      (c) => c.title.includes("今日推荐") || c.title.includes("Picks"),
+    )?.chat_id ??
+    portfolioChatsData?.chats?.[0]?.chat_id ??
+    null;
 
   // Show category detail view if selected
   if (selectedCategory) {
@@ -291,6 +371,10 @@ export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {})
         <AnalysisButtons
           settingsReady={!!portfolioSettings.data}
           mode="picks"
+          latestReportId={latestPicksReportId}
+          onViewLatestReport={(chatId) => {
+            if (chatId) setActivePicksReportId(chatId);
+          }}
         />
 
         {/* Two-column layout: Sector Insights + Live US Market Movers */}
@@ -359,6 +443,12 @@ export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {})
           </div>
         </div>
       </div>
+      {activePicksReportId && (
+        <PicksReportModal
+          chatId={activePicksReportId}
+          onClose={() => setActivePicksReportId(null)}
+        />
+      )}
     </div>
   );
 }

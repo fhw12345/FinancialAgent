@@ -270,11 +270,48 @@ class Phase1ResearchMixin:
                     symbol=symbol,
                     conversation_history_length=len(conversation_history),
                 )
+                if progress_key:
+                    from ...services.portfolio_progress import portfolio_progress_hub
+
+                    portfolio_progress_hub.emit(
+                        progress_key,
+                        {
+                            "type": "symbol_research_start",
+                            "symbol": symbol,
+                            "stage": "research",
+                            "status": "running",
+                            "label_zh": f"[{symbol}] 正在进行轻量初筛调研（v3）…",
+                            "label_en": f"[{symbol}] Screening with fast v3 ReAct…",
+                        },
+                    )
                 response = await self.react_agent.ainvoke(
                     prompt,
                     conversation_history=conversation_history,
                     language=ANALYSIS_OUTPUT_LANG,
                 )
+                if progress_key:
+                    from ...services.portfolio_progress import portfolio_progress_hub
+
+                    ok = not (isinstance(response, dict) and response.get("error"))
+                    portfolio_progress_hub.emit(
+                        progress_key,
+                        {
+                            "type": "symbol_research_done",
+                            "symbol": symbol,
+                            "stage": "research",
+                            "status": "done" if ok else "error",
+                            "label_zh": (
+                                f"[{symbol}] 初筛完成"
+                                if ok
+                                else f"[{symbol}] 初筛失败"
+                            ),
+                            "label_en": (
+                                f"[{symbol}] Screen completed"
+                                if ok
+                                else f"[{symbol}] Screen failed"
+                            ),
+                        },
+                    )
 
             # A provider/agent error envelope is not symbol research. Do not
             # stringify it into a successful report that Phase 2 can cite.

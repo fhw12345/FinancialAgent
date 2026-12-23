@@ -202,6 +202,7 @@ class FinancialAnalysisReActAgent:
         self.llm = get_llm(
             "react_agent",
             temperature=settings.default_llm_temperature,
+            max_tokens=16384,
             streaming=True,
             timeout=180,
         )

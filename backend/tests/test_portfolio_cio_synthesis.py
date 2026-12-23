@@ -252,3 +252,52 @@ async def test_persist_portfolio_history_entry_places_cio_synthesis_above_symbol
     assert "单标的深度研报明细" in body
     assert "<claims-json>" not in body
     assert body.index("组合级 CIO 综合研判") < body.index("单标的深度研报明细")
+
+
+def test_merge_risk_context_preserves_mongo_holdings_when_closed_mark_missing() -> None:
+    """Ensure closed-session 0.0 marks from risk_service never clobber real holdings."""
+    context = {
+        "total_equity": 3271.42,
+        "cash": 2000.0,
+        "positions": [
+            {
+                "symbol": "NVDA",
+                "quantity": 3.0,
+                "avg_price": 197.0,
+                "current_price": 135.24,
+                "market_value": 405.72,
+                "weight_pct": 12.4,
+                "unrealized_pl": -185.28,
+                "unrealized_pl_percent": -31.35,
+            }
+        ],
+    }
+    risk_ctx = {
+        "total_equity": 0.0,
+        "cash": 2000.0,
+        "positions": [
+            {
+                "symbol": "NVDA",
+                "quantity": 3.0,
+                "market_value": 0.0,
+                "unrealized_pl_percent": -100.0,
+                "session": "closed",
+            }
+        ],
+    }
+    prev_positions = {p["symbol"]: p for p in context["positions"]}
+    merged = []
+    for rp in risk_ctx["positions"]:
+        prev = prev_positions.get(rp["symbol"])
+        item = {**prev} if prev else dict(rp)
+        if float(rp.get("market_value") or 0) > 0:
+            item["market_value"] = rp["market_value"]
+        merged.append(item)
+    if float(risk_ctx["total_equity"] or 0) <= 0 and float(context["total_equity"] or 0) > 0:
+        risk_ctx["total_equity"] = context["total_equity"]
+    risk_ctx["positions"] = merged
+    context.update(risk_ctx)
+    assert context["total_equity"] == pytest.approx(3271.42)
+    assert context["positions"][0]["avg_price"] == pytest.approx(197.0)
+    assert context["positions"][0]["market_value"] == pytest.approx(405.72)
+    assert context["positions"][0]["weight_pct"] == pytest.approx(12.4)

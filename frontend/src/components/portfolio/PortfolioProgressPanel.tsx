@@ -118,10 +118,14 @@ function formatClock(ts?: string): string {
  */
 function buildMergedRows(steps: ProgressStep[], showTools: boolean): MergedRow[] {
   const completedSubagents = new Set<string>();
+  const completedSymbols = new Set<string>();
   let cioDone = false;
   for (const st of steps) {
     if (st.type === "deep_subagent_result" && st.subagent) {
       completedSubagents.add(`${st.symbol ?? ""}:${st.subagent}`);
+    }
+    if (st.type === "symbol_research_done" && st.symbol) {
+      completedSymbols.add(st.symbol);
     }
     if (st.type === "cio_synthesis_done") {
       cioDone = true;
@@ -138,6 +142,13 @@ function buildMergedRows(steps: ProgressStep[], showTools: boolean): MergedRow[]
       st.type === "deep_subagent_start" &&
       st.subagent &&
       completedSubagents.has(`${st.symbol ?? ""}:${st.subagent}`)
+    ) {
+      continue;
+    }
+    if (
+      st.type === "symbol_research_start" &&
+      st.symbol &&
+      completedSymbols.has(st.symbol)
     ) {
       continue;
     }

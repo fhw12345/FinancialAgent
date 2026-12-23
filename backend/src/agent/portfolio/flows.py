@@ -290,7 +290,35 @@ async def _research_and_assess(
         set(symbols) | set(strategy.parameters.peer_symbols if strategy else [])
     )
     snapshot = await risk_service.capture(mongo, capture_symbols)
-    context.update(risk_service.prompt_context(snapshot))
+    risk_ctx = risk_service.prompt_context(snapshot)
+    # Preserve real Mongo holding fields (avg_price, current_price, market_value,
+    # weight_pct, unrealized_pl) when risk_service's closed-session mark is missing
+    # (0.0) so CIO synthesis and holding-context injection never see $0.00 equity.
+    prev_positions = {
+        str(p.get("symbol") or "").upper(): p
+        for p in (context.get("positions") or [])
+        if isinstance(p, dict) and p.get("symbol")
+    }
+    merged_positions: list[dict[str, Any]] = []
+    for rp in risk_ctx.get("positions") or []:
+        sym_key = str(rp.get("symbol") or "").upper()
+        prev = prev_positions.get(sym_key)
+        if prev is not None:
+            merged = {**prev}
+            if float(rp.get("market_value") or 0) > 0:
+                merged["market_value"] = rp["market_value"]
+                merged["unrealized_pl_percent"] = rp["unrealized_pl_percent"]
+            merged_positions.append(merged)
+        else:
+            merged_positions.append(rp)
+    if merged_positions:
+        risk_ctx["positions"] = merged_positions
+    if (
+        float(risk_ctx.get("total_equity") or 0) <= 0
+        and float(context.get("total_equity") or 0) > 0
+    ):
+        risk_ctx["total_equity"] = context["total_equity"]
+    context.update(risk_ctx)
     run_id = current_run_id() or f"{source}_{uuid.uuid4().hex}"
     progress_key = (
         f"single_{symbols[0]}" if source == "single_symbol" and symbols else source
@@ -347,6 +375,10 @@ async def _research_and_assess(
             phase1_kwargs["use_deep_research"] = True
             phase1_kwargs["progress_key"] = progress_key
             phase1_kwargs["portfolio_context"] = context
+            if language:
+                phase1_kwargs["language"] = language
+        else:
+            phase1_kwargs["progress_key"] = progress_key
             if language:
                 phase1_kwargs["language"] = language
         with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
