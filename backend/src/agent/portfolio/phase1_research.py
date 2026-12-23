@@ -296,10 +296,15 @@ class Phase1ResearchMixin:
                             "label_en": f"[{symbol}] Screening with fast v3 ReAct…",
                         },
                     )
+                eff_react_lang = (
+                    "zh-CN"
+                    if (language or "").lower().startswith("zh")
+                    else ANALYSIS_OUTPUT_LANG
+                )
                 response = await self.react_agent.ainvoke(
                     prompt,
                     conversation_history=conversation_history,
-                    language=ANALYSIS_OUTPUT_LANG,
+                    language=eff_react_lang,
                 )
                 if progress_key:
                     from ...services.portfolio_progress import portfolio_progress_hub

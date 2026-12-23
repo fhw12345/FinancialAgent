@@ -24,11 +24,11 @@ def render_research_prompt(
 
 Produce a **compact, scannable 120–180 word screening card** for {symbol} (NO long essays):
 - **Snapshot**: Current price (note extended-hours move if ≥ ±1%), market cap, trailing/forward P/E, 30d trend.
-- **2 Bull / 2 Risk Bullets**: 1 short sentence each with figures and `[ID]` source tokens.
+- **2 Bull / 2 Risk Bullets**: 1 short sentence each with concrete figures.
 - **Reference Price Levels**: Concrete entry/watch buy zone (`$X–$Y`), profit-taking/trim target (`$Z`), and stop-loss reference (`$S`) grounded in the quote/valuation/range.
 - **Screen Verdict**: One line (`值得深度研究` / `继续观察` / `暂不考虑` + 1-sentence reason; factual screening only, not a sized trade order).
 
-Preserve any `[ID]` source tokens from tool outputs verbatim. Do NOT invent missing metrics; state unavailable if a tool returns "unsubstantiated".
+Do NOT paste long `ev_...` SHA-256 hash IDs inline in prose (human readability comes first). Do NOT invent missing metrics; state unavailable if a tool returns "unsubstantiated".
 
 {language_directive}
 {evidence}

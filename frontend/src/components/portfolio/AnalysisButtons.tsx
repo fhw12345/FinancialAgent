@@ -81,19 +81,61 @@ async function fetchStatus(
   }
 }
 
-function statusBadge(s: AnalysisRun["status"] | null) {
+function formatRunStatusText(
+  run: AnalysisRun,
+  isZh: boolean,
+  flow: "holdings" | "picks",
+): string {
+  const raw = (run.message ?? "").trim();
+  if (run.status === "pending" || run.status === "running") {
+    return isZh
+      ? flow === "picks"
+        ? "正在筛选候选标的…"
+        : "多专家并行调研与 CIO 综合运行中…"
+      : flow === "picks"
+        ? "Screening candidate stocks…"
+        : "Multi-specialist research & CIO synthesis running…";
+  }
+  if (run.status === "error") {
+    return raw || (isZh ? "运行异常，请重试" : "Run failed; please retry");
+  }
+  if (raw.startsWith("Stage A:")) {
+    return isZh
+      ? flow === "picks"
+        ? "今日精选已完成，点击「查看最新精选报告」查看结果。"
+        : "持仓深度研报与 CIO 综合分析已完成，已归档至右侧分析历史。"
+      : flow === "picks"
+        ? "Sector picks completed — click View Latest Picks to open."
+        : "Holdings deep report & CIO synthesis archived to Analysis History.";
+  }
+  return raw;
+}
+
+function statusBadge(s: AnalysisRun["status"] | null, isZh: boolean) {
   if (!s) return null;
   const color =
     s === "done"
-      ? "bg-green-100 text-green-800"
+      ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
       : s === "error"
-        ? "bg-red-100 text-red-800"
-        : "bg-blue-100 text-blue-800";
+        ? "bg-rose-50 text-rose-700 border border-rose-200/80"
+        : "bg-violet-50 text-violet-700 border border-violet-200/80";
+  const label =
+    s === "done"
+      ? isZh
+        ? "已完成"
+        : "Done"
+      : s === "error"
+        ? isZh
+          ? "失败"
+          : "Error"
+        : isZh
+          ? "运行中"
+          : "Running";
   return (
     <span
-      className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${color}`}
+      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${color}`}
     >
-      {s}
+      {label}
     </span>
   );
 }
@@ -437,10 +479,12 @@ export function AnalysisButtons({
             <p
               data-testid="holdings-analysis-status"
               data-run-status={holdingsStatusQ.data.status}
-              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
+              className="mt-2.5 text-xs text-slate-600 flex items-center gap-2"
             >
-              {statusBadge(holdingsStatusQ.data.status)}
-              <span>{holdingsStatusQ.data.message ?? ""}</span>
+              {statusBadge(holdingsStatusQ.data.status, isZh)}
+              <span className="truncate">
+                {formatRunStatusText(holdingsStatusQ.data, isZh, "holdings")}
+              </span>
             </p>
           )}
           {(holdingsRunning || holdingsSteps.length > 0) && (
@@ -449,6 +493,7 @@ export function AnalysisButtons({
               running={holdingsRunning}
               startedAt={holdingsStatusQ.data?.started_at}
               isZh={isZh}
+              mode="holdings"
             />
           )}
         </div>
@@ -539,10 +584,12 @@ export function AnalysisButtons({
             <p
               data-testid="picks-analysis-status"
               data-run-status={picksStatusQ.data.status}
-              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
+              className="mt-2.5 text-xs text-slate-600 flex items-center gap-2"
             >
-              {statusBadge(picksStatusQ.data.status)}
-              <span>{picksStatusQ.data.message ?? ""}</span>
+              {statusBadge(picksStatusQ.data.status, isZh)}
+              <span className="truncate">
+                {formatRunStatusText(picksStatusQ.data, isZh, "picks")}
+              </span>
             </p>
           )}
           {(picksRunning || picksSteps.length > 0) && (
@@ -551,6 +598,7 @@ export function AnalysisButtons({
               running={picksRunning}
               startedAt={picksStatusQ.data?.started_at}
               isZh={isZh}
+              mode="picks"
             />
           )}
         </div>

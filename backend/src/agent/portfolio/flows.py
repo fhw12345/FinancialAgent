@@ -129,6 +129,11 @@ async def _persist_portfolio_history_entry(
             cleaned = re.sub(
                 r"<claims-json>[\s\S]*?</claims-json>", "", text, flags=re.IGNORECASE
             )
+            # Strip 64-hex machine evidence hash tokens like [`ev_e8e8...`] or [ev_...]
+            # that clutter human-facing reports while keeping them in evidence dossiers.
+            cleaned = re.sub(r"\s*\[`?ev_[0-9a-f]{12,}`?\]", "", cleaned)
+            cleaned = re.sub(r"\s*`ev_[0-9a-f]{12,}`", "", cleaned)
+            cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
             return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
         chat_id = await get_chat()
