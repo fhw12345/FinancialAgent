@@ -38,9 +38,7 @@ def _to_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def _compute_position_weight(
-    pos: dict[str, Any], total_equity: float
-) -> float:
+def _compute_position_weight(pos: dict[str, Any], total_equity: float) -> float:
     if pos.get("weight_pct") is not None:
         return _to_float(pos.get("weight_pct"))
     mv = _to_float(pos.get("market_value"))
@@ -115,9 +113,7 @@ def render_holding_context_block(
                 f"- 当前持有 {clean_symbol}：{qty:g} 股｜持仓均价 ${avg_px:,.2f}｜"
                 f"持仓市值 ${mv:,.2f}｜占组合权重 {weight:.1f}%{over_cap}"
             )
-            lines.append(
-                f"- 当前浮动盈亏：{upl:+,.2f} 美元（{upl_pct:+.2f}%）"
-            )
+            lines.append(f"- 当前浮动盈亏：{upl:+,.2f} 美元（{upl_pct:+.2f}%）")
         else:
             lines.append(f"- 当前未持有 {clean_symbol}（属于潜在新建仓/观察评估标的）")
         if peers_summary:
@@ -151,7 +147,7 @@ def render_holding_context_block(
         lines.append(f"- Unrealized P/L: ${upl:+,.2f} ({upl_pct:+.2f}%)")
     else:
         lines.append(
-            f"- Currently NOT held in portfolio (evaluating as potential new entry)."
+            "- Currently NOT held in portfolio (evaluating as potential new entry)."
         )
     if peers_summary:
         lines.append(f"- Other Current Holdings: {', '.join(peers_summary[:10])}")
@@ -168,7 +164,9 @@ def _strip_claims_block(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
 
-def _extract_verdict_excerpt(result: Any, max_chars: int = _MAX_EXCERPT_CHARS_PER_SYMBOL) -> str:
+def _extract_verdict_excerpt(
+    result: Any, max_chars: int = _MAX_EXCERPT_CHARS_PER_SYMBOL
+) -> str:
     """Build a compact structured brief from a SymbolAnalysisResult for the CIO."""
     sym = str(getattr(result, "symbol", "?"))
     verdict = getattr(result, "verdict", None)
@@ -241,9 +239,7 @@ def compute_portfolio_diagnostics(
         if max_pos_pct is not None and item["weight_pct"] > _to_float(max_pos_pct)
     ]
 
-    cash_pct = (
-        round((cash / total_equity) * 100.0, 2) if total_equity > 0 else 100.0
-    )
+    cash_pct = round((cash / total_equity) * 100.0, 2) if total_equity > 0 else 100.0
 
     sector_weights: dict[str, float] = {}
     beta_exposure: float | None = None
@@ -279,18 +275,18 @@ def compute_portfolio_diagnostics(
     }
 
 
-def _render_diagnostics_markdown(
-    diag: dict[str, Any], *, is_zh: bool
-) -> str:
+def _render_diagnostics_markdown(diag: dict[str, Any], *, is_zh: bool) -> str:
     """Render deterministic portfolio diagnostics table for the CIO prompt."""
     lines = [
         f"- Total Equity: ${diag['total_equity']:,.2f}",
         f"- Invested Market Value: ${diag['invested_total']:,.2f}",
         f"- Cash Balance: ${diag['cash']:,.2f} ({diag['cash_weight_pct']:.1f}%)",
         f"- Risk Tolerance: {diag['risk_tolerance']}",
-        f"- Single-Position Cap: {diag['max_position_pct']}%"
-        if diag["max_position_pct"] is not None
-        else "- Single-Position Cap: None",
+        (
+            f"- Single-Position Cap: {diag['max_position_pct']}%"
+            if diag["max_position_pct"] is not None
+            else "- Single-Position Cap: None"
+        ),
         f"- Invested HHI (Concentration, 1.0=max): {diag['invested_hhi']:.3f}",
     ]
     if diag["beta_exposure"] is not None:

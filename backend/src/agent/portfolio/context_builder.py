@@ -55,9 +55,7 @@ async def build_context_from_mongo(
         market_value = (h.quantity * price) if price > 0 else (h.market_value or 0)
         cost_basis = h.cost_basis or (h.quantity * h.avg_price)
         unrealized_pl = (
-            (market_value - cost_basis)
-            if cost_basis > 0 and market_value > 0
-            else 0.0
+            (market_value - cost_basis) if cost_basis > 0 and market_value > 0 else 0.0
         )
         upl_pct = (
             (unrealized_pl / cost_basis * 100.0)
