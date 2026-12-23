@@ -137,6 +137,16 @@ class AgentRunRepository:
         *,
         now: datetime,
     ) -> int:
+        # 1. Clear orphaned claims left behind on already-terminal runs
+        #    (e.g. manual DB intervention or partial crash recovery).
+        orphan = await self.collection.update_many(
+            {
+                "active_portfolio_key": portfolio_key,
+                "status": {"$nin": ["pending", "running"]},
+            },
+            {"$unset": {"active_portfolio_key": ""}},
+        )
+        # 2. Expire running/pending claims whose lease has elapsed.
         result = await self.collection.update_many(
             {
                 "active_portfolio_key": portfolio_key,
@@ -153,7 +163,7 @@ class AgentRunRepository:
                 "$unset": {"active_portfolio_key": ""},
             },
         )
-        return int(result.modified_count)
+        return int(orphan.modified_count) + int(result.modified_count)
 
     async def update_fields(
         self,

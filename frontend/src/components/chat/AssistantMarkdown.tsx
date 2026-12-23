@@ -5,10 +5,13 @@ import remarkGfm from "remark-gfm";
 import { formatReadableMath } from "./mathFormatting";
 
 /** Strip machine-only evidence audit envelopes (`<claims-json>...</claims-json>`)
- *  that belong in the structured dossier backend, never in user-facing Markdown. */
+ *  and 64-char internal evidence hash tags (`[`ev_...`]`) that belong in the
+ *  structured dossier backend, never in user-facing Markdown. */
 function stripInternalReportMarkup(content: string): string {
   return content
     .replace(/<claims-json>[\s\S]*?<\/claims-json>/gi, "")
+    .replace(/\s*\[`?ev_[0-9a-f]{12,}`?\]/gi, "")
+    .replace(/\s*`ev_[0-9a-f]{12,}`/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -27,8 +30,16 @@ export function AssistantMarkdown({ children }: { children: string }) {
           <h2 className="text-lg font-bold mb-3 text-gray-900">{children}</h2>
         ),
         h3: ({ children }) => (
-          <h3 className="text-base font-bold mb-2 text-gray-800">{children}</h3>
+          <h3 className="text-base font-bold mt-4 mb-2 text-slate-900">
+            {children}
+          </h3>
         ),
+        h4: ({ children }) => (
+          <h4 className="text-sm font-bold mt-3 mb-1.5 text-slate-900">
+            {children}
+          </h4>
+        ),
+        hr: () => <hr className="my-4 border-slate-200" />,
         p: ({ children }) => (
           <p className="mb-3 last:mb-0 leading-relaxed text-sm">{children}</p>
         ),

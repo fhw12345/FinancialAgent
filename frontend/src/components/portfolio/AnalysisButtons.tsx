@@ -81,19 +81,61 @@ async function fetchStatus(
   }
 }
 
-function statusBadge(s: AnalysisRun["status"] | null) {
+function formatRunStatusText(
+  run: AnalysisRun,
+  isZh: boolean,
+  flow: "holdings" | "picks",
+): string {
+  const raw = (run.message ?? "").trim();
+  if (run.status === "pending" || run.status === "running") {
+    return isZh
+      ? flow === "picks"
+        ? "正在筛选候选标的…"
+        : "多专家并行调研与 CIO 综合运行中…"
+      : flow === "picks"
+        ? "Screening candidate stocks…"
+        : "Multi-specialist research & CIO synthesis running…";
+  }
+  if (run.status === "error") {
+    return raw || (isZh ? "运行异常，请重试" : "Run failed; please retry");
+  }
+  if (raw.startsWith("Stage A:")) {
+    return isZh
+      ? flow === "picks"
+        ? "今日精选已完成，点击「查看最新精选报告」查看结果。"
+        : "持仓深度研报与 CIO 综合分析已完成，已归档至右侧分析历史。"
+      : flow === "picks"
+        ? "Sector picks completed — click View Latest Picks to open."
+        : "Holdings deep report & CIO synthesis archived to Analysis History.";
+  }
+  return raw;
+}
+
+function statusBadge(s: AnalysisRun["status"] | null, isZh: boolean) {
   if (!s) return null;
   const color =
     s === "done"
-      ? "bg-green-100 text-green-800"
+      ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
       : s === "error"
-        ? "bg-red-100 text-red-800"
-        : "bg-blue-100 text-blue-800";
+        ? "bg-rose-50 text-rose-700 border border-rose-200/80"
+        : "bg-violet-50 text-violet-700 border border-violet-200/80";
+  const label =
+    s === "done"
+      ? isZh
+        ? "已完成"
+        : "Done"
+      : s === "error"
+        ? isZh
+          ? "失败"
+          : "Error"
+        : isZh
+          ? "运行中"
+          : "Running";
   return (
     <span
-      className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${color}`}
+      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${color}`}
     >
-      {s}
+      {label}
     </span>
   );
 }
@@ -364,45 +406,69 @@ export function AnalysisButtons({
   const showPicks = mode === "all" || mode === "picks";
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 mt-4">
-      <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
-        <Activity className="h-4 w-4 text-slate-700" />
-        {mode === "holdings"
-          ? isZh
-            ? "AI 持仓深度辩论（v4-deep）"
-            : "AI Holdings Deep Research (v4-deep)"
-          : mode === "picks"
-            ? isZh
-              ? "今日行业精选推荐（轻量 v3 初筛）"
-              : "Today's Sector Picks (Fast v3 Screen)"
-            : isZh
-              ? "AI 组合分析"
-              : "AI Analysis"}
-      </h3>
+    <div className="card-surface overflow-hidden mt-5">
+      <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950 text-white shadow-xs">
+            <Activity className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="card-eyebrow">
+              {mode === "holdings"
+                ? "MULTI-AGENT ENGINE"
+                : mode === "picks"
+                  ? "SECTOR SCREENER"
+                  : "AI RESEARCH ENGINE"}
+            </div>
+            <h3 className="text-sm font-bold tracking-tight text-slate-950">
+              {mode === "holdings"
+                ? isZh
+                  ? "AI 持仓深度辩论（v4-deep）"
+                  : "AI Holdings Deep Research (v4-deep)"
+                : mode === "picks"
+                  ? isZh
+                    ? "今日行业精选推荐（轻量 v3 初筛）"
+                    : "Today's Sector Picks (Fast v3 Screen)"
+                  : isZh
+                    ? "AI 组合分析"
+                    : "AI Analysis"}
+            </h3>
+          </div>
+        </div>
+        <span
+          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10.5px] font-mono font-semibold ${
+            mode === "picks"
+              ? "bg-sky-50/90 border-sky-200/80 text-sky-700"
+              : "bg-violet-50/90 border-violet-200/80 text-violet-700"
+          }`}
+        >
+          {mode === "picks" ? "v3 · FAST SCREEN" : "v4-deep · CIO + DEBATE"}
+        </span>
+      </div>
 
       <div
-        className={`grid grid-cols-1 ${
+        className={`p-5 grid grid-cols-1 ${
           showHoldings && showPicks ? "lg:grid-cols-2" : ""
         } gap-4`}
       >
         {/* ---- Holdings ---- */}
         {showHoldings && (
-        <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/40">
+        <div className="card-inset p-4">
           <div className="flex items-center gap-2 mb-2">
             <Briefcase className="h-4 w-4 text-slate-700" />
-            <h4 className="text-sm font-semibold text-slate-900">
+            <h4 className="text-sm font-bold text-slate-950 tracking-tight">
               {isZh ? "分析我的持仓" : "Analyze My Holdings"}
             </h4>
-            <span className="ml-auto inline-flex items-center rounded-md bg-violet-50 border border-violet-200/80 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-violet-700">
+            <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-violet-700">
               v4-deep
             </span>
           </div>
-          <p className="text-xs text-slate-500 mb-3">
+          <p className="text-xs leading-relaxed text-slate-500 mb-3.5">
             {isZh
-              ? "对现有持仓启动多专家并行调研 + 跨厂商多空辩论，完整研报自动归档至右侧投资组合分析历史。"
-              : "Runs multi-specialist parallel research + adversarial debate on current holdings; full reports archive to Portfolio Analysis History."}
+              ? "对现有持仓启动多专家并行调研 + 跨厂商多空辩论 + CIO 组合级调仓研判，完整研报自动归档至右侧分析历史。"
+              : "Runs multi-specialist parallel research + adversarial debate + Portfolio CIO synthesis; full reports archive to Portfolio Analysis History."}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               data-testid="analyze-holdings"
               disabled={!settingsReady || holdingsRunning}
@@ -411,7 +477,7 @@ export function AnalysisButtons({
                 triggerHoldings.mutate();
               }}
               title={disabledTip}
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 transition-colors"
+              className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300 shadow-xs transition-all"
             >
               {holdingsRunning
                 ? isZh
@@ -426,9 +492,9 @@ export function AnalysisButtons({
                 type="button"
                 data-testid="view-latest-holdings-report"
                 onClick={() => onViewLatestReport(latestReportId)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-sm font-medium text-violet-800 hover:bg-violet-100 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-violet-300 hover:text-violet-900 hover:bg-violet-50/40 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all"
               >
-                <FileText className="h-3.5 w-3.5" />
+                <FileText className="h-3.5 w-3.5 text-violet-600" />
                 {isZh ? "查看最新持仓研报" : "View Latest Report"}
               </button>
             )}
@@ -437,10 +503,12 @@ export function AnalysisButtons({
             <p
               data-testid="holdings-analysis-status"
               data-run-status={holdingsStatusQ.data.status}
-              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
+              className="mt-3 text-xs text-slate-600 flex items-center gap-2"
             >
-              {statusBadge(holdingsStatusQ.data.status)}
-              <span>{holdingsStatusQ.data.message ?? ""}</span>
+              {statusBadge(holdingsStatusQ.data.status, isZh)}
+              <span className="truncate">
+                {formatRunStatusText(holdingsStatusQ.data, isZh, "holdings")}
+              </span>
             </p>
           )}
           {(holdingsRunning || holdingsSteps.length > 0) && (
@@ -449,6 +517,7 @@ export function AnalysisButtons({
               running={holdingsRunning}
               startedAt={holdingsStatusQ.data?.started_at}
               isZh={isZh}
+              mode="holdings"
             />
           )}
         </div>
@@ -456,36 +525,40 @@ export function AnalysisButtons({
 
         {/* ---- Picks ---- */}
         {showPicks && (
-        <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/40">
+        <div className="card-inset p-4">
           <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="h-4 w-4 text-slate-700" />
-            <h4 className="text-sm font-semibold text-slate-900">
+            <Sparkles className="h-4 w-4 text-sky-600" />
+            <h4 className="text-sm font-bold text-slate-950 tracking-tight">
               {isZh ? "今日精选标的" : "Today's Picks"}
             </h4>
-            <span className="ml-auto inline-flex items-center rounded-md bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-sky-700">
+            <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-sky-700">
               v3 fast
             </span>
           </div>
-          <p className="text-xs text-slate-500 mb-2">
+          <p className="text-xs leading-relaxed text-slate-500 mb-3">
             {isZh
-              ? "从所选美股行业（标普 500 + 纳斯达克 100）中快速初筛候选标的；看中标的后可在投研工作台开启 v4-deep 深度辩论。"
-              : "Fast v3 screening across selected US sectors (S&P 500 + Nasdaq 100). Open any candidate in Research Workbench for v4-deep debate."}
+              ? "从所选美股行业（标普 500 + 纳斯达克 100）中快速初筛候选标的并生成横向对比表；看中标的后可在投研工作台深度辩论。"
+              : "Fast v3 screening across selected US sectors (S&P 500 + Nasdaq 100) with a ranked comparison table."}
           </p>
 
           {sectorsQ.isLoading && (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-slate-400">
               {isZh ? "正在加载行业列表…" : "Loading sectors…"}
             </p>
           )}
           {sectors.length > 0 && (
-            <div className="flex flex-wrap gap-1 mb-2">
+            <div className="flex flex-wrap gap-1.5 mb-3.5">
               {sectors.map((s) => {
                 const on = selectedSectors.includes(s);
                 return (
                   <button
                     key={s}
                     onClick={() => toggleSector(s)}
-                    className={`text-xs rounded px-2 py-0.5 border ${on ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+                    className={`text-xs font-medium rounded-lg px-2.5 py-1 border transition-all ${
+                      on
+                        ? "bg-slate-950 text-white border-slate-950 shadow-xs"
+                        : "bg-white text-slate-700 border-slate-200/90 hover:border-slate-400 hover:text-slate-950"
+                    }`}
                   >
                     {s}
                   </button>
@@ -494,7 +567,7 @@ export function AnalysisButtons({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
           <button
             data-testid="trigger-picks"
             disabled={
@@ -513,7 +586,7 @@ export function AnalysisButtons({
                     : "Pick at least one sector."
                   : ""
             }
-            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300 transition-colors"
+            className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300 shadow-xs transition-all"
           >
             {picksRunning
               ? isZh
@@ -528,9 +601,9 @@ export function AnalysisButtons({
               type="button"
               data-testid="view-latest-picks-report"
               onClick={() => onViewLatestReport(latestReportId)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-100 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-sky-300 hover:text-sky-900 hover:bg-sky-50/40 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all"
             >
-              <FileText className="h-3.5 w-3.5" />
+              <FileText className="h-3.5 w-3.5 text-sky-600" />
               {isZh ? "查看最新精选报告" : "View Latest Picks"}
             </button>
           )}
@@ -539,10 +612,12 @@ export function AnalysisButtons({
             <p
               data-testid="picks-analysis-status"
               data-run-status={picksStatusQ.data.status}
-              className="mt-2 text-xs text-slate-600 flex items-center gap-2"
+              className="mt-3 text-xs text-slate-600 flex items-center gap-2"
             >
-              {statusBadge(picksStatusQ.data.status)}
-              <span>{picksStatusQ.data.message ?? ""}</span>
+              {statusBadge(picksStatusQ.data.status, isZh)}
+              <span className="truncate">
+                {formatRunStatusText(picksStatusQ.data, isZh, "picks")}
+              </span>
             </p>
           )}
           {(picksRunning || picksSteps.length > 0) && (
@@ -551,6 +626,7 @@ export function AnalysisButtons({
               running={picksRunning}
               startedAt={picksStatusQ.data?.started_at}
               isZh={isZh}
+              mode="picks"
             />
           )}
         </div>
@@ -558,8 +634,8 @@ export function AnalysisButtons({
       </div>
 
       {(triggerHoldings.error || triggerPicks.error) && (
-        <p className="mt-3 text-xs text-red-600 flex items-center gap-1">
-          <AlertCircle className="h-3 w-3" />
+        <p className="px-6 pb-4 text-xs text-rose-600 flex items-center gap-1">
+          <AlertCircle className="h-3.5 w-3.5" />
           {((triggerHoldings.error || triggerPicks.error) as Error)?.message}
         </p>
       )}

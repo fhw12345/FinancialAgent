@@ -22,13 +22,14 @@ def render_research_prompt(
 `get_company_overview` with symbol="{symbol}" immediately (optionally 1 call to
 `get_news_sentiment`). Do not write an introduction or list your capabilities.
 
-Produce a **compact, scannable 120–180 word screening card** for {symbol} (NO long essays):
-- **Snapshot**: Current price (note extended-hours move if ≥ ±1%), market cap, trailing/forward P/E, 30d trend.
-- **2 Bull / 2 Risk Bullets**: 1 short sentence each with figures and `[ID]` source tokens.
-- **Reference Price Levels**: Concrete entry/watch buy zone (`$X–$Y`), profit-taking/trim target (`$Z`), and stop-loss reference (`$S`) grounded in the quote/valuation/range.
-- **Screen Verdict**: One line (`值得深度研究` / `继续观察` / `暂不考虑` + 1-sentence reason; factual screening only, not a sized trade order).
+Output ONLY the 5 bullet lines below in a uniform, ultra-concise format (100–160 words total; NO top heading, NO bilingual parentheses like `(Snapshot)`, NO code backticks around prices, NO `ev_...` hashes):
+- **快照**：现价 **$X**｜市值 **$XB**｜TTM P/E **Xx**｜30日走势一句话。
+- **看多**：2 条短句（用分号分隔），带具体数据。
+- **风险**：2 条短句（用分号分隔），带具体数据。
+- **参考价位**：参考买入区 **$X–$Y**｜止盈/减仓 **$Z**｜止损参考 **$S**。
+- **初筛结论**：**值得深度研究** / **继续观察** / **暂不考虑** — 一句话核心理由（仅初筛参考，不构成交易指令）。
 
-Preserve any `[ID]` source tokens from tool outputs verbatim. Do NOT invent missing metrics; state unavailable if a tool returns "unsubstantiated".
+Do NOT invent missing metrics; state `暂缺` if unavailable.
 
 {language_directive}
 {evidence}

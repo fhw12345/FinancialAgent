@@ -99,12 +99,15 @@ export function WatchlistPanel() {
   return (
     <div
       data-testid="watchlist-panel"
-      className="bg-white rounded-lg shadow p-6"
+      className="card-surface overflow-hidden"
     >
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-gray-900">
-          {t("portfolio:watchlist.title")}
-        </h2>
+      <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="card-eyebrow">TRACKED SYMBOLS</div>
+          <h2 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
+            {t("portfolio:watchlist.title")}
+          </h2>
+        </div>
         <button
           onClick={() => handleTriggerAnalysis()}
           disabled={
@@ -112,7 +115,7 @@ export function WatchlistPanel() {
             !watchlist ||
             watchlist.length === 0
           }
-          className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-3.5 py-2 bg-slate-950 text-white text-xs font-semibold rounded-xl hover:bg-slate-800 shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {triggerAnalysisMutation.isPending && analyzingSymbol === null
             ? t("portfolio:watchlist.analyzing")
@@ -120,6 +123,7 @@ export function WatchlistPanel() {
         </button>
       </div>
 
+      <div className="p-6">
       {/* Add Symbol Form */}
       <form onSubmit={handleAdd} className="mb-4">
         <div className="flex gap-2">
@@ -133,36 +137,36 @@ export function WatchlistPanel() {
           <button
             type="submit"
             disabled={addMutation.isPending}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 bg-slate-950 text-white text-xs font-semibold rounded-xl hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {addMutation.isPending
               ? t("portfolio:watchlistPanel.adding")
               : t("common:buttons.add")}
           </button>
         </div>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+        {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
       </form>
 
       {/* Watchlist Items */}
       {isLoading ? (
-        <div className="text-center py-4 text-gray-500">
+        <div className="text-center py-6 text-sm text-slate-400">
           {t("common:buttons.loading")}
         </div>
       ) : watchlist && watchlist.length > 0 ? (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {watchlist.map((item) => (
             <div
               key={item.watchlist_id}
               data-testid={`watchlist-row-${item.symbol}`}
-              className="flex items-center justify-between p-3 bg-gray-50 rounded-md hover:bg-gray-100"
+              className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 hover:bg-white hover:border-slate-300/90 hover:shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)] transition-all"
             >
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3">
-                  <span className="font-medium text-gray-900">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-mono font-bold text-white">
                     {item.symbol}
                   </span>
                   {item.current_price != null && (
-                    <span className="font-mono text-sm text-gray-700">
+                    <span className="font-mono font-semibold text-sm text-slate-900">
                       ${item.current_price.toFixed(2)}
                     </span>
                   )}
@@ -247,13 +251,16 @@ export function WatchlistPanel() {
           ))}
         </div>
       ) : (
-        <div className="text-center py-8 text-gray-500">
-          <p>{t("portfolio:watchlistPanel.noSymbols")}</p>
-          <p className="text-sm mt-1">
+        <div className="text-center py-8 text-slate-500 card-inset">
+          <p className="font-medium text-slate-700">
+            {t("portfolio:watchlistPanel.noSymbols")}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
             {t("portfolio:watchlistPanel.trackPerformance")}
           </p>
         </div>
       )}
+      </div>
     </div>
   );
 }

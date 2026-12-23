@@ -6,7 +6,7 @@ This module handles concurrent research for individual symbols without portfolio
 
 import asyncio
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 
@@ -26,6 +26,20 @@ if TYPE_CHECKING:
     from ..langgraph_react_agent import FinancialAnalysisReActAgent
 
 logger = structlog.get_logger()
+
+
+def _resolve_phase1_language(
+    language: str | None = None,
+) -> Literal["zh-CN", "en"]:
+    """Resolve effective language for Phase 1 symbol research.
+
+    Honors explicit Chinese UI requests (e.g. ``zh-CN``) while falling back
+    to ``ANALYSIS_OUTPUT_LANG`` so default runs never inherit the ReAct
+    agent's hardcoded ``zh-CN`` default.
+    """
+    if (language or "").lower().startswith("zh"):
+        return "zh-CN"
+    return ANALYSIS_OUTPUT_LANG
 
 
 def _phase1_language_directive() -> str:
@@ -221,11 +235,7 @@ class Phase1ResearchMixin:
 
                         on_event_cb = _forward_event
 
-                    effective_lang = (
-                        "zh-CN"
-                        if (language or "").lower().startswith("zh")
-                        else ANALYSIS_OUTPUT_LANG
-                    )
+                    effective_lang = _resolve_phase1_language(language)
                     holding_ctx_block = ""
                     if portfolio_context:
                         from .cio_synthesis import render_holding_context_block
@@ -292,18 +302,23 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "running",
-                            "label_zh": f"[{symbol}] 正在进行轻量初筛调研（v3）…",
-                            "label_en": f"[{symbol}] Screening with fast v3 ReAct…",
+                            "label_zh": f"[{symbol}] 正在抓取行情与财务生成速览卡…",
+                            "label_en": f"[{symbol}] Screening quote & fundamentals…",
                         },
                     )
+                import time as _time
+
+                _screen_t0 = _time.perf_counter()
+                eff_react_lang = _resolve_phase1_language(language)
                 response = await self.react_agent.ainvoke(
                     prompt,
                     conversation_history=conversation_history,
-                    language=ANALYSIS_OUTPUT_LANG,
+                    language=eff_react_lang,
                 )
                 if progress_key:
                     from ...services.portfolio_progress import portfolio_progress_hub
 
+                    _screen_ms = int((_time.perf_counter() - _screen_t0) * 1000)
                     ok = not (isinstance(response, dict) and response.get("error"))
                     zh_label = f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败"
                     en_label = (
@@ -311,6 +326,23 @@ class Phase1ResearchMixin:
                         if ok
                         else f"[{symbol}] Screen failed"
                     )
+                    snippet = ""
+                    if ok and isinstance(response, dict):
+                        raw_ans = str(response.get("final_answer") or "")
+                        for ln in raw_ans.splitlines():
+                            s_ln = ln.strip().lstrip("#*-• ").strip()
+                            if any(
+                                k in s_ln
+                                for k in (
+                                    "值得深度研究",
+                                    "继续观察",
+                                    "暂不考虑",
+                                    "Screen Verdict",
+                                    "初筛结论",
+                                )
+                            ):
+                                snippet = s_ln[:90]
+                                break
                     portfolio_progress_hub.emit(
                         progress_key,
                         {
@@ -318,8 +350,11 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "done" if ok else "error",
+                            "duration_ms": _screen_ms,
                             "label_zh": zh_label,
                             "label_en": en_label,
+                            "detail_zh": snippet or None,
+                            "detail_en": snippet or None,
                         },
                     )
 

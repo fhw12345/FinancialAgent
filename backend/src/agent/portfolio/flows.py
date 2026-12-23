@@ -129,6 +129,11 @@ async def _persist_portfolio_history_entry(
             cleaned = re.sub(
                 r"<claims-json>[\s\S]*?</claims-json>", "", text, flags=re.IGNORECASE
             )
+            # Strip 64-hex machine evidence hash tokens like [`ev_e8e8...`] or [ev_...]
+            # that clutter human-facing reports while keeping them in evidence dossiers.
+            cleaned = re.sub(r"\s*\[`?ev_[0-9a-f]{12,}`?\]", "", cleaned)
+            cleaned = re.sub(r"\s*`ev_[0-9a-f]{12,}`", "", cleaned)
+            cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
             return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
         chat_id = await get_chat()
@@ -156,77 +161,84 @@ async def _persist_portfolio_history_entry(
             source, "投资组合分析" if is_zh else "Portfolio Analysis"
         )
         date_str = utcnow().strftime("%Y-%m-%d %H:%M UTC")
-        syms_str = ", ".join(r.symbol for r in results)
-        sections: list[str] = [
-            f"## 📊 {heading}",
-            (
-                f"**分析时间**：{date_str}  \n**覆盖标的**：{syms_str}"
-                if is_zh
-                else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
-            ),
-        ]
-        if cio_synthesis and cio_synthesis.strip():
-            cio_title = (
-                "## 🧠 组合级 CIO 综合研判与调仓优先级"
-                if is_zh
-                else "## 🧠 Portfolio CIO Synthesis & Rebalancing Priority"
-            )
-            sections.append(f"{cio_title}\n\n{cio_synthesis.strip()}")
-        if proposals:
-            rows = [
+        if source == "picks" and not proposals:
+            from .picks_formatter import format_picks_report
+
+            content = format_picks_report(results, date_str=date_str, is_zh=is_zh)
+        else:
+            syms_str = ", ".join(r.symbol for r in results)
+            sections: list[str] = [
+                f"## 📊 {heading}",
                 (
-                    "### 组合调仓参考草案"
+                    f"**分析时间**：{date_str}  \n**覆盖标的**：{syms_str}"
                     if is_zh
-                    else "### Portfolio Proposals (Stage A Non-Actionable Drafts)"
+                    else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
                 ),
-                "",
-                "| Symbol | Action | Size % | Entry | Stop | Target |",
-                "|--------|--------|--------|-------|------|--------|",
             ]
-            for p in proposals:
-                entry = (
-                    f"${p['entry_price']:.2f}"
-                    if p.get("entry_price") is not None
-                    else "—"
+            if cio_synthesis and cio_synthesis.strip():
+                cio_title = (
+                    "## 🧠 组合级 CIO 综合研判与调仓优先级"
+                    if is_zh
+                    else "## 🧠 Portfolio CIO Synthesis & Rebalancing Priority"
                 )
-                stop = (
-                    f"${p['stop_loss']:.2f}" if p.get("stop_loss") is not None else "—"
-                )
-                target = (
-                    f"${p['take_profit']:.2f}"
-                    if p.get("take_profit") is not None
-                    else "—"
-                )
-                size = (
-                    f"{p['position_size_percent']}%"
-                    if p.get("position_size_percent")
-                    else "-"
-                )
-                rows.append(
-                    f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
-                )
-            sections.append("\n".join(rows))
+                sections.append(f"{cio_title}\n\n{cio_synthesis.strip()}")
+            if proposals:
+                rows = [
+                    (
+                        "### 组合调仓参考草案"
+                        if is_zh
+                        else "### Portfolio Proposals (Stage A Non-Actionable Drafts)"
+                    ),
+                    "",
+                    "| Symbol | Action | Size % | Entry | Stop | Target |",
+                    "|--------|--------|--------|-------|------|--------|",
+                ]
+                for p in proposals:
+                    entry = (
+                        f"${p['entry_price']:.2f}"
+                        if p.get("entry_price") is not None
+                        else "—"
+                    )
+                    stop = (
+                        f"${p['stop_loss']:.2f}"
+                        if p.get("stop_loss") is not None
+                        else "—"
+                    )
+                    target = (
+                        f"${p['take_profit']:.2f}"
+                        if p.get("take_profit") is not None
+                        else "—"
+                    )
+                    size = (
+                        f"{p['position_size_percent']}%"
+                        if p.get("position_size_percent")
+                        else "-"
+                    )
+                    rows.append(
+                        f"| {p.get('symbol', '?')} | {p.get('decision', '-')} | {size} | {entry} | {stop} | {target} |"
+                    )
+                sections.append("\n".join(rows))
 
-        if len(results) > 1 and cio_synthesis and cio_synthesis.strip():
+            if len(results) > 1 and cio_synthesis and cio_synthesis.strip():
+                sections.append(
+                    "## 📑 单标的深度研报明细"
+                    if is_zh
+                    else "## 📑 Per-Symbol Deep Research Reports"
+                )
+            for r in results:
+                body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
+                if body:
+                    if len(results) > 1:
+                        sections.append(f"---\n\n{body}")
+                    else:
+                        sections.append(body)
+
             sections.append(
-                "## 📑 单标的深度研报明细"
+                "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
                 if is_zh
-                else "## 📑 Per-Symbol Deep Research Reports"
+                else "---\n_🤖 AI-generated · Not investment advice. Verify all data and consult a licensed advisor before executing any trade._"
             )
-        for r in results:
-            body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
-            if body:
-                if len(results) > 1:
-                    sections.append(f"---\n\n{body}")
-                else:
-                    sections.append(body)
-
-        sections.append(
-            "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
-            if is_zh
-            else "---\n_🤖 AI-generated · Not investment advice. Verify all data and consult a licensed advisor before executing any trade._"
-        )
-        content = "\n\n".join(sections)
+            content = "\n\n".join(sections)
         metadata = MessageMetadata(
             symbol=symbols[0] if len(symbols) == 1 else None,
             analysis_id=run_id,
@@ -326,14 +338,23 @@ async def _research_and_assess(
     from ...services.portfolio_progress import portfolio_progress_hub
 
     portfolio_progress_hub.start_run(progress_key, run_id, symbols)
+    is_picks = source == "picks"
     portfolio_progress_hub.emit(
         progress_key,
         {
             "type": "evidence_prepare",
             "stage": "prepare",
             "status": "running",
-            "label_zh": f"正在收集 {', '.join(symbols)} 的行情、财报与风险快照…",
-            "label_en": f"Collecting market, financial & risk snapshots for {', '.join(symbols)}…",
+            "label_zh": (
+                f"正在拉取 {len(symbols)} 只候选标的的行情与财务基线（{', '.join(symbols)}）…"
+                if is_picks
+                else f"正在收集 {', '.join(symbols)} 的行情、财报与风险快照…"
+            ),
+            "label_en": (
+                f"Loading quote & fundamentals baseline for {len(symbols)} candidates ({', '.join(symbols)})…"
+                if is_picks
+                else f"Collecting market, financial & risk snapshots for {', '.join(symbols)}…"
+            ),
         },
     )
     from ...services.evidence import service as evidence_service
@@ -397,10 +418,18 @@ async def _research_and_assess(
             progress_key,
             {
                 "type": "consistency_gate",
-                "stage": "gate",
+                "stage": "archive" if is_picks else "gate",
                 "status": "running",
-                "label_zh": "正在校验研报一致性与组合风险约束…",
-                "label_en": "Verifying research consistency and portfolio risk constraints…",
+                "label_zh": (
+                    "正在核验候选标的数据一致性…"
+                    if is_picks
+                    else "正在校验研报一致性与组合风险约束…"
+                ),
+                "label_en": (
+                    "Verifying candidate data consistency…"
+                    if is_picks
+                    else "Verifying research consistency and portfolio risk constraints…"
+                ),
             },
         )
         await _apply_consistency_gate(results)
@@ -465,8 +494,16 @@ async def _research_and_assess(
             "type": "archiving_report",
             "stage": "archive",
             "status": "running",
-            "label_zh": "正在汇总研报并归档至投资组合分析历史…",
-            "label_en": "Archiving full deep research report to Portfolio Analysis History…",
+            "label_zh": (
+                "正在汇总今日精选初筛报告…"
+                if is_picks
+                else "正在汇总研报并归档至投资组合分析历史…"
+            ),
+            "label_en": (
+                "Archiving Today's Picks screening report…"
+                if is_picks
+                else "Archiving full deep research report to Portfolio Analysis History…"
+            ),
         },
     )
     # The absent-agent path never invokes _phase2_for_symbols or another model.
@@ -655,9 +692,26 @@ async def run_today_picks(
             "actionable_count": 0,
         }
     from ...data.sector_universe import filter_universe
+    from ...services.portfolio_progress import portfolio_progress_hub
+
+    picks_run_id = current_run_id() or f"picks_{uuid.uuid4().hex}"
+    portfolio_progress_hub.start_run("picks", picks_run_id, [])
+    portfolio_progress_hub.emit(
+        "picks",
+        {
+            "type": "universe_filter",
+            "stage": "prepare",
+            "status": "running",
+            "label_zh": f"正在从所选行业（{', '.join(sectors)}）按风险偏好筛选 Top {PICKS_PHASE1_CAP} 候选…",
+            "label_en": f"Filtering top {PICKS_PHASE1_CAP} candidates from {', '.join(sectors)}…",
+        },
+    )
 
     candidates = filter_universe(sectors)
     if not candidates:
+        portfolio_progress_hub.finish_run(
+            "picks", status="error", message="No symbols match selected sectors."
+        )
         return {
             "message": "No symbols match selected sectors.",
             "result_count": 0,
@@ -669,6 +723,9 @@ async def run_today_picks(
         )
     )[:PICKS_PHASE1_CAP]
     if not finalists:
+        portfolio_progress_hub.finish_run(
+            "picks", status="error", message="Universe filter returned 0 finalists."
+        )
         return {
             "message": "Universe filter returned 0 finalists.",
             "result_count": 0,

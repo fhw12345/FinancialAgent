@@ -100,10 +100,10 @@ const MessageBubble = React.memo<{
             ? "chat-error"
             : undefined
         }
-        className={`px-4 py-3.5 rounded-xl ${
+        className={`px-5 py-4 rounded-2xl ${
           msg.role === "user"
-            ? "max-w-[82%] bg-slate-900 text-white shadow-xs"
-            : "w-full bg-white text-slate-900 border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+            ? "max-w-[82%] bg-slate-950 text-white shadow-[0_6px_20px_-8px_rgba(15,23,42,0.35)]"
+            : "w-full card-surface text-slate-900"
         }`}
       >
         {/* Thinking Content (Collapsible) */}

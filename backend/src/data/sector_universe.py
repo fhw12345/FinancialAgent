@@ -20,7 +20,8 @@ logger = structlog.get_logger(__name__)
 
 DEFAULT_CSV_PATHS = [
     Path("/app/data/sector_universe.csv"),  # in container
-    Path(__file__).resolve().parents[3] / "data" / "sector_universe.csv",  # source
+    Path(__file__).resolve().parents[2] / "data" / "sector_universe.csv",  # backend/
+    Path(__file__).resolve().parents[3] / "data" / "sector_universe.csv",  # repo root
 ]
 
 

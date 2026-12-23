@@ -229,6 +229,42 @@ class PortfolioProgressHub:
     def start_run(self, run_key: str, agent_run_id: str, symbols: list[str]) -> None:
         self._run_ids[run_key] = agent_run_id
         self._events[run_key] = []
+        is_picks = run_key == "picks"
+        if is_picks:
+            sym_str = ", ".join(symbols) if symbols else "候选标的"
+            label_zh = (
+                f"已启动今日精选初筛：{sym_str}"
+                if symbols
+                else "已启动今日精选，正在按所选行业筛选候选池…"
+            )
+            label_en = (
+                f"Started Today's Picks screen: {sym_str}"
+                if symbols
+                else "Started Today's Picks — filtering sector universe…"
+            )
+            detail_zh = (
+                f"共初筛 {len(symbols)} 只候选标的（轻量 v3 速览卡片）"
+                if symbols
+                else "先按行业与风控偏好选出 Top 候选，再并行生成速览卡片"
+            )
+            detail_en = (
+                f"Screening {len(symbols)} candidate stocks with fast v3 cards"
+                if symbols
+                else "Filtering top sector candidates before running fast v3 cards"
+            )
+        else:
+            label_zh = f"已启动组合深度分析：{', '.join(symbols)}"
+            label_en = f"Started portfolio deep analysis: {', '.join(symbols)}"
+            detail_zh = (
+                f"共 {len(symbols)} 只持仓标的，将执行多专家并行调研 + 跨厂商多空辩论 + 单股终审 + 组合 CIO 综合研判"
+                if len(symbols) >= 2
+                else "将执行多专家并行调研 + 跨厂商多空辩论 + 终审裁决"
+            )
+            detail_en = (
+                f"{len(symbols)} holdings: parallel specialists + adversarial debate + per-stock verdicts + Portfolio CIO synthesis"
+                if len(symbols) >= 2
+                else "1 holding: parallel specialists + adversarial debate + verdict"
+            )
         self.emit(
             run_key,
             {
@@ -237,18 +273,10 @@ class PortfolioProgressHub:
                 "agent_run_id": agent_run_id,
                 "stage": "prepare",
                 "symbols": symbols,
-                "label_zh": f"已启动组合深度分析：{', '.join(symbols)}",
-                "label_en": f"Started portfolio deep analysis: {', '.join(symbols)}",
-                "detail_zh": (
-                    f"共 {len(symbols)} 只持仓标的，将执行多专家并行调研 + 跨厂商多空辩论 + 单股终审 + 组合 CIO 综合研判"
-                    if len(symbols) >= 2
-                    else "将执行多专家并行调研 + 跨厂商多空辩论 + 终审裁决"
-                ),
-                "detail_en": (
-                    f"{len(symbols)} holdings: parallel specialists + adversarial debate + per-stock verdicts + Portfolio CIO synthesis"
-                    if len(symbols) >= 2
-                    else "1 holding: parallel specialists + adversarial debate + verdict"
-                ),
+                "label_zh": label_zh,
+                "label_en": label_en,
+                "detail_zh": detail_zh,
+                "detail_en": detail_en,
                 "status": "running",
             },
         )
@@ -277,6 +305,21 @@ class PortfolioProgressHub:
         status: str,
         message: str = "",
     ) -> None:
+        is_picks = run_key == "picks"
+        done_zh = (
+            "今日精选初筛完成，点击「查看最新精选报告」查看结果"
+            if is_picks
+            else "组合深度分析完成，完整研报已归档至右侧分析历史"
+        )
+        done_en = (
+            "Today's Picks screen complete — click View Latest Picks"
+            if is_picks
+            else "Portfolio deep analysis complete — archived to Analysis History"
+        )
+        label_zh = done_zh if status == "done" else f"分析结束：{message or status}"
+        label_en = (
+            done_en if status == "done" else f"Analysis ended: {message or status}"
+        )
         self.emit(
             run_key,
             {
@@ -284,16 +327,8 @@ class PortfolioProgressHub:
                 "stage": "done",
                 "status": status,
                 "message": message,
-                "label_zh": (
-                    "组合深度分析完成，完整研报已归档至右侧分析历史"
-                    if status == "done"
-                    else f"分析结束：{message or status}"
-                ),
-                "label_en": (
-                    "Portfolio deep analysis complete — archived to Analysis History"
-                    if status == "done"
-                    else f"Analysis ended: {message or status}"
-                ),
+                "label_zh": label_zh,
+                "label_en": label_en,
                 "detail_zh": message or None,
                 "detail_en": message or None,
             },

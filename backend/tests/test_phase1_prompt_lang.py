@@ -11,7 +11,11 @@ import os
 
 import pytest
 
-from src.agent.portfolio.phase1_research import _phase1_language_directive
+from src.agent.portfolio.phase1_research import (
+    _phase1_language_directive,
+    _resolve_phase1_language,
+)
+from src.core.localization import ANALYSIS_OUTPUT_LANG
 
 
 @pytest.fixture(autouse=True)
@@ -67,17 +71,26 @@ def test_garbage_value_falls_back_to_english() -> None:
     assert "Simplified Chinese" not in out
 
 
+def test_resolve_phase1_language_defaults_to_analysis_output_lang() -> None:
+    assert _resolve_phase1_language(None) == ANALYSIS_OUTPUT_LANG
+    assert _resolve_phase1_language("") == ANALYSIS_OUTPUT_LANG
+    assert _resolve_phase1_language("en") == ANALYSIS_OUTPUT_LANG
+    assert _resolve_phase1_language("en-US") == ANALYSIS_OUTPUT_LANG
+    assert _resolve_phase1_language("zh-CN") == "zh-CN"
+    assert _resolve_phase1_language("zh") == "zh-CN"
+
+
 def test_phase1_passes_language_to_react_agent() -> None:
-    """Regression: phase1_research.py must pass `language=ANALYSIS_OUTPUT_LANG`
-    to `react_agent.ainvoke`. Without it the agent defaults to
-    `DEFAULT_LANGUAGE = "zh-CN"` and appends a "Respond in Simplified Chinese"
-    directive to the user message tail, which overrides Phase 1's own English
-    directive and causes Chinese to leak into the analysis-output base field.
+    """Regression: phase1_research.py must pass an explicit `language=` kwarg
+    resolved via `ANALYSIS_OUTPUT_LANG` to `react_agent.ainvoke`. Without it
+    the agent defaults to `DEFAULT_LANGUAGE = "zh-CN"` and appends a
+    "Respond in Simplified Chinese" directive to the user message tail.
     """
     import ast
     from pathlib import Path
 
     src = Path("src/agent/portfolio/phase1_research.py").read_text(encoding="utf-8")
+    assert "ANALYSIS_OUTPUT_LANG" in src
     tree = ast.parse(src)
 
     found = False
@@ -97,15 +110,14 @@ def test_phase1_passes_language_to_react_agent() -> None:
         kw_names = {kw.arg for kw in node.keywords}
         assert "language" in kw_names, (
             "react_agent.ainvoke() in phase1_research.py must pass "
-            "language=ANALYSIS_OUTPUT_LANG to override the zh-CN default "
+            "an explicit language= kwarg to override the zh-CN default "
             "injected by langgraph_react_agent.ainvoke."
         )
-        # value should be the ANALYSIS_OUTPUT_LANG name reference, not a
-        # string literal — keep the invariant single-sourced.
         lang_kw = next(kw for kw in node.keywords if kw.arg == "language")
-        assert isinstance(lang_kw.value, ast.Name) and (
-            lang_kw.value.id == "ANALYSIS_OUTPUT_LANG"
-        ), "language= must reference ANALYSIS_OUTPUT_LANG, not a hardcoded literal"
+        assert not isinstance(lang_kw.value, ast.Constant), (
+            "language= must not be a hardcoded literal; resolve via "
+            "ANALYSIS_OUTPUT_LANG or _resolve_phase1_language"
+        )
         found = True
 
     assert found, "no react_agent.ainvoke() call found in phase1_research.py"
