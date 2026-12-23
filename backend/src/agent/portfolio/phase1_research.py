@@ -300,11 +300,7 @@ class Phase1ResearchMixin:
                             "symbol": symbol,
                             "stage": "research",
                             "status": "done" if ok else "error",
-                            "label_zh": (
-                                f"[{symbol}] 初筛完成"
-                                if ok
-                                else f"[{symbol}] 初筛失败"
-                            ),
+                            "label_zh": f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败",
                             "label_en": (
                                 f"[{symbol}] Screen completed"
                                 if ok
