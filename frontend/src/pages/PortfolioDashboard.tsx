@@ -1,15 +1,13 @@
 /**
  * Portfolio Dashboard — focused 2-column institutional workspace:
  *   - Main column: KPI strip + Holdings / Watchlist / Transactions tabs +
- *     Portfolio Preferences & v4-deep Holdings Research + collapsible
- *     Advanced Risk & Governance drawer (keeping the core view clean).
+ *     Portfolio Preferences & v4-deep Holdings Research.
  *   - Right sidebar: Portfolio-only Analysis History (strictly isolated from
  *     personal Research Workbench chats).
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient as useReactQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   usePortfolioSummary,
@@ -21,7 +19,6 @@ import { PortfolioSummaryTable } from "../components/portfolio/PortfolioSummaryT
 import { ResizableColumn } from "../components/portfolio/ResizableColumn";
 import { WatchlistPanel } from "../components/portfolio/WatchlistPanel";
 import { RecentTransactions } from "../components/portfolio/RecentTransactions";
-import { DecisionTracker } from "../components/portfolio/DecisionTracker";
 import { SettingsPanel } from "../components/portfolio/SettingsPanel";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { usePortfolioChats } from "../hooks/usePortfolioChats";
@@ -36,7 +33,6 @@ export default function PortfolioDashboard() {
   const { t, i18n } = useTranslation(["portfolio", "common"]);
   const isZh = i18n.language.startsWith("zh");
   const [mainTab, setMainTab] = useState<MainTab>("holdings");
-  const [showAdvancedGovernance, setShowAdvancedGovernance] = useState(false);
 
   // Right sidebar: Portfolio Analysis History state
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -182,33 +178,6 @@ export default function PortfolioDashboard() {
                   }
                 }}
               />
-            </div>
-
-            {/* Collapsible Advanced Risk, Governance & Stage-A Lab Drawer */}
-            <div className="mt-6 rounded-xl border border-slate-200 bg-[#f8fafc]/80">
-              <button
-                type="button"
-                data-testid="toggle-advanced-governance"
-                onClick={() => setShowAdvancedGovernance((prev) => !prev)}
-                className="w-full flex items-center justify-between px-4 py-3 text-left text-xs font-semibold text-slate-600 hover:text-slate-950 transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <ShieldAlert className="h-3.5 w-3.5 text-slate-400" />
-                  {isZh
-                    ? "高级风控策略、模拟盘复核与合规评估（可选展开）"
-                    : "Advanced Risk Policy, Paper Review & Stage-A Assessments (Optional)"}
-                </span>
-                {showAdvancedGovernance ? (
-                  <ChevronDown className="h-4 w-4 text-slate-400" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                )}
-              </button>
-              {showAdvancedGovernance && (
-                <div className="px-4 pb-4 border-t border-slate-200/80">
-                  <DecisionTracker section="all" />
-                </div>
-              )}
             </div>
 
             {/* Footer */}
