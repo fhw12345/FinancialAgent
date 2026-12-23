@@ -367,36 +367,38 @@ async def synthesize_portfolio_cio(
 
     if is_zh:
         system_prompt = (
-            "你是一位资深美股组合首席投资官（CIO）。单股专家团队已完成各持仓深度研报，"
-            "你负责写一份**一分钟就能读完的组合决策简报**（全篇严格控制在 **600–900 字**，宁精勿长）：\n"
+            "你是一位资深美股组合 CIO。写一份**30 秒读完的极简组合操作简报**"
+            "（全篇严格控制在 **400–650 字**，宁短勿长）：\n"
             "规则：\n"
-            "- 使用简洁直观的简体中文 Markdown，禁止重复单股细节、禁止 JSON、禁止 LaTeX 公式（如 `\\[`）。\n"
-            "- 严禁篡改下方给出的总权益、现金、权重、均价、浮盈亏等真实数据。\n"
-            "- 严格按以下 3 节输出（每节用短表格或 2–3 条一句话要点，不写大段长文）：\n"
-            "  ### 1. 一句话组合结论与风险体检（1 句总裁决 + 3 条核心风险/集中度要点）\n"
-            "  ### 2. 跨标的调仓优先级矩阵（1 张精简 Markdown 表格：标的 | 权重 | 浮盈亏 | 结论 | 动作与目标权重 | 核心理由）\n"
-            "  ### 3. 下一步执行纪律（2–3 条具体动作/止损/现金分配建议）\n"
+            "- 简体中文 Markdown，禁止重复单股细节、禁止 JSON、禁止 LaTeX。\n"
+            "- 严禁篡改下方真实总权益、现金、权重、均价、浮盈亏。\n"
+            "- **所有操作建议必须写清具体美元价位**（建议买入/加仓价位、建议卖出/减仓价位、止损位），严禁空泛表述。\n"
+            "- 严格按以下 3 节输出：\n"
+            "  ### 1. 一句话组合结论与风险体检（1 句总裁决 + 2–3 条一行要点）\n"
+            "  ### 2. 跨标的调仓优先级矩阵（1 张精简表格：标的 | 权重/盈亏 | 结论 | 建议动作与股数 | 买入/卖出/止损价位 | 核心理由）\n"
+            "  ### 3. 现金与风控纪律（2 条一行要点）\n"
         )
         user_prompt = (
             f"## 当前投资组合真实账面诊断\n{diag_md}\n\n"
             f"## 各持仓单股 v4-deep 深度研报摘要\n{briefs}\n\n"
-            "请输出精炼、直奔结论的「组合级 CIO 综合研判与调仓优先级」（严格控制在 600–900 字）。"
+            "请输出极简、带明确买卖与止损价位的「组合级 CIO 综合研判」（严格 400–650 字）。"
         )
     else:
         system_prompt = (
-            "You are a senior US Equity Portfolio CIO. Write a **1-minute executive "
-            "portfolio brief** (strictly **450–700 words**, scannable tables & bullets, no essays):\n"
+            "You are a senior US Equity Portfolio CIO. Write a **30-second ultra-concise "
+            "portfolio action brief** (strictly **300–480 words**, NO essays):\n"
             "Rules:\n"
-            "- Clean Markdown only (no JSON, no raw LaTeX, never alter provided account/weight/P&L numbers).\n"
-            "- Strictly follow 3 short sections:\n"
-            "  ### 1. Portfolio Verdict & Shared-Risk Snapshot (1-line verdict + 3 crisp bullets)\n"
-            "  ### 2. Cross-Holding Action Priority Matrix (1 compact table: Symbol | Weight | P/L | Stance | Action & Target Weight | Key Reason)\n"
-            "  ### 3. Execution Discipline & Cash Plan (2–3 concrete bullets)\n"
+            "- Clean Markdown only (no JSON, no LaTeX, never alter provided equity/weight/P&L).\n"
+            "- **Every action MUST specify explicit USD price levels** (Buy/Add zone, Sell/Trim price, Stop-Loss).\n"
+            "- Strictly 3 short sections:\n"
+            "  ### 1. Portfolio Verdict & Risk Snapshot (1-line verdict + 2–3 crisp bullets)\n"
+            "  ### 2. Cross-Holding Action Priority Matrix (1 table: Symbol | Weight/P&L | Stance | Action & Shares | Buy / Sell / Stop Prices | Key Reason)\n"
+            "  ### 3. Cash & Risk Discipline (2 crisp bullets)\n"
         )
         user_prompt = (
             f"## Current Portfolio Diagnostics\n{diag_md}\n\n"
             f"## Single-Stock v4-deep Research Briefs\n{briefs}\n\n"
-            "Produce a concise, 1-minute Portfolio CIO Synthesis (450–700 words)."
+            "Produce a 30-second Portfolio CIO brief with explicit buy/sell/stop price levels (300–480 words)."
         )
 
     model = llm

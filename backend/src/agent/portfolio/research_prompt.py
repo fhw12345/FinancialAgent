@@ -22,10 +22,10 @@ def render_research_prompt(
 `get_company_overview` with symbol="{symbol}" immediately (optionally 1 call to
 `get_news_sentiment`). Do not write an introduction or list your capabilities.
 
-Produce a **compact, scannable 150–250 word screening card** for {symbol} (NO long essays):
-- **Headline Snapshot**: Current price (note extended-hours move if ≥ ±1%), market cap, trailing/forward P/E, 30d momentum/trend.
-- **2 Bull / Catalyst Bullets**: 1 concise sentence each with concrete figures and `[ID]` source tokens.
-- **2 Key Risk Bullets**: 1 concise sentence each with concrete figures and `[ID]` source tokens.
+Produce a **compact, scannable 120–180 word screening card** for {symbol} (NO long essays):
+- **Snapshot**: Current price (note extended-hours move if ≥ ±1%), market cap, trailing/forward P/E, 30d trend.
+- **2 Bull / 2 Risk Bullets**: 1 short sentence each with figures and `[ID]` source tokens.
+- **Reference Price Levels**: Concrete entry/watch buy zone (`$X–$Y`), profit-taking/trim target (`$Z`), and stop-loss reference (`$S`) grounded in the quote/valuation/range.
 - **Screen Verdict**: One line (`值得深度研究` / `继续观察` / `暂不考虑` + 1-sentence reason; factual screening only, not a sized trade order).
 
 Preserve any `[ID]` source tokens from tool outputs verbatim. Do NOT invent missing metrics; state unavailable if a tool returns "unsubstantiated".

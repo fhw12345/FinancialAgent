@@ -567,11 +567,12 @@ def build_deep_workflow(
         lang = normalize_language_code(state.get("language") or DEFAULT_LANGUAGE)
         prompt += f"\n\n{get_brief_language_instruction(lang)}"
         prompt += (
-            "\n\nKeep `report_markdown` concise, scannable, and executive-ready "
-            "(~700-1100 words / ~900-1500 Chinese chars): lead with a 3-line "
-            "TL;DR conclusion & key metrics table, use compact bullet points "
-            "(1-2 sentences each) and short tables instead of long essays, "
-            "and synthesize debate resolutions crisply without repeating raw data."
+            "\n\nKeep `report_markdown` ultra-concise and human-scannable "
+            "(~450-650 English words / ~550-850 Chinese chars): lead with "
+            "Recommendation + Conviction + Risk + explicit Actionable Price "
+            "Levels (Buy/Add zone, Sell/Trim price, Stop-Loss, Bear/Base/Bull "
+            "targets), followed by 3-4 one-line bullets and a compact debate "
+            "resolution table. NO long essays."
         )
         # Default to fast direct Markdown synthesis when verdict_llm is a real
         # routed chat model (not a structured-output-only test double): thinking
@@ -626,17 +627,17 @@ def build_deep_workflow(
             # timeout or response_incomplete.
             prose_prompt = (
                 prompt
-                + "\n\nCRITICAL: Output ONLY the final investment committee brief "
-                "in crisp, easy-to-read Markdown (NO JSON, NO tool calls, NO `<claims-json>`). "
-                "Target 900–1500 Chinese chars (or 700–1100 English words) — keep every section "
-                "tight, punchy, and human-scannable:\n"
-                "1. Top summary lines: `Recommendation: BUY | HOLD | SELL`, "
+                + "\n\nCRITICAL: Output ONLY an ultra-concise, executive-ready Markdown brief "
+                "(NO JSON, NO tool calls, NO `<claims-json>`, NO long paragraphs). "
+                "STRICT length target: **550–850 Chinese chars** (or **450–650 English words**):\n"
+                "1. Top 3 lines: `Recommendation: BUY | HOLD | SELL`, "
                 "`Conviction: HIGH | MEDIUM | LOW`, `Risk Level: HIGH | MODERATE | LOW`, "
-                "plus a 2-sentence core takeaway.\n"
-                "2. Compact key-numbers & target-scenario table (Bear / Base / Bull).\n"
-                "3. 3–5 bullet highlights covering technical, fundamental, catalyst & position sizing.\n"
-                "4. One concise table summarizing how each major debate concern was resolved "
-                "(质疑点 | 核查结论 | 对估值/动作的影响) instead of repeating long paragraphs."
+                "plus 1 sentence core takeaway.\n"
+                "2. **操作价位建议表** (Actionable Price Levels table, MUST give explicit `$` prices "
+                "grounded in technical support/resistance & valuation, NEVER vague wording): "
+                "建议买入/加仓价位 | 建议卖出/减仓价位 | 硬止损位 | 悲观/基准/乐观目标价.\n"
+                "3. **核心依据** (3–4 short 1-sentence bullets: 基本面/估值、技术面、催化、结合当前持仓的操作说明).\n"
+                "4. **多空辩论核查** (1 compact 3-column table, ≤4 rows: 质疑点 | 核查结论 | 对操作影响)."
             )
             prose_text = ""
             for effort_try, wait_sec in ((None, 160), ("medium", 110), ("low", 90)):
