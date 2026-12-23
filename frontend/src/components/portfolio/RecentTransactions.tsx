@@ -100,37 +100,43 @@ export function RecentTransactions() {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 mt-6">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-lg font-semibold text-gray-900">
-          {bi("Recent Transactions", "近期交易记录")}
-          <span className="ml-2 text-xs font-normal text-gray-500">
-            {bi("(your manual buy/sell records)", "（您的手动买卖成交记录）")}
-          </span>
-        </h2>
+    <div className="card-surface overflow-hidden">
+      <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex items-center justify-between">
+        <div>
+          <div className="card-eyebrow">EXECUTION LOG</div>
+          <h2 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
+            {bi("Recent Transactions", "近期交易记录")}
+            <span className="ml-2 text-xs font-normal text-slate-400">
+              {bi("(manual buy/sell records)", "（您的手动买卖成交记录）")}
+            </span>
+          </h2>
+        </div>
       </div>
 
+      <div className="p-6">
       {isLoading && (
-        <div className="text-sm text-gray-500">{bi("Loading…", "加载中…")}</div>
+        <div className="text-sm text-slate-400">{bi("Loading…", "加载中…")}</div>
       )}
       {error && (
-        <div className="text-sm text-red-600">
+        <div className="text-sm text-rose-600">
           {bi("Failed to load:", "加载失败：")} {error.message}
         </div>
       )}
 
       {!isLoading && txs.length === 0 && (
-        <div className="text-center text-gray-500 py-6">
-          <p>{bi("No transactions yet.", "暂无交易记录。")}</p>
-          <p className="text-sm mt-1">
+        <div className="text-center text-slate-500 py-8 card-inset">
+          <p className="font-medium text-slate-700">
+            {bi("No transactions yet.", "暂无交易记录。")}
+          </p>
+          <p className="text-xs text-slate-400 mt-1.5">
             {isZh ? (
               <>
-                在持仓卡片点击 <span className="font-medium">记录交易</span>{" "}
+                在持仓卡片点击 <span className="font-semibold text-slate-600">记录交易</span>{" "}
                 登记买入或卖出。
               </>
             ) : (
               <>
-                Click <span className="font-medium">Add Transaction</span> on
+                Click <span className="font-semibold text-slate-600">Add Transaction</span> on
                 the Portfolio Holdings card to record a buy or sell.
               </>
             )}
@@ -217,10 +223,11 @@ export function RecentTransactions() {
       />
 
       {(updateMut.error || deleteMut.error) && (
-        <div className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           {(updateMut.error || deleteMut.error)?.message}
         </div>
       )}
+      </div>
     </div>
   );
 }

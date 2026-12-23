@@ -55,24 +55,29 @@ export function PortfolioSummaryCard({
         : "text-gray-600";
 
   return (
-    <div className="bg-white p-6 rounded-lg shadow">
-      <h2 className="text-xl font-semibold text-gray-900 mb-4">
+    <div className="card-surface p-6">
+      <div className="card-eyebrow">OVERVIEW</div>
+      <h2 className="mt-0.5 text-lg font-bold tracking-tight text-slate-950 mb-4">
         {t('portfolio:summary.title')}
       </h2>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {/* Holdings Count */}
-        <div>
-          <p className="text-sm text-gray-500 mb-1">{t('portfolio:summaryCard.holdings')}</p>
-          <p className="text-2xl font-bold text-gray-900">
+        <div className="card-inset px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+            {t('portfolio:summaryCard.holdings')}
+          </p>
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-950">
             {summary.holdings_count}
           </p>
         </div>
 
         {/* Total Cost Basis */}
-        <div>
-          <p className="text-sm text-gray-500 mb-1">{t('portfolio:summaryCard.costBasis')}</p>
-          <p className="text-2xl font-bold text-gray-900">
+        <div className="card-inset px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+            {t('portfolio:summaryCard.costBasis')}
+          </p>
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-950">
             {summary.total_cost_basis !== null
               ? `$${summary.total_cost_basis.toFixed(2)}`
               : "N/A"}
@@ -80,9 +85,11 @@ export function PortfolioSummaryCard({
         </div>
 
         {/* Total Market Value */}
-        <div>
-          <p className="text-sm text-gray-500 mb-1">{t('portfolio:summaryCard.marketValue')}</p>
-          <p className="text-2xl font-bold text-gray-900">
+        <div className="card-inset px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+            {t('portfolio:summaryCard.marketValue')}
+          </p>
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-950">
             {summary.total_market_value !== null
               ? `$${summary.total_market_value.toFixed(2)}`
               : "N/A"}
@@ -90,16 +97,16 @@ export function PortfolioSummaryCard({
         </div>
 
         {/* Total Unrealized Gain/Loss */}
-        <div>
-          <p className="text-sm text-gray-500 mb-1 flex items-center gap-1">
+        <div className="card-inset px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1">
             {t('portfolio:summary.totalGain')}
-            <span className="text-gray-400 text-xs" title="Unrealized profit/loss across all holdings">
+            <span className="text-slate-400 text-xs" title="Unrealized profit/loss across all holdings">
               ⓘ
             </span>
           </p>
-          <p className={`text-2xl font-bold ${colorClass}`}>
+          <p className={`text-2xl font-bold font-mono tabular-nums ${colorClass}`}>
             {summary.total_unrealized_pl === null ? (
-              <span className="text-gray-400 text-base">{t('portfolio:summaryCard.calculating')}</span>
+              <span className="text-slate-400 text-base">{t('portfolio:summaryCard.calculating')}</span>
             ) : (
               formatPL(summary.total_unrealized_pl, summary.total_unrealized_pl_pct)
             )}
@@ -108,9 +115,9 @@ export function PortfolioSummaryCard({
       </div>
 
       {/* Auto-refresh indicator */}
-      <div className="mt-4 pt-4 border-t border-gray-200">
-        <p className="text-xs text-gray-400 flex items-center">
-          <span className="inline-block w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></span>
+      <div className="mt-4 pt-3.5 border-t border-slate-100">
+        <p className="text-xs text-slate-400 flex items-center">
+          <span className="inline-block w-2 h-2 bg-emerald-500 rounded-full mr-2 animate-pulse"></span>
           {t('portfolio:footer.priceUpdates')}
         </p>
       </div>

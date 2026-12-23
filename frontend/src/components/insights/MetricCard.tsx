@@ -61,10 +61,10 @@ export function MetricCard({
 
   return (
     <div
-      className={`bg-white/60 border rounded-xl overflow-hidden transition-all duration-300 ${
+      className={`card-surface overflow-hidden ${
         isExpanded
-          ? "border-blue-200 shadow-lg shadow-blue-100/50"
-          : "border-gray-200/50 hover:shadow-md hover:border-gray-300/50"
+          ? "border-slate-300/90 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.12)]"
+          : "card-surface-interactive"
       }`}
     >
       {/* Header - always visible */}
@@ -72,13 +72,13 @@ export function MetricCard({
         onClick={onToggle}
         aria-expanded={isExpanded}
         aria-controls={`metric-content-${metric.id}`}
-        className="w-full p-4 flex items-center justify-between text-left hover:bg-gray-50/50 transition-colors group focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+        className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50/60 transition-colors group focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:ring-inset"
       >
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex items-center gap-2.5 mb-1.5">
             <h4
               id={`metric-header-${metric.id}`}
-              className="font-semibold text-gray-900 group-hover:text-blue-600 transition-colors"
+              className="text-sm font-bold tracking-tight text-slate-950 transition-colors"
             >
               {t(`insights:metric_names.${metric.id}`, {
                 defaultValue: metric.name,
@@ -95,7 +95,7 @@ export function MetricCard({
           <div
             className={`transition-transform duration-300 ${isExpanded ? "rotate-90" : ""}`}
           >
-            <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-500 transition-colors" />
+            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-slate-900 transition-colors" />
           </div>
         </div>
       </button>

@@ -41,9 +41,7 @@ def _universe_lookup() -> dict[str, tuple[str, str]]:
 
 
 def _strip_noise(text: str) -> str:
-    cleaned = re.sub(
-        r"<claims-json>[\s\S]*?</claims-json>", "", text, flags=re.IGNORECASE
-    )
+    cleaned = re.sub(r"<claims-json>[\s\S]*?</claims-json>", "", text, flags=re.I)
     cleaned = re.sub(r"\s*\[`?ev_[0-9a-f]{12,}`?\]", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*`ev_[0-9a-f]{12,}`", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
@@ -130,10 +128,10 @@ def _normalize_card_body(body: str, symbol: str) -> str:
         # Drop free-form headings like "### NEE 快速行业初筛卡",
         # "### 快速行业筛选卡：D", "**XOM — Fast Sector Screen Card**"
         plain = re.sub(r"[#*`]+", "", first).strip()
-        if (
-            first.startswith("#")
-            or (first.startswith("**") and first.endswith("**"))
-        ) and (
+        is_heading = first.startswith("#") or (
+            first.startswith("**") and first.endswith("**")
+        )
+        if is_heading and (
             symbol.upper() in plain.upper()
             or "初筛" in plain
             or "筛选" in plain
@@ -198,9 +196,7 @@ def format_picks_report(
         )
         stop_loss = _extract_after_label(
             raw,
-            (
-                r"(?:止损(?:参考|价位)?|stop-loss(?: reference)?)[^$\n]{0,25}",
-            ),
+            (r"(?:止损(?:参考|价位)?|stop-loss(?: reference)?)[^$\n]{0,25}",),
         )
         verdict, rank, one_liner = _extract_verdict(raw, is_zh=is_zh)
         clean_body = _normalize_card_body(raw, sym)
@@ -250,9 +246,8 @@ def format_picks_report(
                 f"---\n\n#### {idx}. {row.symbol} — {row.company_name}"
                 f"{ind_tag}（{row.verdict}）\n\n{row.clean_body}"
             )
-        out.append(
-            "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
-        )
+        footer_zh = "---\n_🤖 AI 投研参考 · 不构成投资建议，交易前请独立核验关键数据。_"
+        out.append(footer_zh)
         return "\n\n".join(out)
 
     table_lines = [
@@ -280,7 +275,9 @@ def format_picks_report(
             f"---\n\n#### {idx}. {row.symbol} — {row.company_name}"
             f"{ind_tag} ({row.verdict})\n\n{row.clean_body}"
         )
-    out.append(
-        "---\n_🤖 AI-generated · Not investment advice. Verify all data before trading._"
+    footer_en = (
+        "---\n"
+        "_🤖 AI-generated · Not investment advice. Verify all data before trading._"
     )
+    out.append(footer_en)
     return "\n\n".join(out)

@@ -95,18 +95,18 @@ export function ChatListItem({
         }
       }}
       className={`
-        w-full px-3 py-2.5 rounded-lg text-left transition-all duration-150
+        w-full px-3.5 py-3 rounded-xl text-left transition-all duration-150
         group relative cursor-pointer border
         ${
           isActive
-            ? "bg-white border-slate-300 shadow-xs"
-            : "bg-transparent border-transparent hover:bg-white/80 hover:border-slate-200/80"
+            ? "bg-white border-slate-300/90 shadow-[0_4px_14px_-6px_rgba(15,23,42,0.12)]"
+            : "bg-white/55 border-slate-200/60 hover:bg-white hover:border-slate-300/80 hover:shadow-[0_4px_12px_-6px_rgba(15,23,42,0.08)]"
         }
       `}
     >
       {/* Active indicator */}
       {isActive && (
-        <div className="absolute left-0 top-2 bottom-2 w-[3px] bg-slate-900 rounded-r-full" />
+        <div className="absolute left-0 top-2.5 bottom-2.5 w-[3px] bg-slate-950 rounded-r-full" />
       )}
 
       <div className="flex items-start gap-2.5">

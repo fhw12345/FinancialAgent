@@ -102,12 +102,12 @@ function HoldingsSymbolCard({
   return (
     <div
       data-testid={`symbol-progress-card-${row.symbol}`}
-      className={`rounded-lg border px-3 py-2.5 transition-colors ${
+      className={`rounded-xl border px-3.5 py-3 transition-all ${
         verdictDone
-          ? "border-emerald-200/80 bg-emerald-50/20"
+          ? "border-emerald-200/80 bg-gradient-to-b from-emerald-50/40 to-white shadow-[0_1px_2px_rgba(16,185,129,0.06)]"
           : anyError
-            ? "border-rose-200 bg-rose-50/20"
-            : "border-slate-200/90 bg-white"
+            ? "border-rose-200/80 bg-rose-50/25"
+            : "border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -328,7 +328,7 @@ export function PortfolioProgressPanel({
       data-testid={
         mode === "picks" ? "picks-progress-stream" : "holdings-progress-stream"
       }
-      className="mt-3 rounded-xl border border-slate-200/90 bg-white shadow-xs overflow-hidden"
+      className="mt-4 rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] overflow-hidden"
     >
       {/* Top thin progress bar */}
       <div className="h-1 w-full bg-slate-100 overflow-hidden">

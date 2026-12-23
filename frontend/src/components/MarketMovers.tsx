@@ -99,44 +99,48 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
     const volume = parseNumericString(mover.volume);
 
     const isPositive = changeAmount >= 0;
-    const colorClass = isPositive ? "text-green-600" : "text-red-600";
-    const bgClass = isPositive ? "bg-green-50" : "bg-red-50";
+    const colorClass = isPositive ? "text-emerald-700" : "text-rose-700";
+    const bgClass = isPositive
+      ? "bg-emerald-50/90 border border-emerald-200/70"
+      : "bg-rose-50/90 border border-rose-200/70";
 
     return (
       <div
         key={`${mover.ticker}-${index}`}
-        className="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg transition-colors"
+        className="flex items-center justify-between px-3 py-2.5 hover:bg-slate-50/90 rounded-xl transition-colors"
       >
         <div className="flex items-center gap-3 flex-1 min-w-0">
           {/* Rank */}
-          <span className="text-xs font-medium text-gray-500 w-6">
+          <span className="text-[11px] font-mono font-semibold text-slate-400 w-6">
             #{index + 1}
           </span>
 
           {/* Ticker */}
           <button
             onClick={() => handleTickerClick(mover.ticker)}
-            className="font-semibold text-gray-900"
+            className="inline-flex items-center rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-mono font-bold tracking-wide text-white hover:bg-slate-700 transition-colors"
           >
             {mover.ticker}
           </button>
 
           {/* Price */}
-          <span className="text-sm text-gray-700">${price.toFixed(2)}</span>
+          <span className="text-sm font-mono font-semibold tabular-nums text-slate-800">
+            ${price.toFixed(2)}
+          </span>
         </div>
 
         {/* Change */}
         <div className="flex items-center gap-2">
           {activeTab !== "active" && (
             <div
-              className={`flex items-center gap-1 ${bgClass} px-2 py-1 rounded`}
+              className={`flex items-center gap-1 ${bgClass} px-2 py-0.5 rounded-lg`}
             >
               {isPositive ? (
                 <TrendingUp className={`h-3 w-3 ${colorClass}`} />
               ) : (
                 <TrendingDown className={`h-3 w-3 ${colorClass}`} />
               )}
-              <span className={`text-xs font-medium ${colorClass}`}>
+              <span className={`text-xs font-mono font-semibold tabular-nums ${colorClass}`}>
                 {changePercent}
               </span>
             </div>
@@ -144,8 +148,8 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
 
           {/* Volume for active tab */}
           {activeTab === "active" && (
-            <div className="bg-blue-50 px-2 py-1 rounded">
-              <span className="text-xs font-medium text-blue-700">
+            <div className="bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-lg">
+              <span className="text-xs font-mono font-semibold text-slate-700">
                 {formatLargeNumber(volume)}
               </span>
             </div>
@@ -169,17 +173,19 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
   }) => (
     <button
       onClick={() => setActiveTab(tab)}
-      className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs transition-all whitespace-nowrap ${
         activeTab === tab
-          ? "bg-blue-100 text-blue-700"
-          : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+          ? "bg-slate-950 text-white shadow-xs"
+          : "bg-transparent text-slate-600 hover:bg-white hover:text-slate-950"
       }`}
     >
       {icon}
       <span>{label}</span>
       <span
-        className={`px-1.5 py-0.5 rounded text-xs ${
-          activeTab === tab ? "bg-blue-200" : "bg-gray-200"
+        className={`px-1.5 py-0.5 rounded-md font-mono text-[10.5px] ${
+          activeTab === tab
+            ? "bg-white/15 text-slate-100"
+            : "bg-slate-200/70 text-slate-600"
         }`}
       >
         {count}
@@ -202,26 +208,29 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
   };
 
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg ${className}`}>
+    <div className={`card-surface overflow-hidden ${className}`}>
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-        <h3 className="text-lg font-semibold text-gray-900">
-          {t("market:movers.title")}
-        </h3>
+      <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70">
+        <div>
+          <div className="card-eyebrow">US EQUITIES TAPE</div>
+          <h3 className="mt-0.5 text-sm font-bold tracking-tight text-slate-950">
+            {t("market:movers.title")}
+          </h3>
+        </div>
         <button
           onClick={handleRefresh}
           disabled={loading}
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="p-2 text-slate-500 hover:text-slate-950 hover:bg-slate-100 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label={t("market:movers.refreshAriaLabel")}
         >
           <RefreshCw
-            className={`h-4 w-4 text-gray-600 ${loading ? "animate-spin" : ""}`}
+            className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
           />
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 px-4 py-3 bg-gray-50 border-b border-gray-200 overflow-x-auto">
+      <div className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-50/60 border-b border-slate-200/70 overflow-x-auto">
         <TabButton
           tab="gainers"
           label={t("market:movers.topGainers")}

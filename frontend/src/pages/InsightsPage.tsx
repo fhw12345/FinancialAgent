@@ -206,27 +206,28 @@ function CategoryListCard({
   return (
     <button
       onClick={onClick}
-      className="w-full bg-white border border-slate-200 rounded-xl p-5 text-left hover:border-slate-400 hover:shadow-sm transition-all duration-150 group"
+      className="card-surface card-surface-interactive w-full p-5 text-left group"
     >
       <div className="flex items-start gap-4">
-        <div className="text-3xl p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl group-hover:bg-slate-100 transition-colors">
-          {icon}
+        <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center text-2xl bg-slate-50 border border-slate-200/80 rounded-2xl group-hover:bg-slate-950 group-hover:border-slate-950 group-hover:scale-[1.03] transition-all duration-200">
+          <span>{icon}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-base font-bold text-slate-950 group-hover:text-slate-900 transition-colors">
+          <div className="card-eyebrow">SECTOR REGIME</div>
+          <h3 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
             {name}
           </h3>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 line-clamp-2">
+          <p className="text-xs sm:text-sm leading-relaxed text-slate-500 mt-1 line-clamp-2">
             {description}
           </p>
-          <div className="mt-3 flex items-center gap-1.5 text-xs font-mono text-slate-400">
-            <TrendingUp className="w-3.5 h-3.5" />
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-100/80 border border-slate-200/70 px-2.5 py-0.5 text-[11px] font-mono font-medium text-slate-600">
+            <TrendingUp className="w-3 h-3 text-slate-500" />
             <span>
               {metricCount} {t("insights:category.metrics").toLowerCase()}
             </span>
           </div>
         </div>
-        <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-slate-900 group-hover:translate-x-0.5 transition-all flex-shrink-0 mt-2" />
+        <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-slate-950 group-hover:translate-x-0.5 transition-all flex-shrink-0 mt-2" />
       </div>
     </button>
   );
@@ -277,9 +278,9 @@ function PicksReportModal({
         className="fixed inset-0 w-full h-full cursor-default"
         tabIndex={-1}
       />
-      <div className="relative z-10 bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">
+      <div className="relative z-10 bg-white rounded-2xl border border-slate-200/80 shadow-[0_24px_70px_-16px_rgba(15,23,42,0.3)] max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-b from-slate-50/90 to-white border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-lg font-bold tracking-tight text-slate-950">
             {chatDetail?.chat?.title ||
               (isZh ? "今日精选初筛报告" : "Today's Sector Picks Report")}
           </h2>

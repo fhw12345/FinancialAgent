@@ -60,29 +60,30 @@ export default function PortfolioDashboard() {
   const error = summaryError;
 
   return (
-    <div className="bg-[#f3f5f8]" data-testid="portfolio-dashboard">
+    <div className="bg-[#f4f6fa]" data-testid="portfolio-dashboard">
       <div className="flex h-[calc(100vh-6.75rem)]">
-        {/* Main Content Area — Clean focused portfolio workspace */}
-        <div className="flex-1 overflow-y-auto bg-white">
-          <div className="max-w-5xl mx-auto px-5 py-5">
+        {/* Main Content Area — Institutional private-wealth workspace */}
+        <div className="flex-1 overflow-y-auto bg-[#f4f6fa]">
+          <div className="max-w-5xl mx-auto px-5 sm:px-6 py-6">
             {error && (
-              <div className="mb-5 p-4 bg-rose-50 border border-rose-200 rounded-xl">
+              <div className="mb-5 p-4 bg-rose-50/90 border border-rose-200/80 rounded-2xl">
                 <p className="text-sm text-rose-700">
                   {error.message || t("portfolio:errors.loadFailed")}
                 </p>
               </div>
             )}
 
-            {/* Institutional Portfolio KPI Strip */}
-            <div className="mb-5 rounded-xl border border-slate-200 bg-[#f8fafc] p-5">
-              <div className="flex flex-wrap items-end justify-between gap-4">
+            {/* Institutional Portfolio Hero Card */}
+            <div className="card-hero mb-6 p-6 text-white relative overflow-hidden">
+              <div className="flex flex-wrap items-start justify-between gap-5">
                 <div>
-                  <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-                    PORTFOLIO VALUE · USD
+                  <div className="inline-flex items-center gap-2 text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-slate-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+                    PORTFOLIO NET EQUITY · USD
                   </div>
-                  <div className="mt-1 text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight text-slate-950">
+                  <div className="mt-2 text-3xl sm:text-[40px] leading-none font-extrabold font-mono tabular-nums tracking-tight text-white">
                     {isLoading ? (
-                      <div className="h-10 w-48 bg-slate-200 animate-pulse rounded" />
+                      <div className="h-10 w-48 bg-white/10 animate-pulse rounded-lg" />
                     ) : (
                       `$${currentValue.toLocaleString("en-US", {
                         minimumFractionDigits: 2,
@@ -93,59 +94,78 @@ export default function PortfolioDashboard() {
                 </div>
 
                 {!isLoading && totalPL !== null && (
-                  <div className="text-left sm:text-right">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                      {isZh ? "未实现盈亏" : "UNREALIZED P/L"}
+                  <div className="flex flex-wrap items-center gap-2.5 sm:text-right">
+                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 backdrop-blur-xs">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400">
+                        {isZh ? "持仓成本" : "COST BASIS"}
+                      </div>
+                      <div className="mt-0.5 text-sm font-mono font-semibold tabular-nums text-slate-100">
+                        $
+                        {(summary?.total_cost_basis ?? 0).toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </div>
                     </div>
-                    <div
-                      className={`mt-1 inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-mono font-bold tabular-nums ${
-                        plColor === "green"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                          : plColor === "red"
-                            ? "bg-rose-50 text-rose-700 border border-rose-200/80"
-                            : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {formatPL(totalPL, totalPLPct)}
+                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 backdrop-blur-xs">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400">
+                        {isZh ? "未实现盈亏" : "UNREALIZED P/L"}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-sm font-mono font-bold tabular-nums ${
+                          plColor === "green"
+                            ? "text-emerald-300"
+                            : plColor === "red"
+                              ? "text-rose-300"
+                              : "text-slate-300"
+                        }`}
+                      >
+                        {formatPL(totalPL, totalPLPct)}
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Clean 3-tab switcher: Holdings / Watchlist / Transactions */}
-              <div
-                className="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
-                role="tablist"
-                aria-label={isZh ? "持仓视图切换" : "Portfolio views"}
-              >
-                {(
-                  [
+              {/* Clean 3-tab segmented switcher inside Hero footer */}
+              <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1"
+                  role="tablist"
+                  aria-label={isZh ? "持仓视图切换" : "Portfolio views"}
+                >
+                  {(
                     [
-                      "holdings",
-                      isZh
-                        ? `我的持仓${holdings ? ` (${holdings.length})` : ""}`
-                        : `Holdings${holdings ? ` (${holdings.length})` : ""}`,
-                    ],
-                    ["watchlist", isZh ? "自选观察" : "Watchlist"],
-                    ["transactions", isZh ? "交易记录" : "Transactions"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={mainTab === id}
-                    data-testid={`portfolio-main-tab-${id}`}
-                    onClick={() => setMainTab(id)}
-                    className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      mainTab === id
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-950 hover:bg-slate-100"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                      [
+                        "holdings",
+                        isZh
+                          ? `我的持仓${holdings ? ` (${holdings.length})` : ""}`
+                          : `Holdings${holdings ? ` (${holdings.length})` : ""}`,
+                      ],
+                      ["watchlist", isZh ? "自选观察" : "Watchlist"],
+                      ["transactions", isZh ? "交易记录" : "Transactions"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={mainTab === id}
+                      data-testid={`portfolio-main-tab-${id}`}
+                      onClick={() => setMainTab(id)}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                        mainTab === id
+                          ? "bg-white text-slate-950 shadow-sm"
+                          : "text-slate-300 hover:text-white hover:bg-white/10"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {holdings ? `${holdings.length} ${isZh ? "只持仓标的" : "positions"}` : ""}
+                </span>
               </div>
             </div>
 
@@ -287,9 +307,9 @@ function ChatMessagesModal({
         className="fixed inset-0 w-full h-full cursor-default"
         tabIndex={-1}
       />
-      <div className="relative z-10 bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-gray-900">
+      <div className="relative z-10 bg-white rounded-2xl border border-slate-200/80 shadow-[0_24px_70px_-16px_rgba(15,23,42,0.3)] max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-b from-slate-50/90 to-white border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-lg font-bold tracking-tight text-slate-950">
             {chatDetail?.chat?.title || t("portfolio:modal.analysisMessages")}
           </h2>
           <button

@@ -76,32 +76,36 @@ export function SettingsPanel({ onSaved }: Props) {
   };
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-900">
-          {isZh ? "组合资金与风控设置" : "Portfolio Settings"}
-          <span className="ml-2 text-xs font-normal text-gray-500">
-            {isZh ? "（运行 AI 分析前必填）" : "(required for analysis)"}
-          </span>
-        </h3>
+    <div className="card-surface overflow-hidden">
+      <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="card-eyebrow">RISK MANDATE</div>
+          <h3 className="mt-0.5 text-sm font-bold tracking-tight text-slate-950">
+            {isZh ? "组合资金与风控设置" : "Portfolio Settings"}
+            <span className="ml-2 text-xs font-normal text-slate-400">
+              {isZh ? "（运行 AI 分析前必填）" : "(required for analysis)"}
+            </span>
+          </h3>
+        </div>
         {data && !mut.isPending && (
-          <span className="inline-flex items-center gap-1 text-xs text-green-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
             <CheckCircle className="h-3 w-3" />
             {isZh ? "已保存" : "Saved"}
           </span>
         )}
       </div>
 
+      <div className="px-6 py-4">
       {isLoading ? (
-        <div className="text-sm text-gray-500">
+        <div className="text-sm text-slate-400">
           {isZh ? "加载中…" : "Loading…"}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div>
             <label
               htmlFor="portfolio-cash"
-              className="block text-xs font-medium text-gray-700 mb-1"
+              className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5"
             >
               {isZh ? "可用现金 ($)" : "Declared Account Cash ($)"}
             </label>
@@ -113,10 +117,10 @@ export function SettingsPanel({ onSaved }: Props) {
               placeholder="10000"
               value={cash}
               onChange={(e) => setCash(e.target.value)}
-              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/40 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:bg-white focus:border-slate-900 focus:outline-none transition-colors"
             />
             {touched && !cashValid && (
-              <p className="mt-1 text-xs text-red-600">
+              <p className="mt-1 text-xs text-rose-600">
                 {isZh ? "请输入非负数字" : "Enter a non-negative number"}
               </p>
             )}
@@ -125,7 +129,7 @@ export function SettingsPanel({ onSaved }: Props) {
           <div>
             <label
               htmlFor="portfolio-risk"
-              className="block text-xs font-medium text-gray-700 mb-1"
+              className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5"
             >
               {isZh ? "风险偏好" : "Risk Tolerance"}
             </label>
@@ -135,7 +139,7 @@ export function SettingsPanel({ onSaved }: Props) {
               onChange={(e) =>
                 setRisk(e.target.value as PortfolioSettings["risk_tolerance"])
               }
-              className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/40 px-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-slate-900 focus:outline-none transition-colors"
             >
               <option value="">{isZh ? "— 请选择 —" : "— select —"}</option>
               <option value="conservative">
@@ -149,15 +153,18 @@ export function SettingsPanel({ onSaved }: Props) {
               </option>
             </select>
             {touched && !riskValid && (
-              <p className="mt-1 text-xs text-red-600">
+              <p className="mt-1 text-xs text-rose-600">
                 {isZh ? "请选择一项" : "Pick one"}
               </p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {isZh ? `单票仓位上限提示：${maxPos}%` : `Legacy Model Size Hint: ${maxPos}%`}
+            <label className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
+              <span>{isZh ? "单票仓位上限" : "Max Position Cap"}</span>
+              <span className="font-mono text-slate-900 bg-slate-100 rounded-md px-1.5 py-0.5">
+                {maxPos}%
+              </span>
             </label>
             <input
               type="range"
@@ -166,7 +173,7 @@ export function SettingsPanel({ onSaved }: Props) {
               step="1"
               value={maxPos}
               onChange={(e) => setMaxPos(Number(e.target.value))}
-              className="w-full accent-blue-600"
+              className="w-full accent-slate-900 my-1.5"
             />
           </div>
 
@@ -174,9 +181,9 @@ export function SettingsPanel({ onSaved }: Props) {
             <button
               onClick={handleSave}
               disabled={mut.isPending || (touched && !allValid)}
-              className="inline-flex items-center justify-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300 shadow-xs transition-all"
             >
-              <Save className="h-4 w-4" />
+              <Save className="h-3.5 w-3.5" />
               {mut.isPending
                 ? isZh
                   ? "保存中…"
@@ -186,7 +193,7 @@ export function SettingsPanel({ onSaved }: Props) {
                   : "Save Settings"}
             </button>
             {mut.error && (
-              <p className="mt-1 text-xs text-red-600 inline-flex items-center gap-1">
+              <p className="mt-1 text-xs text-rose-600 inline-flex items-center gap-1">
                 <AlertCircle className="h-3 w-3" />
                 {mut.error.message}
               </p>
@@ -194,6 +201,7 @@ export function SettingsPanel({ onSaved }: Props) {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
