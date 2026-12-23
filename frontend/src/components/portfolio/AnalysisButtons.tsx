@@ -58,7 +58,7 @@ async function trigger(
   const url = `/api/admin/portfolio/trigger-analysis?flow=${flow}`;
   const body =
     flow === "picks"
-      ? { sectors: sectors || [] }
+      ? { sectors: sectors || [], ...(language ? { language } : {}) }
       : language
         ? { language }
         : {};
@@ -129,7 +129,9 @@ export function AnalysisButtons({
 
   const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
 
-  // Per-button polling status
+  // Per-button polling status — keep polling lightly (10s) even when idle so a
+  // run started externally or in another browser tab automatically surfaces its
+  // live progress panel without requiring a manual page reload.
   const holdingsStatusQ = useQuery({
     queryKey: ["analysis-status", "holdings"],
     queryFn: () => fetchStatus("holdings"),
@@ -137,9 +139,9 @@ export function AnalysisButtons({
       const d = q.state.data as AnalysisRun | null;
       return d && (d.status === "pending" || d.status === "running")
         ? 3000
-        : false;
+        : 10000;
     },
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
   const picksStatusQ = useQuery({
     queryKey: ["analysis-status", "picks"],
@@ -148,9 +150,9 @@ export function AnalysisButtons({
       const d = q.state.data as AnalysisRun | null;
       return d && (d.status === "pending" || d.status === "running")
         ? 3000
-        : false;
+        : 10000;
     },
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 
   const triggerHoldings = useMutation({
@@ -160,7 +162,7 @@ export function AnalysisButtons({
     },
   });
   const triggerPicks = useMutation({
-    mutationFn: () => trigger("picks", selectedSectors),
+    mutationFn: () => trigger("picks", selectedSectors, isZh ? "zh-CN" : "en"),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["analysis-status", "picks"] });
     },
@@ -185,24 +187,39 @@ export function AnalysisButtons({
     picksStatusQ.data?.status === "pending" ||
     triggerPicks.isPending;
 
-  // Live SSE step stream for holdings v4-deep analysis + snapshot replay on reload
+  // Live SSE step stream for holdings & picks + snapshot replay on reload
   const [holdingsSteps, setHoldingsSteps] = useState<ProgressStep[]>([]);
+  const [picksSteps, setPicksSteps] = useState<ProgressStep[]>([]);
   useEffect(() => {
     let cancelled = false;
-    apiClient
-      .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/holdings")
-      .then(({ data }) => {
-        if (!cancelled && Array.isArray(data?.events) && data.events.length > 0) {
-          setHoldingsSteps(data.events);
-        }
-      })
-      .catch(() => {
-        // Non-fatal: snapshot replay is best-effort
-      });
+    if (mode !== "picks") {
+      apiClient
+        .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/holdings")
+        .then(({ data }) => {
+          if (!cancelled && Array.isArray(data?.events) && data.events.length > 0) {
+            setHoldingsSteps(data.events);
+          }
+        })
+        .catch(() => {
+          // Non-fatal: snapshot replay is best-effort
+        });
+    }
+    if (mode !== "holdings") {
+      apiClient
+        .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/picks")
+        .then(({ data }) => {
+          if (!cancelled && Array.isArray(data?.events) && data.events.length > 0) {
+            setPicksSteps(data.events);
+          }
+        })
+        .catch(() => {
+          // Non-fatal: snapshot replay is best-effort
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [mode]);
 
   // Poll progress snapshot every 2.5s while running as a rock-solid fallback
   // alongside SSE so live steps NEVER freeze even if EventSource drops/buffers.
@@ -222,12 +239,74 @@ export function AnalysisButtons({
           // Ignore transient poll errors
         });
     };
+    pull();
     const timer = window.setInterval(pull, 2500);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
   }, [holdingsRunning]);
+
+  useEffect(() => {
+    if (!picksRunning) return;
+    let cancelled = false;
+    const pull = () => {
+      apiClient
+        .get<{ events?: ProgressStep[] }>("/api/admin/portfolio/progress/picks")
+        .then(({ data }) => {
+          const evs = data?.events;
+          if (!cancelled && Array.isArray(evs) && evs.length > 0) {
+            setPicksSteps((prev) => (evs.length >= prev.length ? evs : prev));
+          }
+        })
+        .catch(() => {
+          // Ignore transient poll errors
+        });
+    };
+    pull();
+    const timer = window.setInterval(pull, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [picksRunning]);
+
+  useEffect(() => {
+    if (!picksRunning || typeof EventSource === "undefined") return;
+    const url = `${API_BASE_URL}/api/admin/portfolio/stream/picks`;
+    const es = new EventSource(url);
+    es.onmessage = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.data) as ProgressStep;
+        setPicksSteps((prev) => {
+          const key = `${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
+          if (
+            prev.some(
+              (p) =>
+                `${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
+                key,
+            )
+          ) {
+            return prev;
+          }
+          return [...prev.slice(-199), parsed];
+        });
+        if (parsed.type === "portfolio_done") {
+          es.close();
+          qc.invalidateQueries({ queryKey: ["analysis-status", "picks"] });
+          qc.invalidateQueries({ queryKey: ["portfolio-chats"] });
+        }
+      } catch {
+        // Ignore malformed SSE keepalives
+      }
+    };
+    es.onerror = () => {
+      // EventSource auto-reconnects; snapshot polling above keeps steps updating
+    };
+    return () => {
+      es.close();
+    };
+  }, [picksRunning, qc]);
 
   useEffect(() => {
     if (!holdingsRunning || typeof EventSource === "undefined") return;
@@ -415,11 +494,16 @@ export function AnalysisButtons({
             </div>
           )}
 
+          <div className="flex flex-wrap items-center gap-2">
           <button
+            data-testid="trigger-picks"
             disabled={
               !settingsReady || picksRunning || selectedSectors.length === 0
             }
-            onClick={() => triggerPicks.mutate()}
+            onClick={() => {
+              setPicksSteps([]);
+              triggerPicks.mutate();
+            }}
             title={
               !settingsReady
                 ? disabledTip
@@ -429,7 +513,7 @@ export function AnalysisButtons({
                     : "Pick at least one sector."
                   : ""
             }
-            className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
+            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300 transition-colors"
           >
             {picksRunning
               ? isZh
@@ -439,6 +523,18 @@ export function AnalysisButtons({
                 ? `今日精选${selectedSectors.length ? `（已选 ${selectedSectors.length} 个行业）` : ""}`
                 : `Today's Picks${selectedSectors.length ? ` (${selectedSectors.length} sector${selectedSectors.length > 1 ? "s" : ""})` : ""}`}
           </button>
+          {onViewLatestReport && latestReportId && !picksRunning && (
+            <button
+              type="button"
+              data-testid="view-latest-picks-report"
+              onClick={() => onViewLatestReport(latestReportId)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-100 transition-colors"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {isZh ? "查看最新精选报告" : "View Latest Picks"}
+            </button>
+          )}
+          </div>
           {picksStatusQ.data && (
             <p
               data-testid="picks-analysis-status"
@@ -448,6 +544,14 @@ export function AnalysisButtons({
               {statusBadge(picksStatusQ.data.status)}
               <span>{picksStatusQ.data.message ?? ""}</span>
             </p>
+          )}
+          {(picksRunning || picksSteps.length > 0) && (
+            <PortfolioProgressPanel
+              steps={picksSteps}
+              running={picksRunning}
+              startedAt={picksStatusQ.data?.started_at}
+              isZh={isZh}
+            />
           )}
         </div>
         )}

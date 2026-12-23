@@ -267,6 +267,7 @@ class DeepReActAgent:
         user_message: str | None = None,
         research_context: DeepResearchContext | None = None,
         language: SupportedLanguage = DEFAULT_LANGUAGE,
+        holding_context_block: str | None = None,
     ) -> dict[str, Any]:
         context = AgentContext(
             symbol=symbol,
@@ -351,7 +352,14 @@ class DeepReActAgent:
         )
         rendered_ctx_full = research_context.render(symbol=symbol)
         prefix_blocks = [
-            b for b in (snapshot_block, thesis_block, lang_instruction) if b
+            b
+            for b in (
+                snapshot_block,
+                (holding_context_block or "").strip(),
+                thesis_block,
+                lang_instruction,
+            )
+            if b
         ]
         if prefix_blocks:
             prefix = "\n\n".join(prefix_blocks)

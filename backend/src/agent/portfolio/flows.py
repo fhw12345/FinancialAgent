@@ -23,7 +23,7 @@ from .decision_persistence import _phase2_for_symbols as _phase2_for_symbols
 from .universe_filter import filter_by_risk
 
 logger = structlog.get_logger(__name__)
-PICKS_PHASE1_CAP = 20
+PICKS_PHASE1_CAP = 8
 
 
 @dataclass
@@ -104,6 +104,7 @@ async def _persist_portfolio_history_entry(
     context: dict[str, Any],
     evidence_errors: list[str],
     language: str | None = None,
+    cio_synthesis: str | None = None,
 ) -> None:
     """Persist one consolidated Portfolio Analysis History card for this run.
 
@@ -164,6 +165,13 @@ async def _persist_portfolio_history_entry(
                 else f"**Date:** {date_str}  \n**Symbols Analyzed:** {syms_str}"
             ),
         ]
+        if cio_synthesis and cio_synthesis.strip():
+            cio_title = (
+                "## 🧠 组合级 CIO 综合研判与调仓优先级"
+                if is_zh
+                else "## 🧠 Portfolio CIO Synthesis & Rebalancing Priority"
+            )
+            sections.append(f"{cio_title}\n\n{cio_synthesis.strip()}")
         if proposals:
             rows = [
                 (
@@ -199,6 +207,12 @@ async def _persist_portfolio_history_entry(
                 )
             sections.append("\n".join(rows))
 
+        if len(results) > 1 and cio_synthesis and cio_synthesis.strip():
+            sections.append(
+                "## 📑 单标的深度研报明细"
+                if is_zh
+                else "## 📑 Per-Symbol Deep Research Reports"
+            )
         for r in results:
             body = _strip_machine_blocks(str(getattr(r, "analysis_text", "") or ""))
             if body:
@@ -276,7 +290,35 @@ async def _research_and_assess(
         set(symbols) | set(strategy.parameters.peer_symbols if strategy else [])
     )
     snapshot = await risk_service.capture(mongo, capture_symbols)
-    context.update(risk_service.prompt_context(snapshot))
+    risk_ctx = risk_service.prompt_context(snapshot)
+    # Preserve real Mongo holding fields (avg_price, current_price, market_value,
+    # weight_pct, unrealized_pl) when risk_service's closed-session mark is missing
+    # (0.0) so CIO synthesis and holding-context injection never see $0.00 equity.
+    prev_positions = {
+        str(p.get("symbol") or "").upper(): p
+        for p in (context.get("positions") or [])
+        if isinstance(p, dict) and p.get("symbol")
+    }
+    merged_positions: list[dict[str, Any]] = []
+    for rp in risk_ctx.get("positions") or []:
+        sym_key = str(rp.get("symbol") or "").upper()
+        prev = prev_positions.get(sym_key)
+        if prev is not None:
+            merged = {**prev}
+            if float(rp.get("market_value") or 0) > 0:
+                merged["market_value"] = rp["market_value"]
+                merged["unrealized_pl_percent"] = rp["unrealized_pl_percent"]
+            merged_positions.append(merged)
+        else:
+            merged_positions.append(rp)
+    if merged_positions:
+        risk_ctx["positions"] = merged_positions
+    if (
+        float(risk_ctx.get("total_equity") or 0) <= 0
+        and float(context.get("total_equity") or 0) > 0
+    ):
+        risk_ctx["total_equity"] = context["total_equity"]
+    context.update(risk_ctx)
     run_id = current_run_id() or f"{source}_{uuid.uuid4().hex}"
     progress_key = (
         f"single_{symbols[0]}" if source == "single_symbol" and symbols else source
@@ -332,16 +374,25 @@ async def _research_and_assess(
         if use_deep:
             phase1_kwargs["use_deep_research"] = True
             phase1_kwargs["progress_key"] = progress_key
+            phase1_kwargs["portfolio_context"] = context
+            if language:
+                phase1_kwargs["language"] = language
+        else:
+            phase1_kwargs["progress_key"] = progress_key
             if language:
                 phase1_kwargs["language"] = language
         with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
             try:
                 results = await pa._run_phase1_research(**phase1_kwargs)
             except TypeError:
-                phase1_kwargs.pop("use_deep_research", None)
-                phase1_kwargs.pop("progress_key", None)
-                phase1_kwargs.pop("language", None)
-                results = await pa._run_phase1_research(**phase1_kwargs)
+                phase1_kwargs.pop("portfolio_context", None)
+                try:
+                    results = await pa._run_phase1_research(**phase1_kwargs)
+                except TypeError:
+                    phase1_kwargs.pop("use_deep_research", None)
+                    phase1_kwargs.pop("progress_key", None)
+                    phase1_kwargs.pop("language", None)
+                    results = await pa._run_phase1_research(**phase1_kwargs)
         portfolio_progress_hub.emit(
             progress_key,
             {
@@ -353,6 +404,61 @@ async def _research_and_assess(
             },
         )
         await _apply_consistency_gate(results)
+    cio_synthesis_text: str | None = None
+    if (
+        source == "holdings"
+        and pa is not None
+        and getattr(pa, "deep_agent", None) is not None
+        and len(results) >= 2
+    ):
+        portfolio_progress_hub.emit(
+            progress_key,
+            {
+                "type": "cio_synthesis_start",
+                "stage": "cio",
+                "status": "running",
+                "label_zh": f"组合级 CIO 正在综合研判 {len(results)} 只持仓的集中度、相关性与调仓优先级…",
+                "label_en": f"Portfolio CIO synthesizing concentration, correlation & rebalancing priorities across {len(results)} holdings…",
+            },
+        )
+        import time as _time
+
+        from .cio_synthesis import synthesize_portfolio_cio
+
+        cio_started = _time.perf_counter()
+        try:
+            risk_est = risk_service.estimate(snapshot).model_dump(mode="json")
+        except Exception:
+            risk_est = None
+        cio_synthesis_text = await synthesize_portfolio_cio(
+            results=results,
+            portfolio_context=context,
+            risk_metrics=risk_est,
+            language=language,
+        )
+        if cio_synthesis_text:
+            context["cio_synthesis"] = cio_synthesis_text
+        cio_ms = int((_time.perf_counter() - cio_started) * 1000)
+        portfolio_progress_hub.emit(
+            progress_key,
+            {
+                "type": "cio_synthesis_done",
+                "stage": "cio",
+                "status": "done" if cio_synthesis_text else "error",
+                "duration_ms": cio_ms,
+                "label_zh": (
+                    "组合级 CIO 综合研判完成"
+                    if cio_synthesis_text
+                    else "组合级 CIO 综合研判跳过（保留全部单股研报）"
+                ),
+                "label_en": (
+                    "Portfolio CIO synthesis completed"
+                    if cio_synthesis_text
+                    else "Portfolio CIO synthesis skipped (per-symbol reports preserved)"
+                ),
+            },
+        )
+
     portfolio_progress_hub.emit(
         progress_key,
         {
@@ -462,6 +568,7 @@ async def _research_and_assess(
             context=context,
             evidence_errors=list(evidence.errors or []),
             language=language,
+            cio_synthesis=cio_synthesis_text,
         )
     portfolio_progress_hub.finish_run(
         progress_key,
@@ -535,7 +642,11 @@ async def run_single_symbol(
 
 
 async def run_today_picks(
-    app: Any, settings: PortfolioSettings, sectors: list[str]
+    app: Any,
+    settings: PortfolioSettings,
+    sectors: list[str],
+    *,
+    language: str | None = None,
 ) -> dict[str, Any]:
     if not sectors:
         return {
@@ -579,4 +690,5 @@ async def run_today_picks(
         context,
         "picks",
         as_holdings=False,
+        language=language,
     )

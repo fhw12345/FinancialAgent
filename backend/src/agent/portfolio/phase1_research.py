@@ -72,6 +72,7 @@ class Phase1ResearchMixin:
         use_deep_research: bool = False,
         progress_key: str | None = None,
         language: str | None = None,
+        portfolio_context: dict[str, Any] | None = None,
     ) -> SymbolAnalysisResult | None:
         """
         Phase 1: Independent symbol research using ReAct agent with tools.
@@ -129,7 +130,19 @@ class Phase1ResearchMixin:
             # to help" introduction (observed Apr 2026 with sonnet-4.6 + 24 tools).
             from .research_prompt import render_research_prompt
 
-            prompt = render_research_prompt(symbol, _phase1_language_directive())
+            concise_screen = not use_deep_research and analysis_type == "watchlist"
+            eff_lang_dir = _phase1_language_directive()
+            if (language or "").lower().startswith("zh"):
+                eff_lang_dir = (
+                    "LANGUAGE REQUIREMENT:\n"
+                    "Respond in Simplified Chinese (简体中文).\n"
+                    "Keep ticker symbols, numbers, percentages, and [ID] source tokens verbatim."
+                )
+            prompt = render_research_prompt(
+                symbol,
+                eff_lang_dir,
+                concise_screen=concise_screen,
+            )
 
             # Apply context window management (sliding window + summary)
             conversation_history = []
@@ -213,17 +226,39 @@ class Phase1ResearchMixin:
                         if (language or "").lower().startswith("zh")
                         else ANALYSIS_OUTPUT_LANG
                     )
-                    deep_result = await deep_agent.analyze(
-                        symbol=symbol,
-                        user_id=user_id,
-                        enable_debate=True,
-                        on_event=on_event_cb,
-                        user_message=prompt,
-                        language=effective_lang,
-                    )
+                    holding_ctx_block = ""
+                    if portfolio_context:
+                        from .cio_synthesis import render_holding_context_block
+
+                        holding_ctx_block = render_holding_context_block(
+                            symbol,
+                            portfolio_context,
+                            language=effective_lang,
+                        )
+                    analyze_kwargs: dict[str, Any] = {
+                        "symbol": symbol,
+                        "user_id": user_id,
+                        "enable_debate": True,
+                        "on_event": on_event_cb,
+                        "user_message": prompt,
+                        "language": effective_lang,
+                    }
+                    if holding_ctx_block:
+                        analyze_kwargs["holding_context_block"] = holding_ctx_block
+                    try:
+                        deep_result = await deep_agent.analyze(**analyze_kwargs)
+                    except TypeError:
+                        analyze_kwargs.pop("holding_context_block", None)
+                        deep_result = await deep_agent.analyze(**analyze_kwargs)
                     deep_report = (
                         deep_result.get("research_report")
                         if isinstance(deep_result, dict)
+                        else None
+                    )
+                    deep_verdict = (
+                        deep_result.get("verdict")
+                        if isinstance(deep_result, dict)
+                        and isinstance(deep_result.get("verdict"), dict)
                         else None
                     )
                     if isinstance(deep_report, str) and deep_report.strip():
@@ -231,6 +266,7 @@ class Phase1ResearchMixin:
                             "final_answer": deep_report,
                             "input_tokens": deep_result.get("input_tokens", 0) or 0,
                             "output_tokens": deep_result.get("output_tokens", 0) or 0,
+                            "verdict": deep_verdict,
                         }
                         research_mode = "v4-deep"
                 except Exception as deep_exc:
@@ -246,11 +282,46 @@ class Phase1ResearchMixin:
                     symbol=symbol,
                     conversation_history_length=len(conversation_history),
                 )
+                if progress_key:
+                    from ...services.portfolio_progress import portfolio_progress_hub
+
+                    portfolio_progress_hub.emit(
+                        progress_key,
+                        {
+                            "type": "symbol_research_start",
+                            "symbol": symbol,
+                            "stage": "research",
+                            "status": "running",
+                            "label_zh": f"[{symbol}] 正在进行轻量初筛调研（v3）…",
+                            "label_en": f"[{symbol}] Screening with fast v3 ReAct…",
+                        },
+                    )
                 response = await self.react_agent.ainvoke(
                     prompt,
                     conversation_history=conversation_history,
                     language=ANALYSIS_OUTPUT_LANG,
                 )
+                if progress_key:
+                    from ...services.portfolio_progress import portfolio_progress_hub
+
+                    ok = not (isinstance(response, dict) and response.get("error"))
+                    zh_label = f"[{symbol}] 初筛完成" if ok else f"[{symbol}] 初筛失败"
+                    en_label = (
+                        f"[{symbol}] Screen completed"
+                        if ok
+                        else f"[{symbol}] Screen failed"
+                    )
+                    portfolio_progress_hub.emit(
+                        progress_key,
+                        {
+                            "type": "symbol_research_done",
+                            "symbol": symbol,
+                            "stage": "research",
+                            "status": "done" if ok else "error",
+                            "label_zh": zh_label,
+                            "label_en": en_label,
+                        },
+                    )
 
             # A provider/agent error envelope is not symbol research. Do not
             # stringify it into a successful report that Phase 2 can cite.
@@ -325,6 +396,12 @@ class Phase1ResearchMixin:
                 analysis_id=analysis_id,
                 chat_id=chat_id,
                 message_id=message.message_id if message else None,
+                verdict=(
+                    response.get("verdict")
+                    if isinstance(response, dict)
+                    and isinstance(response.get("verdict"), dict)
+                    else None
+                ),
             )
 
         except Exception as e:
@@ -399,6 +476,7 @@ class Phase1ResearchMixin:
         use_deep_research: bool = False,
         progress_key: str | None = None,
         language: str | None = None,
+        portfolio_context: dict[str, Any] | None = None,
     ) -> list[SymbolAnalysisResult]:
         """
         Run Phase 1: Independent symbol research (concurrent, pure analysis).
@@ -439,6 +517,7 @@ class Phase1ResearchMixin:
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
                         language=language,
+                        portfolio_context=portfolio_context,
                     )
                     for position in positions
                 ]
@@ -501,6 +580,7 @@ class Phase1ResearchMixin:
                         use_deep_research=use_deep_research,
                         progress_key=progress_key,
                         language=language,
+                        portfolio_context=portfolio_context,
                     )
                     for watchlist_item in unique_watchlist_items
                 ]

@@ -621,6 +621,7 @@ class SymbolAnalysisResult(BaseModel):
     consistency_violations: list[dict[str, Any]] = Field(default_factory=list)
     degraded_fields: list[str] = Field(default_factory=list)
     prompt_versions: dict[str, str] = Field(default_factory=dict)
+    verdict: dict[str, Any] | None = None
 
 
 class PortfolioDecisionList(BaseModel):

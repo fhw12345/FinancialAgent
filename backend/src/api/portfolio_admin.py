@@ -232,6 +232,7 @@ async def _run_picks_flow(
     app: Any,
     settings: PortfolioSettings,
     sectors: list[str],
+    language: str | None = None,
 ) -> None:
     from ..agent.portfolio.flows import run_today_picks
 
@@ -245,7 +246,20 @@ async def _run_picks_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_today_picks(app, settings, sectors)
+            result = await run_today_picks(app, settings, sectors, language=language)
+        if result.get("research_failed"):
+            await run_service.transition_portfolio(
+                run_id,
+                status="failed",
+                error_code="PICKS_RESEARCH_EMPTY",
+                error_message=str(result.get("message") or "Picks research failed"),
+                metadata={
+                    "message": result.get("message"),
+                    "result_count": result.get("result_count"),
+                    "sectors": sectors,
+                },
+            )
+            return
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -257,6 +271,11 @@ async def _run_picks_flow(
         )
     except Exception as e:
         logger.error("picks_flow_failed", error=str(e))
+        from ..services.portfolio_progress import portfolio_progress_hub
+
+        portfolio_progress_hub.finish_run(
+            "picks", status="error", message=f"{type(e).__name__}: {str(e)[:200]}"
+        )
         await run_service.transition_portfolio(
             run_id,
             status="failed",
@@ -288,6 +307,18 @@ async def _run_single_symbol_flow(
 
         with assessment_run(run_id):
             result = await run_single_symbol(app, symbol, settings, language=language)
+        if result.get("research_failed"):
+            await run_service.transition_portfolio(
+                run_id,
+                status="failed",
+                error_code="SINGLE_SYMBOL_RESEARCH_EMPTY",
+                error_message=str(result.get("message") or "Research failed"),
+                metadata={
+                    "message": result.get("message"),
+                    "result_count": result.get("result_count"),
+                },
+            )
+            return
         await run_service.transition_portfolio(
             run_id,
             status="completed",
@@ -298,6 +329,13 @@ async def _run_single_symbol_flow(
         )
     except Exception as e:
         logger.error("single_symbol_flow_failed", symbol=symbol, error=str(e))
+        from ..services.portfolio_progress import portfolio_progress_hub
+
+        portfolio_progress_hub.finish_run(
+            f"single_{symbol}",
+            status="error",
+            message=f"{type(e).__name__}: {str(e)[:200]}",
+        )
         await run_service.transition_portfolio(
             run_id,
             status="failed",
@@ -372,6 +410,7 @@ async def trigger_analysis(
             request.app,
             settings,
             sectors,
+            req_language,
         )
     elif flow == "single_symbol":
         assert normalized_symbol is not None
