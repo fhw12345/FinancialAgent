@@ -255,10 +255,11 @@ async def scan_portfolio_alerts(
     invested_total = 0.0
     for h in holdings_models:
         q = quote_map.get(h.symbol)
+        fallback_price = getattr(h, "last_price", None) or h.avg_price or 0
         live_price = (
             float(getattr(q, "price", 0) or 0)
             if q is not None
-            else float(h.last_price or h.avg_price or 0)
+            else float(fallback_price)
         )
         prev_close = (
             float(getattr(q, "previous_close", 0) or 0) if q is not None else 0.0
