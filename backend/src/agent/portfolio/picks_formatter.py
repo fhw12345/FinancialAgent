@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ...data.sector_labels import translate_industry
 from ...data.sector_universe import load_universe
 
 
@@ -247,7 +248,8 @@ def format_picks_report(
 
     for r in results:
         sym = str(getattr(r, "symbol", "?")).strip().upper()
-        company, industry = lookup.get(sym, (sym, ""))
+        company, raw_industry = lookup.get(sym, (sym, ""))
+        industry = translate_industry(raw_industry, is_zh=is_zh)
         raw = _strip_noise(str(getattr(r, "analysis_text", "") or ""))
         if not raw:
             continue

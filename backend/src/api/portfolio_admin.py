@@ -107,11 +107,29 @@ async def put_settings(
 @router.get("/universe/sectors")
 @limiter.limit("60/minute")
 async def get_universe_sectors(request: Request) -> dict[str, Any]:
-    """Return {sectors: [...], industries_by_sector: {sector: [industry,...]}}."""
+    """Return localized sectors, sub-industries, counts, and curated themes."""
+    from ..data.sector_labels import (
+        CURATED_THEMES,
+        INDUSTRY_LABELS_ZH,
+        SECTOR_LABELS_ZH,
+    )
+    from ..data.sector_universe import load_universe
+
     by_sector = list_sectors()
+    sector_counts: dict[str, int] = {}
+    industry_counts: dict[str, int] = {}
+    for row in load_universe():
+        sector_counts[row.sector] = sector_counts.get(row.sector, 0) + 1
+        industry_counts[row.industry] = industry_counts.get(row.industry, 0) + 1
+
     return {
         "sectors": list(by_sector.keys()),
         "industries_by_sector": by_sector,
+        "sector_labels_zh": SECTOR_LABELS_ZH,
+        "industry_labels_zh": INDUSTRY_LABELS_ZH,
+        "sector_counts": sector_counts,
+        "industry_counts": industry_counts,
+        "themes": CURATED_THEMES,
     }
 
 
@@ -119,7 +137,11 @@ async def get_universe_sectors(request: Request) -> dict[str, Any]:
 
 
 class TriggerRequest(BaseModel):
-    sectors: list[str] | None = None  # required for flow=picks
+    sectors: list[str] | None = None  # optional when industries supplied
+    industries: list[str] | None = None  # optional sub-industry / theme filter
+    strategy: str | None = None  # "balanced" | "momentum" | "pullback"
+    exclude_holdings: bool = False  # optionally skip symbols already held
+    rotate_recent: bool = False  # skip recently screened picks to surface fresh names
     language: str | None = None  # optional preferred output language ("zh-CN" | "en")
 
 
@@ -233,6 +255,11 @@ async def _run_picks_flow(
     settings: PortfolioSettings,
     sectors: list[str],
     language: str | None = None,
+    *,
+    industries: list[str] | None = None,
+    strategy: str | None = None,
+    exclude_holdings: bool = False,
+    rotate_recent: bool = False,
 ) -> None:
     from ..agent.portfolio.flows import run_today_picks
 
@@ -246,7 +273,16 @@ async def _run_picks_flow(
         from ..services.decision_policy.context import assessment_run
 
         with assessment_run(run_id):
-            result = await run_today_picks(app, settings, sectors, language=language)
+            result = await run_today_picks(
+                app,
+                settings,
+                sectors,
+                language=language,
+                industries=industries,
+                strategy=strategy,
+                exclude_holdings=exclude_holdings,
+                rotate_recent=rotate_recent,
+            )
         if result.get("research_failed"):
             await run_service.transition_portfolio(
                 run_id,
@@ -403,6 +439,10 @@ async def trigger_analysis(
     req_language = payload.language if payload else None
     if flow == "picks":
         sectors = (payload.sectors if payload else None) or []
+        industries = (payload.industries if payload else None) or []
+        strategy = payload.strategy if payload else None
+        exclude_holdings = bool(payload.exclude_holdings) if payload else False
+        rotate_recent = bool(payload.rotate_recent) if payload else False
         background_tasks.add_task(
             _run_picks_flow,
             run_service,
@@ -411,6 +451,10 @@ async def trigger_analysis(
             settings,
             sectors,
             req_language,
+            industries=industries,
+            strategy=strategy,
+            exclude_holdings=exclude_holdings,
+            rotate_recent=rotate_recent,
         )
     elif flow == "single_symbol":
         assert normalized_symbol is not None
