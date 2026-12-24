@@ -36,7 +36,7 @@ def _evaluate_direction_hit(action: str, return_pct: float | None) -> bool | Non
 def _compute_target_progress(
     entry: ThesisEntry, current_price: float | None
 ) -> float | None:
-    """Progress (0..100+%) from anchor_price toward base_target when meaningfully separated."""
+    """Progress (0..100+%) from anchor_price toward base_target."""
     if (
         current_price is None
         or entry.anchor_price is None
@@ -52,9 +52,7 @@ def _compute_target_progress(
     return round(max(-200.0, min(300.0, pct)), 1)
 
 
-async def _fetch_live_prices(
-    data_manager: Any, symbols: list[str]
-) -> dict[str, float]:
+async def _fetch_live_prices(data_manager: Any, symbols: list[str]) -> dict[str, float]:
     """Fetch current prices for unique symbols concurrently (best-effort)."""
     if data_manager is None or not symbols:
         return {}
