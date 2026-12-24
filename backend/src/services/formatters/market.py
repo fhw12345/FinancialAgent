@@ -99,7 +99,7 @@ def filter_relevant_news_feed(
         ts_list = item.get("ticker_sentiment")
         has_ts_meta = isinstance(ts_list, list) and len(ts_list) > 0
         sym_relevance: float | None = None
-        if has_ts_meta:
+        if isinstance(ts_list, list) and ts_list:
             for entry in ts_list:
                 if (
                     isinstance(entry, dict)
