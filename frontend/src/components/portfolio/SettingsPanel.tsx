@@ -17,6 +17,7 @@ import {
   usePortfolioSettings,
   type PortfolioSettings,
 } from "../../hooks/usePortfolioSettings";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 async function saveSettings(s: PortfolioSettings): Promise<PortfolioSettings> {
   const { data } = await apiClient.put<PortfolioSettings>(
@@ -79,7 +80,7 @@ export function SettingsPanel({ onSaved }: Props) {
     <div className="card-surface overflow-hidden">
       <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="card-eyebrow">RISK MANDATE</div>
+          <div className="card-eyebrow">{uiLabel("riskMandate", isZh)}</div>
           <h3 className="mt-0.5 text-sm font-bold tracking-tight text-slate-950">
             {isZh ? "组合资金与风控设置" : "Portfolio Settings"}
             <span className="ml-2 text-xs font-normal text-slate-400">

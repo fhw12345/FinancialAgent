@@ -7,6 +7,7 @@
 import { useTranslation } from "react-i18next";
 import type { PortfolioSummary } from "../../types/portfolio";
 import { formatPL, getPLColor } from "../../services/portfolioApi";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 interface PortfolioSummaryProps {
   summary: PortfolioSummary | undefined;
@@ -17,7 +18,8 @@ export function PortfolioSummaryCard({
   summary,
   isLoading,
 }: PortfolioSummaryProps) {
-  const { t } = useTranslation(['portfolio', 'common']);
+  const { t, i18n } = useTranslation(['portfolio', 'common']);
+  const isZh = i18n.language.startsWith("zh");
 
   if (isLoading) {
     return (
@@ -56,7 +58,7 @@ export function PortfolioSummaryCard({
 
   return (
     <div className="card-surface p-6">
-      <div className="card-eyebrow">OVERVIEW</div>
+      <div className="card-eyebrow">{uiLabel("portfolioOverview", isZh)}</div>
       <h2 className="mt-0.5 text-lg font-bold tracking-tight text-slate-950 mb-4">
         {t('portfolio:summary.title')}
       </h2>

@@ -15,6 +15,7 @@ import { ChatMessages } from "../chat/ChatMessages";
 import { parsePortfolioReport } from "./reportParser";
 import { HoldingsTearsheet } from "./HoldingsTearsheet";
 import { PicksTearsheet } from "./PicksTearsheet";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 interface Props {
   chatId: string;
@@ -81,15 +82,19 @@ export function PortfolioReportModal({
           <div className="min-w-0">
             <div className="card-eyebrow">
               {parsed?.kind === "picks"
-                ? "EQUITY SCREENING TEARSHEET"
+                ? uiLabel("equityScreeningTearsheet", isZh)
                 : parsed?.kind === "holdings"
-                  ? "INSTITUTIONAL PORTFOLIO REVIEW"
-                  : "RESEARCH REPORT"}
+                  ? uiLabel("institutionalPortfolioReview", isZh)
+                  : uiLabel("researchReport", isZh)}
             </div>
             <h2 className="mt-0.5 text-base sm:text-lg font-bold tracking-tight text-slate-950 truncate">
-              {chatDetail?.chat?.title ||
-                fallbackTitle ||
-                (isZh ? "投资组合研报" : "Portfolio Report")}
+              {(() => {
+                const rawTitle = chatDetail?.chat?.title || fallbackTitle || "";
+                if (rawTitle === "Portfolio Decisions") {
+                  return uiLabel("portfolioDecisionsTitle", isZh);
+                }
+                return rawTitle || (isZh ? "投资组合研报" : "Portfolio Report");
+              })()}
             </h2>
           </div>
 

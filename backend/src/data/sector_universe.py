@@ -71,9 +71,26 @@ def list_sectors() -> dict[str, list[str]]:
     return {s: sorted(inds) for s, inds in sorted(by_sector.items())}
 
 
-def filter_universe(sectors: list[str]) -> list[SectorUniverseRow]:
-    """Filter universe to rows whose sector is in the given list (exact match)."""
-    if not sectors:
+def filter_universe(
+    sectors: list[str],
+    industries: list[str] | None = None,
+) -> list[SectorUniverseRow]:
+    """Filter universe by sectors and/or exact sub-industries.
+
+    - If both `sectors` and `industries` are supplied, returns the union of
+      selected sectors and selected industries (deduped by symbol).
+    - If only `industries` is supplied, matches rows whose industry is in it.
+    - If only `sectors` is supplied, matches rows whose sector is in it.
+    """
+    sector_set = {s.strip() for s in (sectors or []) if s and s.strip()}
+    industry_set = {i.strip() for i in (industries or []) if i and i.strip()}
+    if not sector_set and not industry_set:
         return []
-    sector_set = set(sectors)
-    return [r for r in load_universe() if r.sector in sector_set]
+    out: list[SectorUniverseRow] = []
+    seen: set[str] = set()
+    for r in load_universe():
+        matched = (r.sector in sector_set) or (r.industry in industry_set)
+        if matched and r.symbol not in seen:
+            seen.add(r.symbol)
+            out.append(r)
+    return out

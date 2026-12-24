@@ -27,6 +27,7 @@ import { alphaVantageApi } from "../services/alphaVantageApi";
 import type { MarketMover } from "../types/alphaVantage";
 import { parseNumericString, formatLargeNumber } from "../types/alphaVantage";
 import { formatTime } from "../utils/timeFormatter";
+import { uiLabel } from "../utils/i18n/uiLabels";
 
 interface MarketMoversProps {
   /** Optional callback when ticker is clicked */
@@ -47,6 +48,7 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
   className = "",
 }) => {
   const { t, i18n } = useTranslation(["market", "common"]);
+  const isZh = i18n.language.startsWith("zh");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gainers, setGainers] = useState<MarketMover[]>([]);
@@ -212,7 +214,7 @@ export const MarketMovers: React.FC<MarketMoversProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70">
         <div>
-          <div className="card-eyebrow">US EQUITIES TAPE</div>
+          <div className="card-eyebrow">{uiLabel("usEquitiesTape", isZh)}</div>
           <h3 className="mt-0.5 text-sm font-bold tracking-tight text-slate-950">
             {t("market:movers.title")}
           </h3>

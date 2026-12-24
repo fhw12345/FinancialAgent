@@ -24,6 +24,12 @@ import {
   PortfolioProgressPanel,
   type ProgressStep,
 } from "./PortfolioProgressPanel";
+import {
+  PicksFilterControls,
+  type PicksStrategy,
+  type SectorsResponse,
+} from "./PicksFilterControls";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -38,11 +44,6 @@ interface AnalysisRun {
   sectors: string[] | null;
 }
 
-interface SectorsResponse {
-  sectors: string[];
-  industries_by_sector: Record<string, string[]>;
-}
-
 async function fetchSectors(): Promise<SectorsResponse> {
   const { data } = await apiClient.get<SectorsResponse>(
     "/api/admin/portfolio/universe/sectors",
@@ -50,15 +51,30 @@ async function fetchSectors(): Promise<SectorsResponse> {
   return data;
 }
 
+interface PicksTriggerOptions {
+  sectors?: string[];
+  industries?: string[];
+  strategy?: PicksStrategy;
+  excludeHoldings?: boolean;
+  rotateRecent?: boolean;
+}
+
 async function trigger(
   flow: "holdings" | "picks",
-  sectors?: string[],
+  options?: PicksTriggerOptions,
   language?: string,
 ): Promise<AnalysisRun> {
   const url = `/api/admin/portfolio/trigger-analysis?flow=${flow}`;
   const body =
     flow === "picks"
-      ? { sectors: sectors || [], ...(language ? { language } : {}) }
+      ? {
+          sectors: options?.sectors || [],
+          industries: options?.industries || [],
+          strategy: options?.strategy || "balanced",
+          exclude_holdings: Boolean(options?.excludeHoldings),
+          rotate_recent: Boolean(options?.rotateRecent),
+          ...(language ? { language } : {}),
+        }
       : language
         ? { language }
         : {};
@@ -167,9 +183,11 @@ export function AnalysisButtons({
     queryFn: fetchSectors,
     staleTime: 60 * 60 * 1000,
   });
-  const sectors = sectorsQ.data?.sectors ?? [];
-
   const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
+  const [selectedIndustries, setSelectedIndustries] = useState<string[]>([]);
+  const [picksStrategy, setPicksStrategy] = useState<PicksStrategy>("balanced");
+  const [excludeHoldings, setExcludeHoldings] = useState<boolean>(true);
+  const [rotateRecent, setRotateRecent] = useState<boolean>(false);
 
   // Per-button polling status — keep polling lightly (10s) even when idle so a
   // run started externally or in another browser tab automatically surfaces its
@@ -204,7 +222,18 @@ export function AnalysisButtons({
     },
   });
   const triggerPicks = useMutation({
-    mutationFn: () => trigger("picks", selectedSectors, isZh ? "zh-CN" : "en"),
+    mutationFn: () =>
+      trigger(
+        "picks",
+        {
+          sectors: selectedSectors,
+          industries: selectedIndustries,
+          strategy: picksStrategy,
+          excludeHoldings,
+          rotateRecent,
+        },
+        isZh ? "zh-CN" : "en",
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["analysis-status", "picks"] });
     },
@@ -393,6 +422,18 @@ export function AnalysisButtons({
     );
   };
 
+  const toggleIndustries = (inds: string[]) => {
+    setSelectedIndustries((prev) => {
+      const allPresent = inds.every((x) => prev.includes(x));
+      if (allPresent) {
+        return prev.filter((x) => !inds.includes(x));
+      }
+      return Array.from(new Set([...prev, ...inds]));
+    });
+  };
+
+  const picksScopeCount = selectedSectors.length + selectedIndustries.length;
+
   const disabledTip = useMemo(() => {
     if (!settingsReady) {
       return isZh
@@ -415,10 +456,10 @@ export function AnalysisButtons({
           <div>
             <div className="card-eyebrow">
               {mode === "holdings"
-                ? "MULTI-AGENT ENGINE"
+                ? uiLabel("multiAgentEngine", isZh)
                 : mode === "picks"
-                  ? "SECTOR SCREENER"
-                  : "AI RESEARCH ENGINE"}
+                  ? uiLabel("sectorScreener", isZh)
+                  : uiLabel("aiResearchEngine", isZh)}
             </div>
             <h3 className="text-sm font-bold tracking-tight text-slate-950">
               {mode === "holdings"
@@ -442,7 +483,9 @@ export function AnalysisButtons({
               : "bg-violet-50/90 border-violet-200/80 text-violet-700"
           }`}
         >
-          {mode === "picks" ? "v3 · FAST SCREEN" : "v4-deep · CIO + DEBATE"}
+          {mode === "picks"
+            ? uiLabel("badgeV3FastScreen", isZh)
+            : uiLabel("badgeV4DeepCio", isZh)}
         </span>
       </div>
 
@@ -460,7 +503,7 @@ export function AnalysisButtons({
               {isZh ? "分析我的持仓" : "Analyze My Holdings"}
             </h4>
             <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-violet-700">
-              v4-deep
+              {uiLabel("badgeV4Deep", isZh)}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-500 mb-3.5">
@@ -532,7 +575,7 @@ export function AnalysisButtons({
               {isZh ? "今日精选标的" : "Today's Picks"}
             </h4>
             <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-sky-700">
-              v3 fast
+              {uiLabel("badgeV3Fast", isZh)}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-500 mb-3">
@@ -541,37 +584,31 @@ export function AnalysisButtons({
               : "Fast v3 screening across selected US sectors (S&P 500 + Nasdaq 100) with a ranked comparison table."}
           </p>
 
-          {sectorsQ.isLoading && (
-            <p className="text-xs text-slate-400">
-              {isZh ? "正在加载行业列表…" : "Loading sectors…"}
-            </p>
-          )}
-          {sectors.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-3.5">
-              {sectors.map((s) => {
-                const on = selectedSectors.includes(s);
-                return (
-                  <button
-                    key={s}
-                    onClick={() => toggleSector(s)}
-                    className={`text-xs font-medium rounded-lg px-2.5 py-1 border transition-all ${
-                      on
-                        ? "bg-slate-950 text-white border-slate-950 shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200/90 hover:border-slate-400 hover:text-slate-950"
-                    }`}
-                  >
-                    {s}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <PicksFilterControls
+            data={sectorsQ.data}
+            isLoading={sectorsQ.isLoading}
+            isZh={isZh}
+            selectedSectors={selectedSectors}
+            selectedIndustries={selectedIndustries}
+            strategy={picksStrategy}
+            excludeHoldings={excludeHoldings}
+            rotateRecent={rotateRecent}
+            onToggleSector={toggleSector}
+            onToggleIndustries={toggleIndustries}
+            onChangeStrategy={setPicksStrategy}
+            onToggleExcludeHoldings={() => setExcludeHoldings((v) => !v)}
+            onToggleRotateRecent={() => setRotateRecent((v) => !v)}
+            onClearAll={() => {
+              setSelectedSectors([]);
+              setSelectedIndustries([]);
+            }}
+          />
 
           <div className="flex flex-wrap items-center gap-2.5">
           <button
             data-testid="trigger-picks"
             disabled={
-              !settingsReady || picksRunning || selectedSectors.length === 0
+              !settingsReady || picksRunning || picksScopeCount === 0
             }
             onClick={() => {
               setPicksSteps([]);
@@ -580,21 +617,21 @@ export function AnalysisButtons({
             title={
               !settingsReady
                 ? disabledTip
-                : selectedSectors.length === 0
+                : picksScopeCount === 0
                   ? isZh
-                    ? "请至少选择一个行业。"
-                    : "Pick at least one sector."
+                    ? "请至少选择一个板块或热门赛道。"
+                    : "Pick at least one sector or theme."
                   : ""
             }
             className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300 shadow-xs transition-all"
           >
             {picksRunning
               ? isZh
-                ? "筛选中…"
-                : "Picking…"
+                ? "动态筛选中…"
+                : "Screening…"
               : isZh
-                ? `今日精选${selectedSectors.length ? `（已选 ${selectedSectors.length} 个行业）` : ""}`
-                : `Today's Picks${selectedSectors.length ? ` (${selectedSectors.length} sector${selectedSectors.length > 1 ? "s" : ""})` : ""}`}
+                ? `今日精选${picksScopeCount ? `（已选 ${picksScopeCount} 项）` : ""}`
+                : `Today's Picks${picksScopeCount ? ` (${picksScopeCount} selected)` : ""}`}
           </button>
           {onViewLatestReport && latestReportId && !picksRunning && (
             <button

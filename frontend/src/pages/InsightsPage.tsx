@@ -26,6 +26,7 @@ import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { usePortfolioChats } from "../hooks/usePortfolioChats";
 import { formatTimestamp } from "../utils/timeFormatter";
 import { getRecordValue } from "../utils/safeRecord";
+import { uiLabel } from "../utils/i18n/uiLabels";
 
 /** Available days options for trend history */
 const DAYS_OPTIONS = [30, 60, 90] as const;
@@ -200,7 +201,8 @@ function CategoryListCard({
   metricCount: number;
   onClick: () => void;
 }) {
-  const { t } = useTranslation(["insights"]);
+  const { t, i18n } = useTranslation(["insights"]);
+  const isZh = i18n.language.startsWith("zh");
 
   return (
     <button
@@ -212,7 +214,7 @@ function CategoryListCard({
           <span>{icon}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <div className="card-eyebrow">SECTOR REGIME</div>
+          <div className="card-eyebrow">{uiLabel("sectorRegime", isZh)}</div>
           <h3 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
             {name}
           </h3>

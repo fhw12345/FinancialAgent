@@ -25,6 +25,7 @@ import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
 import { PortfolioReportModal } from "../components/portfolio/PortfolioReportModal";
 import { ChatSidebar } from "../components/chat/ChatSidebar";
 import { formatPL, getPLColor } from "../services/portfolioApi";
+import { uiLabel } from "../utils/i18n/uiLabels";
 
 type MainTab = "holdings" | "watchlist" | "transactions";
 
@@ -78,7 +79,7 @@ export default function PortfolioDashboard() {
                 <div>
                   <div className="inline-flex items-center gap-2 text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-slate-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-                    PORTFOLIO NET EQUITY · USD
+                    {uiLabel("portfolioNetEquity", isZh)}
                   </div>
                   <div className="mt-2 text-3xl sm:text-[40px] leading-none font-extrabold font-mono tabular-nums tracking-tight text-white">
                     {isLoading ? (
