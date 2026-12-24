@@ -271,6 +271,7 @@ class DeepReActAgent:
         research_context: DeepResearchContext | None = None,
         language: SupportedLanguage = DEFAULT_LANGUAGE,
         holding_context_block: str | None = None,
+        resume_thread_id: str | None = None,
     ) -> dict[str, Any]:
         context = AgentContext(
             symbol=symbol,
@@ -302,8 +303,33 @@ class DeepReActAgent:
         from ..services.decision_policy.context import current_run_id
 
         thread_id = (
-            f"{current_run_id()}:{symbol}" if current_run_id() else context.session_id
+            resume_thread_id.strip()
+            if resume_thread_id and resume_thread_id.strip()
+            else (
+                f"{current_run_id()}:{symbol}"
+                if current_run_id()
+                else context.session_id
+            )
         )
+        resuming_checkpoint = False
+        if resume_thread_id and checkpointer is not None:
+            try:
+                existing_cp = await checkpointer.aget_tuple(
+                    {"configurable": {"thread_id": thread_id}}
+                )
+                if existing_cp is not None:
+                    resuming_checkpoint = True
+                    logger.info(
+                        "Resuming Deep Research from MongoDB checkpoint",
+                        symbol=symbol,
+                        thread_id=thread_id,
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "deep_checkpoint_resume_lookup_failed",
+                    thread_id=thread_id,
+                    error=str(exc),
+                )
         configurable_dict = {**context.to_dict(), "thread_id": thread_id}
         config = RunnableConfig(
             configurable=configurable_dict,
@@ -438,9 +464,10 @@ class DeepReActAgent:
         try:
             from ..services.evidence.service import run_deep
 
+            graph_input: Any = None if resuming_checkpoint else initial_state
             with trace_cm, trace_node_scope(symbol=symbol):
                 raw_final_state = await run_deep(
-                    self, workflow, initial_state, config, symbol
+                    self, workflow, graph_input, config, symbol
                 )
         except Exception as exc:
             if own_trace is not None and trace_db is not None:
@@ -465,6 +492,32 @@ class DeepReActAgent:
             await save_run_trace(trace_db, own_trace, status="done")
 
         final_state: dict[str, Any] = dict(raw_final_state)
+        # Deterministic Groundedness Verifier (zero-LLM numeric check against snapshot)
+        from .groundedness_verifier import (
+            build_deep_context_summary,
+            verify_report_groundedness,
+        )
+
+        report_text = str(final_state.get("research_report") or "")
+        groundedness = verify_report_groundedness(report_text, snapshot)
+        if report_text and groundedness.checks:
+            footer = groundedness.render_markdown_footer(
+                is_zh=resolved_lang.lower().startswith("zh")
+            )
+            if (
+                footer
+                and "数据锚点核对摘要" not in report_text
+                and "Numeric Anchor Groundedness Check" not in report_text
+            ):
+                final_state["research_report"] = f"{report_text.rstrip()}\n{footer}"
+        final_state["groundedness"] = groundedness.to_summary_dict()
+        final_state["deep_context_summary"] = build_deep_context_summary(
+            symbol=symbol,
+            snapshot=snapshot,
+            verdict=final_state.get("verdict"),
+            concerns=final_state.get("all_concerns"),
+        )
+        final_state["checkpoint_thread_id"] = thread_id
         # Best-effort Thesis Ledger persistence when a structured verdict completed.
         verdict_payload = final_state.get("verdict")
         if isinstance(verdict_payload, dict) and self._order_repo is not None:

@@ -220,6 +220,8 @@ export const chatService = {
       language?: "zh-CN" | "en"; // Response language (default: zh-CN)
       // Symbol Context (takes priority over DB ui_state, eliminates race condition)
       current_symbol?: string;
+      // Optional checkpoint thread_id to resume an interrupted v4-deep run
+      resume_thread_id?: string;
     },
   ): () => void {
     const url = `${API_BASE_URL}/api/chat/stream`;
@@ -247,6 +249,9 @@ export const chatService = {
           language: options?.language ?? "zh-CN",
           // Symbol Context (priority over DB ui_state)
           current_symbol: options?.current_symbol,
+          ...(options?.resume_thread_id
+            ? { resume_thread_id: options.resume_thread_id }
+            : {}),
         }),
         signal: controller.signal,
       });

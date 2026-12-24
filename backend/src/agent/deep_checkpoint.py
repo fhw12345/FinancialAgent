@@ -255,6 +255,75 @@ class MongoCheckpointSaver(BaseCheckpointSaver[str]):
                 pending_writes=[],
             )
 
+    async def list_resumable_threads(self, limit: int = 15) -> list[dict[str, Any]]:
+        """List recent interrupted Deep Research threads that have checkpoints
+        but have NOT reached ``verdict`` yet (eligible for checkpoint resume)."""
+        pipeline = [
+            {"$sort": {"created_at": -1}},
+            {
+                "$group": {
+                    "_id": "$thread_id",
+                    "latest_checkpoint_id": {"$first": "$checkpoint_id"},
+                    "latest_checkpoint": {"$first": "$checkpoint"},
+                    "latest_metadata": {"$first": "$metadata"},
+                    "updated_at": {"$first": "$created_at"},
+                    "step_count": {"$sum": 1},
+                }
+            },
+            {"$sort": {"updated_at": -1}},
+            {"$limit": max(20, limit * 4)},
+        ]
+        docs = await self._checkpoints.aggregate(pipeline).to_list(
+            length=max(20, limit * 4)
+        )
+        resumable: list[dict[str, Any]] = []
+        for doc in docs:
+            thread_id = str(doc.get("_id") or "")
+            if not thread_id:
+                continue
+            try:
+                cp = self._decode(self.serde, doc["latest_checkpoint"])
+                meta = self._decode(self.serde, doc["latest_metadata"])
+            except Exception:
+                continue
+            channel_values = (
+                cp.get("channel_values", {}) if isinstance(cp, dict) else {}
+            )
+            if not isinstance(channel_values, dict):
+                continue
+            # Skip already-completed runs that produced a final verdict
+            if channel_values.get("verdict") and channel_values.get("research_report"):
+                continue
+            symbol = str(channel_values.get("symbol") or "").upper()
+            if not symbol:
+                continue
+            writes = meta.get("writes") if isinstance(meta, dict) else None
+            last_node = (
+                next(iter(writes.keys()), "research")
+                if isinstance(writes, dict) and writes
+                else "research"
+            )
+            updated = doc.get("updated_at")
+            resumable.append(
+                {
+                    "thread_id": thread_id,
+                    "symbol": symbol,
+                    "last_node": str(last_node),
+                    "step_count": int(doc.get("step_count") or 1),
+                    "has_research_report": bool(channel_values.get("research_report")),
+                    "concerns_count": len(channel_values.get("all_concerns") or []),
+                    "rebuttals_count": len(channel_values.get("all_rebuttals") or []),
+                    "updated_at": (
+                        updated.isoformat()
+                        if isinstance(updated, datetime)
+                        else str(updated or "")
+                    ),
+                }
+            )
+            if len(resumable) >= limit:
+                break
+        return resumable
+
     # Sync fallbacks required by BaseCheckpointSaver interface (Deep Research is async)
     def get_tuple(self, config: RunnableConfig) -> CheckpointTuple | None:
         return None

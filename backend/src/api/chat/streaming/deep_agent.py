@@ -261,6 +261,7 @@ async def stream_with_deep_agent(
                                 on_event=on_event,
                                 current_symbol=request.current_symbol,
                                 resolved_symbol=resolution.symbol,
+                                resume_thread_id=request.resume_thread_id,
                             ),
                             timeout=900.0,
                         )
@@ -532,6 +533,9 @@ async def stream_with_deep_agent(
                         "research_context": result.get("research_context"),
                         "verdict": result.get("verdict"),
                         "evidence": result.get("evidence_summary"),
+                        "deep_context_summary": result.get("deep_context_summary"),
+                        "groundedness": result.get("groundedness"),
+                        "checkpoint_thread_id": result.get("checkpoint_thread_id"),
                     },
                     latency_metrics={
                         "tool_executions": tool_executions,

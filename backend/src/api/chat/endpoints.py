@@ -5,7 +5,7 @@ Chat CRUD endpoints for persistent chat management.
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...core.exceptions import NotFoundError
 from ...services.chat_service import ChatService
@@ -164,3 +164,19 @@ async def update_chat_ui_state(
             status_code=500,
             detail="Failed to update UI state",
         ) from e
+
+
+@router.get("/deep/resumable")
+async def list_resumable_deep_runs(
+    request: Request,
+    limit: int = 15,
+) -> dict[str, Any]:
+    """List interrupted Deep Research checkpoints eligible for one-click resume."""
+    mongodb = getattr(request.app.state, "mongodb", None)
+    if mongodb is None or getattr(mongodb, "database", None) is None:
+        return {"items": [], "count": 0}
+    from ...agent.deep_checkpoint import MongoCheckpointSaver
+
+    saver = MongoCheckpointSaver(mongodb.database)
+    items = await saver.list_resumable_threads(limit=max(1, min(limit, 50)))
+    return {"items": items, "count": len(items)}

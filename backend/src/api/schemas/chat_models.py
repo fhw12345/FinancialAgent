@@ -67,6 +67,11 @@ class ChatRequest(BaseModel):
         None,
         description="Current symbol selected in UI (e.g., 'AAPL'). Takes priority over DB ui_state.",
     )
+    resume_thread_id: str | None = Field(
+        None,
+        max_length=160,
+        description="Optional interrupted Deep Research checkpoint thread_id to resume from.",
+    )
 
 
 class UpdateUIStateRequest(BaseModel):

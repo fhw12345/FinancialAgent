@@ -82,6 +82,7 @@ export const useAnalysis = (
   onThinkingStage?: (stage: string | null) => void,
   onSymbolDetected?: (symbol: string) => void,
   agentVersion: "auto" | "v4-deep" = "auto",
+  resumeThreadId?: string | null,
 ) => {
   const queryClient = useQueryClient();
   const abortActiveRef = useRef<(() => void) | null>(null);
@@ -281,7 +282,8 @@ export const useAnalysis = (
           onDeepEvent,
           // LLM Configuration options
           {
-            agent_version: agentVersion,
+            agent_version: resumeThreadId ? "v4-deep" : agentVersion,
+            ...(resumeThreadId ? { resume_thread_id: resumeThreadId } : {}),
             onRouteSelected,
             onStreamMode,
             onThinkingStage: (stage: string) => {
