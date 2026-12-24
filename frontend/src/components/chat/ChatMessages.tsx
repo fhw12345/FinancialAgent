@@ -141,7 +141,11 @@ const MessageBubble = React.memo<{
         )}
 
         <div
-          className="markdown-content text-sm max-w-none"
+          className={
+            msg.role === "user"
+              ? "text-sm leading-relaxed text-white max-w-none"
+              : "markdown-content text-sm max-w-none"
+          }
           style={translating ? { opacity: 0.7 } : undefined}
         >
           {msg.clarification_required ? (
@@ -150,7 +154,9 @@ const MessageBubble = React.memo<{
               onSelectCandidate={onSymbolCandidateSelect}
             />
           ) : msg.role === "user" ? (
-            <p className="text-sm">{msg.content}</p>
+            <p className="text-sm text-white whitespace-pre-wrap break-words">
+              {msg.content}
+            </p>
           ) : (
             <AssistantMarkdown>{localizedContent}</AssistantMarkdown>
           )}

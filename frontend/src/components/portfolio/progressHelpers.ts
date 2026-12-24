@@ -8,6 +8,7 @@
 
 export interface ProgressStep {
   type: string;
+  agent_run_id?: string | null;
   timestamp?: string;
   symbol?: string;
   subagent?: string;

@@ -26,6 +26,8 @@ from ...services.holdings_ledger import (
     NoHoldingToSellError,
     OversellError,
     apply_transaction,
+    financial_fields_changed,
+    replay_symbol_holding,
 )
 from ..dependencies.portfolio_deps import get_holding_repository
 from ..dependencies.rate_limit import limiter
@@ -118,39 +120,65 @@ async def update_user_transaction(
             status_code=404, detail=f"Transaction {transaction_id} not found"
         )
 
-    # Reverse old → update DB → forward new. If forward fails, restore.
+    # Non-financial edits (e.g. notes-only or timestamp-only tweak) must NOT
+    # reverse/re-apply holdings — that caused cost-basis drift.
+    needs_replay = financial_fields_changed(old, payload) or (
+        payload.executed_at is not None and payload.executed_at != old.executed_at
+    )
+    if not needs_replay:
+        new = await repo.update(transaction_id, payload)
+        if new is None:
+            raise HTTPException(status_code=404, detail="Transaction vanished mid-edit")
+        return new
+
+    # Snapshot all transactions for this symbol BEFORE updating so we can
+    # infer any pre-transaction opening lot and replay chronologically.
+    prior_txs = await repo.list_recent(symbol=old.symbol, limit=5000)
+    eff_qty = payload.quantity if payload.quantity is not None else old.quantity
+    eff_price = payload.price if payload.price is not None else old.price
+    eff_total = (
+        payload.total_amount
+        if payload.total_amount is not None
+        else round(eff_qty * eff_price, 4)
+    )
+    eff_exec = (
+        payload.executed_at if payload.executed_at is not None else old.executed_at
+    )
+    candidate_tx = old.model_copy(
+        update={
+            "quantity": eff_qty,
+            "price": eff_price,
+            "total_amount": eff_total,
+            "executed_at": eff_exec,
+            "notes": payload.notes if payload.notes is not None else old.notes,
+        }
+    )
+    new_txs = [
+        candidate_tx if t.transaction_id == transaction_id else t for t in prior_txs
+    ]
+
+    # Validate replay first before mutating either collection.
     try:
-        await apply_transaction(old, holding_repo, sign=-1)
+        await replay_symbol_holding(
+            old.symbol,
+            prior_txs=prior_txs,
+            new_txs=new_txs,
+            holding_repo=holding_repo,
+            dry_run=True,
+        )
     except (OversellError, NoHoldingToSellError) as e:
-        # Already-edited holdings somewhere have made the old tx un-reversible
-        raise HTTPException(
-            status_code=409,
-            detail=f"Cannot edit: holdings state changed since this tx ({e})",
-        ) from e
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     new = await repo.update(transaction_id, payload)
     if new is None:
-        # Re-apply old as best-effort restore
-        await apply_transaction(old, holding_repo, sign=1)
         raise HTTPException(status_code=404, detail="Transaction vanished mid-edit")
 
-    try:
-        await apply_transaction(new, holding_repo, sign=1)
-    except (OversellError, NoHoldingToSellError) as e:
-        # Restore: revert to old in both places
-        await apply_transaction(new, holding_repo, sign=-1)
-        await repo.update(
-            transaction_id,
-            UserTransactionUpdate(
-                quantity=old.quantity,
-                price=old.price,
-                total_amount=old.total_amount,
-                executed_at=old.executed_at,
-                notes=old.notes,
-            ),
-        )
-        await apply_transaction(old, holding_repo, sign=1)
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    await replay_symbol_holding(
+        old.symbol,
+        prior_txs=prior_txs,
+        new_txs=new_txs,
+        holding_repo=holding_repo,
+    )
     return new
 
 
@@ -171,11 +199,26 @@ async def delete_user_transaction(
         raise HTTPException(
             status_code=404, detail=f"Transaction {transaction_id} not found"
         )
+    prior_txs = await repo.list_recent(symbol=tx.symbol, limit=5000)
+    remaining_txs = [t for t in prior_txs if t.transaction_id != transaction_id]
     try:
-        await apply_transaction(tx, holding_repo, sign=-1)
+        await replay_symbol_holding(
+            tx.symbol,
+            prior_txs=prior_txs,
+            new_txs=remaining_txs,
+            holding_repo=holding_repo,
+            dry_run=True,
+        )
     except (OversellError, NoHoldingToSellError) as e:
         raise HTTPException(
             status_code=409,
             detail=f"Cannot delete: would leave holdings inconsistent ({e})",
         ) from e
+
     await repo.delete(transaction_id)
+    await replay_symbol_holding(
+        tx.symbol,
+        prior_txs=prior_txs,
+        new_txs=remaining_txs,
+        holding_repo=holding_repo,
+    )

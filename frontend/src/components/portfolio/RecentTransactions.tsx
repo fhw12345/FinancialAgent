@@ -7,7 +7,9 @@
  */
 
 import { useState } from "react";
+import axios from "axios";
 import { ArrowDownCircle, ArrowUpCircle, Pencil, Trash2 } from "lucide-react";
+import { useHoldings } from "../../hooks/usePortfolio";
 import {
   useDeleteUserTransaction,
   useUpdateUserTransaction,
@@ -52,16 +54,32 @@ function SideBadge({
   );
 }
 
+function extractServerError(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    const detail = (err.response?.data as { detail?: unknown } | undefined)
+      ?.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
 export function RecentTransactions() {
   const { isZh, language, bi } = useLocaleText();
   const { data: txs = [], isLoading, error } = useUserTransactions();
+  const { data: holdings = [] } = useHoldings();
   const updateMut = useUpdateUserTransaction();
   const deleteMut = useDeleteUserTransaction();
 
   const [editing, setEditing] = useState<UserTransaction | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
 
-  const handleSubmitEdit = async (values: TransactionFormValues) => {
+  const handleSubmitEdit = async (
+    values: TransactionFormValues,
+    meta?: { executedAtDirty: boolean },
+  ) => {
     if (!editing) return;
+    setEditError(null);
     try {
       await updateMut.mutateAsync({
         transactionId: editing.transaction_id,
@@ -69,15 +87,18 @@ export function RecentTransactions() {
           quantity: values.quantity,
           price: values.price,
           total_amount: values.total_amount,
-          executed_at: values.executed_at
-            ? new Date(values.executed_at).toISOString()
-            : undefined,
+          // Preserve original exact UTC timestamp (including seconds) when unchanged
+          ...((meta?.executedAtDirty ?? true) && values.executed_at
+            ? { executed_at: new Date(values.executed_at).toISOString() }
+            : {}),
           notes: values.notes,
         },
       });
       setEditing(null);
-    } catch {
-      // Mutation surfaces error; keep modal open so user can fix
+    } catch (e) {
+      setEditError(
+        extractServerError(e, isZh ? "保存失败，请检查输入" : "Save failed"),
+      );
     }
   };
 
@@ -189,7 +210,10 @@ export function RecentTransactions() {
                   <td className="py-2 pr-3 text-right">
                     <div className="inline-flex gap-1">
                       <button
-                        onClick={() => setEditing(tx)}
+                        onClick={() => {
+                          setEditError(null);
+                          setEditing(tx);
+                        }}
                         className="rounded p-1 text-gray-500 hover:bg-blue-50 hover:text-blue-700"
                         aria-label="Edit"
                         title="Edit"
@@ -217,7 +241,12 @@ export function RecentTransactions() {
       <AddTransactionModal
         open={!!editing}
         initial={editing}
-        onClose={() => setEditing(null)}
+        holdings={holdings}
+        serverError={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
         onSubmit={handleSubmitEdit}
         submitting={updateMut.isPending}
       />
