@@ -48,3 +48,38 @@ def test_format_picks_report_builds_ranked_table_with_company_names() -> None:
     assert md.index("| **NEE**") < md.index("| **SO**")
     assert "#### 1. NEE — NextEra Energy" in md
     assert "#### 2. SO — " in md
+
+
+def test_format_picks_report_extracts_reference_buy_zone_label() -> None:
+    results = [
+        SimpleNamespace(
+            symbol="NVDA",
+            analysis_text=(
+                "- **快照**：现价 **$140.83**｜市值 **$3,379.4B**｜TTM P/E **15.86x**。\n"
+                "- **参考价位**：参考买入区 **$123.54–$133.61**｜止盈/减仓 **$156.67**｜"
+                "止损参考 **$118.25**。\n"
+                "- **初筛结论**：**值得深度研究** — 15.86x估值叠加62.54%净利率具备赔率。"
+            ),
+        ),
+    ]
+    md = format_picks_report(results, date_str="2026-12-24 02:28 UTC", is_zh=True)
+    assert "| **NVDA** · NVIDIA Corporation" in md
+    assert "| $140.83 | $123.54–$133.61 | $156.67 | $118.25 |" in md
+
+
+def test_distill_one_liner_strips_hedging_tails() -> None:
+    results = [
+        SimpleNamespace(
+            symbol="NVDA",
+            analysis_text=(
+                "- **快照**：现价 **$140.83**。\n"
+                "- **参考价位**：参考买入区 **$123.54–$133.61**｜止盈/减仓 **$156.67**｜"
+                "止损参考 **$118.25**。\n"
+                "- **初筛结论**：**值得深度研究** — 15.86x估值叠加62.54%净利率具备赔率，"
+                "但须待完整财报与供应链订单进一步验证（仅初筛参考，不构成交易指令）。"
+            ),
+        ),
+    ]
+    md = format_picks_report(results, date_str="2026-12-24 02:28 UTC", is_zh=True)
+    assert "15.86x估值叠加62.54%净利率具备赔率。" in md
+    assert "须待完整财报" not in md.split("### 2.")[0]

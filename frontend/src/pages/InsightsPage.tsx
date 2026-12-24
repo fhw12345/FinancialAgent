@@ -21,10 +21,9 @@ import {
 } from "../hooks/useInsights";
 import { MarketMovers } from "../components/MarketMovers";
 import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
+import { PortfolioReportModal } from "../components/portfolio/PortfolioReportModal";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { usePortfolioChats } from "../hooks/usePortfolioChats";
-import { usePortfolioChatDetail } from "../hooks/usePortfolioChatDetail";
-import { ChatMessages } from "../components/chat/ChatMessages";
 import { formatTimestamp } from "../utils/timeFormatter";
 import { getRecordValue } from "../utils/safeRecord";
 
@@ -254,67 +253,6 @@ interface InsightsPageProps {
   onSelectTicker?: (ticker: string) => void;
 }
 
-function PicksReportModal({
-  chatId,
-  onClose,
-}: {
-  chatId: string;
-  onClose: () => void;
-}) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language.toLowerCase().startsWith("zh");
-  const { data: chatDetail, isLoading } = usePortfolioChatDetail(chatId);
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-    >
-      <button
-        type="button"
-        aria-label={isZh ? "关闭" : "Close"}
-        onClick={onClose}
-        className="fixed inset-0 w-full h-full cursor-default"
-        tabIndex={-1}
-      />
-      <div className="relative z-10 bg-white rounded-2xl border border-slate-200/80 shadow-[0_24px_70px_-16px_rgba(15,23,42,0.3)] max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-b from-slate-50/90 to-white border-b border-slate-200/80 flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight text-slate-950">
-            {chatDetail?.chat?.title ||
-              (isZh ? "今日精选初筛报告" : "Today's Sector Picks Report")}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 px-2 py-1 text-sm"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12 text-sm text-gray-500">
-              {isZh ? "正在加载精选报告…" : "Loading picks report…"}
-            </div>
-          ) : chatDetail?.messages ? (
-            <ChatMessages
-              messages={chatDetail.messages}
-              isAnalysisPending={false}
-              chatId={chatId}
-              sortOrder="newest"
-            />
-          ) : (
-            <div className="flex items-center justify-center py-12 text-sm text-gray-500">
-              {isZh ? "暂无报告内容" : "No report messages"}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** Main Market Discovery & Insights page */
 export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {}) {
   const { t, i18n } = useTranslation(["insights", "common"]);
@@ -440,9 +378,11 @@ export default function InsightsPage({ onSelectTicker }: InsightsPageProps = {})
         </div>
       </div>
       {activePicksReportId && (
-        <PicksReportModal
+        <PortfolioReportModal
           chatId={activePicksReportId}
           onClose={() => setActivePicksReportId(null)}
+          fallbackTitle={isZh ? "今日精选初筛报告" : "Today's Sector Picks Report"}
+          onSelectTicker={onSelectTicker}
         />
       )}
     </div>

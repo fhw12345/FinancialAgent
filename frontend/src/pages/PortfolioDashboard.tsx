@@ -6,7 +6,7 @@
  *     personal Research Workbench chats).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useQueryClient as useReactQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -14,7 +14,6 @@ import {
   useHoldings,
   useRefreshHoldingPrices,
 } from "../hooks/usePortfolio";
-import { usePortfolioChatDetail } from "../hooks/usePortfolioChatDetail";
 import { PortfolioSummaryTable } from "../components/portfolio/PortfolioSummaryTable";
 import { ResizableColumn } from "../components/portfolio/ResizableColumn";
 import { WatchlistPanel } from "../components/portfolio/WatchlistPanel";
@@ -23,8 +22,8 @@ import { SettingsPanel } from "../components/portfolio/SettingsPanel";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { usePortfolioChats } from "../hooks/usePortfolioChats";
 import { AnalysisButtons } from "../components/portfolio/AnalysisButtons";
+import { PortfolioReportModal } from "../components/portfolio/PortfolioReportModal";
 import { ChatSidebar } from "../components/chat/ChatSidebar";
-import { ChatMessages } from "../components/chat/ChatMessages";
 import { formatPL, getPLColor } from "../services/portfolioApi";
 
 type MainTab = "holdings" | "watchlist" | "transactions";
@@ -260,102 +259,14 @@ export default function PortfolioDashboard() {
         )}
       </div>
 
-      {/* Analysis Report Modal */}
+      {/* Institutional Tearsheet Report Modal */}
       {activeChatId && !isSidebarCollapsed && (
-        <ChatMessagesModal
+        <PortfolioReportModal
           chatId={activeChatId}
           onClose={() => setActiveChatId(null)}
           sortOrder={messageSortOrder}
         />
       )}
-    </div>
-  );
-}
-
-function ChatMessagesModal({
-  chatId,
-  onClose,
-  sortOrder,
-}: {
-  chatId: string;
-  onClose: () => void;
-  sortOrder: "newest" | "oldest";
-}) {
-  const { t } = useTranslation(["portfolio", "common"]);
-  const { data: chatDetail, isLoading } = usePortfolioChatDetail(chatId);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-    >
-      <button
-        type="button"
-        aria-label={t("common:buttons.close", { defaultValue: "Close" })}
-        onClick={onClose}
-        className="fixed inset-0 w-full h-full cursor-default"
-        tabIndex={-1}
-      />
-      <div className="relative z-10 bg-white rounded-2xl border border-slate-200/80 shadow-[0_24px_70px_-16px_rgba(15,23,42,0.3)] max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-b from-slate-50/90 to-white border-b border-slate-200/80 flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight text-slate-950">
-            {chatDetail?.chat?.title || t("portfolio:modal.analysisMessages")}
-          </h2>
-          <button
-            type="button"
-            aria-label={t("common:buttons.close", { defaultValue: "Close" })}
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors p-2"
-          >
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
-            <div className="flex items-center justify-center h-full py-12">
-              <div className="text-gray-500">
-                {t("portfolio:modal.loadingMessages")}
-              </div>
-            </div>
-          ) : chatDetail?.messages ? (
-            <ChatMessages
-              messages={chatDetail.messages}
-              isAnalysisPending={false}
-              chatId={chatId}
-              sortOrder={sortOrder}
-            />
-          ) : (
-            <div className="flex items-center justify-center h-full py-12">
-              <div className="text-gray-500">
-                {t("portfolio:modal.noMessages")}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }
