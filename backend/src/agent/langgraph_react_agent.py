@@ -513,9 +513,10 @@ class FinancialAnalysisReActAgent:
                 ],
             )
 
-        active_graph = (
-            self._concise_agent
-            if concise_screen and getattr(self, "_concise_agent", None) is not None
+        concise_graph = getattr(self, "_concise_agent", None)
+        active_graph: Any = (
+            concise_graph
+            if concise_screen and concise_graph is not None
             else self.agent
         )
         try:
