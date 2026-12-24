@@ -72,12 +72,17 @@ class AnalysisToolCache:
             if key in cache._cache:
                 cache._hits += 1
                 logger.debug("Tool cache hit", tool=tool.name)
+                cached_val = cache._cache[key]
                 trace = active_run_trace()
                 if trace is not None:
                     trace.record_tool_span(
-                        tool_name=tool.name, duration_ms=0, status="ok", cache_hit=True
+                        tool_name=tool.name,
+                        duration_ms=0,
+                        status="ok",
+                        cache_hit=True,
+                        output_chars=len(cached_val),
                     )
-                return cache._cache[key]
+                return cached_val
 
             existing_future = cache._inflight.get(key)
             if existing_future is not None:
@@ -92,6 +97,7 @@ class AnalysisToolCache:
                         duration_ms=int((time.perf_counter() - wait_started) * 1000),
                         status="ok",
                         cache_hit=True,
+                        output_chars=len(res),
                     )
                 return res
 
@@ -115,6 +121,7 @@ class AnalysisToolCache:
                         duration_ms=int((time.perf_counter() - started) * 1000),
                         status="ok",
                         cache_hit=False,
+                        output_chars=len(text_result),
                     )
                 return text_result
             except BaseException as exc:

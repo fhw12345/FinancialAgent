@@ -29,6 +29,7 @@ import structlog
 
 from ..core.utils.date_utils import utcnow
 from ..evals.pricing import MODEL_PRICING_USD, ModelPricing, calculate_cost_usd
+from .token_attribution import build_trace_attribution, estimate_text_tokens
 
 logger = structlog.get_logger(__name__)
 
@@ -179,6 +180,7 @@ class RunTraceRecorder:
         output_tokens: int = 0,
         reasoning_tokens: int = 0,
         cache_read_input_tokens: int = 0,
+        input_anatomy: dict[str, Any] | None = None,
         fallback_used: bool = False,
         fallback_from: str | None = None,
         fallback_reason: str | None = None,
@@ -192,11 +194,22 @@ class RunTraceRecorder:
         )
         offset_ms = max(0, int((time.perf_counter() - self.started_mono) * 1000))
         start_offset_ms = max(0, offset_ms - max(0, duration_ms))
+        eff_node = node or _current_node_var.get() or role
+        eff_sym = symbol or _current_symbol_var.get() or ""
+        turn_index = (
+            sum(
+                1
+                for sp in self.spans
+                if sp.get("symbol") == eff_sym and sp.get("node") == eff_node
+            )
+            + 1
+        )
         self.spans.append(
             {
                 "kind": "llm",
-                "node": node or _current_node_var.get() or role,
-                "symbol": symbol or _current_symbol_var.get() or "",
+                "node": eff_node,
+                "symbol": eff_sym,
+                "turn_index": turn_index,
                 "role": role,
                 "provider": provider,
                 "model": model,
@@ -208,6 +221,7 @@ class RunTraceRecorder:
                 "reasoning_tokens": max(0, int(reasoning_tokens)),
                 "cache_read_input_tokens": max(0, int(cache_read_input_tokens)),
                 "total_tokens": max(0, int(input_tokens) + int(output_tokens)),
+                "input_anatomy": input_anatomy,
                 "estimated_cost_usd": cost_usd,
                 "cost_source": cost_source,
                 "fallback_used": bool(fallback_used),
@@ -226,6 +240,8 @@ class RunTraceRecorder:
         duration_ms: int,
         status: str = "ok",
         cache_hit: bool = False,
+        output_chars: int = 0,
+        est_output_tokens: int | None = None,
         node: str | None = None,
         symbol: str | None = None,
         error: str | None = None,
@@ -236,6 +252,12 @@ class RunTraceRecorder:
             self.tool_cache_misses += 1
         offset_ms = max(0, int((time.perf_counter() - self.started_mono) * 1000))
         start_offset_ms = max(0, offset_ms - max(0, duration_ms))
+        eff_chars = max(0, int(output_chars))
+        eff_est_tok = (
+            max(0, int(est_output_tokens))
+            if est_output_tokens is not None
+            else (estimate_text_tokens("x" * eff_chars) if eff_chars > 0 else 0)
+        )
         self.tool_spans.append(
             {
                 "kind": "tool",
@@ -246,6 +268,8 @@ class RunTraceRecorder:
                 "duration_ms": max(0, int(duration_ms)),
                 "status": status,
                 "cache_hit": bool(cache_hit),
+                "output_chars": eff_chars,
+                "est_output_tokens": eff_est_tok,
                 "error": (error or "")[:200] or None,
             }
         )
@@ -314,6 +338,7 @@ class RunTraceRecorder:
             "tool_cache_hit_rate": cache_hit_rate,
             "providers_used": providers_used,
             "models_used": models_used,
+            "attribution": build_trace_attribution(self.spans, self.tool_spans),
             "spans": self.spans,
             "tool_spans": self.tool_spans[:250],
         }
@@ -483,4 +508,12 @@ async def get_run_trace(mongodb: Any, run_id: str) -> dict[str, Any] | None:
     if coll is None:
         return None
     doc = await coll.find_one({"run_id": run_id})
-    return _serialize_doc(doc) if doc else None
+    if not doc:
+        return None
+    serialized = _serialize_doc(doc)
+    if "attribution" not in serialized:
+        serialized["attribution"] = build_trace_attribution(
+            serialized.get("spans") or [],
+            serialized.get("tool_spans") or [],
+        )
+    return serialized

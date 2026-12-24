@@ -289,6 +289,9 @@ class FinancialAnalysisReActAgent:
             self.tools,
             prompt=_build_dynamic_messages,
         )
+        from .concise_screen_agent import build_concise_screen_agent
+
+        self._concise_agent = build_concise_screen_agent(self.llm, self.tools)
 
         logger.info(
             "FinancialAnalysisReActAgent initialized",
@@ -392,6 +395,7 @@ class FinancialAnalysisReActAgent:
         additional_callbacks: list[typing.Any] | None = None,
         language: SupportedLanguage = DEFAULT_LANGUAGE,
         chat_id: str | None = None,
+        concise_screen: bool = False,
     ) -> dict[str, Any]:
         """
         Invoke ReAct agent with user message and conversation history.
@@ -476,7 +480,9 @@ class FinancialAnalysisReActAgent:
         }
 
         # Build callbacks list
-        callbacks: list[Any] = []
+        from .concise_screen_agent import RunTraceToolCallback
+
+        callbacks: list[Any] = [RunTraceToolCallback()]
         if additional_callbacks:
             callbacks.extend(additional_callbacks)
         if langfuse_handler:
@@ -507,9 +513,15 @@ class FinancialAnalysisReActAgent:
                 ],
             )
 
+        concise_graph = getattr(self, "_concise_agent", None)
+        active_graph: Any = (
+            concise_graph
+            if concise_screen and concise_graph is not None
+            else self.agent
+        )
         try:
             result = await retry_transient_async(
-                lambda: self.agent.ainvoke({"messages": messages}, config=config),
+                lambda: active_graph.ainvoke({"messages": messages}, config=config),
                 operation_name="react_agent",
                 log_context={"trace_id": trace_id},
             )

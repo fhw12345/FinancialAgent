@@ -1,7 +1,8 @@
 /**
- * TracesPage — Run Trace & Cost Observability panel inside SystemPage.
- * Displays aggregate run KPIs (total spend, avg latency, token usage, fallbacks,
- * tool cache hit rate), recent runs list, and expandable LLM + Tool waterfall.
+ * TracesPage — Run Trace & 4D Token Attribution panel inside SystemPage.
+ * Displays aggregate run KPIs, recent runs list, and a 3-layer Token Attribution
+ * inspector (Context Anatomy + Diagnostics, Switchable Breakdown Chart,
+ * Symbol-Grouped Execution Tree with Turn anatomy, and Heaviest Tools table).
  */
 
 import { useState } from "react";
@@ -24,29 +25,13 @@ import {
   type RunTraceSummaryItem,
 } from "../services/traces";
 import { uiLabel } from "../utils/i18n/uiLabels";
-
-function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "0ms";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1)}s`;
-  const m = Math.floor(s / 60);
-  const rem = Math.round(s % 60);
-  return `${m}m ${rem}s`;
-}
-
-function formatUsd(v: number): string {
-  if (!Number.isFinite(v) || v <= 0) return "$0.000";
-  if (v < 0.01) return `$${v.toFixed(4)}`;
-  return `$${v.toFixed(3)}`;
-}
-
-function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(Math.round(n));
-}
+import { ExecutionTree } from "../components/traces/ExecutionTree";
+import { TokenAttributionCards } from "../components/traces/TokenAttributionCards";
+import {
+  formatDuration,
+  formatTokens,
+  formatUsd,
+} from "../components/traces/traceFormatters";
 
 function entryPointLabel(ep: string, isZh: boolean): string {
   const map: Record<string, [string, string]> = {
@@ -102,13 +87,13 @@ export default function TracesPage() {
             </div>
             <h2 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-950">
               {isZh
-                ? "Agent 运行追踪、耗时瀑布与 Token 成本"
-                : "Agent Run Traces, Waterfall & Cost"}
+                ? "Agent 运行追踪、Token 归因与成本诊断"
+                : "Agent Run Traces, Token Attribution & Cost"}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {isZh
-                ? "每次持仓分析、今日精选或工作台深度研报均自动落盘，可逐节点排查耗时瓶颈、工具缓存命中与跨厂商容灾切换。"
-                : "Every holdings, picks, and deep workbench run is recorded locally with per-node latency, token spend, cache hit rate, and failover audits."}
+                ? "拆解每次运行的 Token 去向（工具原文 / 系统底噪 / 历史 / 思考 / 输出），按标的、阶段与工具体积快速定位开销瓶颈。"
+                : "Decomposes token spend across tool payloads, system schemas, prompt history, reasoning, and output—grouped by symbol, stage, and heavy tools."}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -203,7 +188,7 @@ export default function TracesPage() {
           </div>
         </div>
 
-        {/* Main 2-column split: Run List + Waterfall Inspector */}
+        {/* Main 2-column split: Run List + 3-Layer Attribution Inspector */}
         {items.length === 0 ? (
           <div
             className="card-surface p-10 text-center text-sm text-slate-500"
@@ -220,7 +205,7 @@ export default function TracesPage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left: Runs List */}
-            <div className="lg:col-span-5 card-surface overflow-hidden">
+            <div className="lg:col-span-4 card-surface overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/70 flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800">
                   {isZh ? "近期运行记录" : "Recent Runs"}
@@ -229,7 +214,7 @@ export default function TracesPage() {
                   {items.length}
                 </span>
               </div>
-              <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-[760px] overflow-y-auto">
                 {items.map((item: RunTraceSummaryItem) => {
                   const selected = item.run_id === activeRunId;
                   return (
@@ -307,11 +292,11 @@ export default function TracesPage() {
               </div>
             </div>
 
-            {/* Right: Waterfall Detail */}
-            <div className="lg:col-span-7 card-surface overflow-hidden">
+            {/* Right: 3-Layer Attribution & Execution Tree Inspector */}
+            <div className="lg:col-span-8 card-surface overflow-hidden">
               {detailQ.isLoading || !detail ? (
                 <div className="p-8 text-center text-xs text-slate-400">
-                  {isZh ? "加载运行详情中…" : "Loading waterfall…"}
+                  {isZh ? "加载运行详情中…" : "Loading trace details…"}
                 </div>
               ) : (
                 <div className="p-5 space-y-5">
@@ -345,146 +330,35 @@ export default function TracesPage() {
                     </div>
                   </div>
 
-                  {/* LLM Waterfall Spans */}
-                  <div>
-                    <div className="text-xs font-bold text-slate-700 mb-2">
-                      {isZh
-                        ? `LLM 节点耗时瀑布 (${detail.spans.length} 次调用)`
-                        : `LLM Call Waterfall (${detail.spans.length} calls)`}
-                    </div>
-                    {detail.spans.length === 0 ? (
-                      <p className="text-xs text-slate-400">
-                        {isZh ? "本次运行未记录到模型调用。" : "No LLM calls recorded."}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {detail.spans.map((span, idx) => {
-                          const leftPct = Math.min(
-                            94,
-                            (span.start_offset_ms / maxSpanEnd) * 100,
-                          );
-                          const widthPct = Math.max(
-                            3,
-                            Math.min(
-                              100 - leftPct,
-                              (span.duration_ms / maxSpanEnd) * 100,
-                            ),
-                          );
-                          const barColor =
-                            span.status !== "ok"
-                              ? "bg-rose-500"
-                              : span.fallback_used
-                                ? "bg-amber-500"
-                                : "bg-indigo-600";
-                          return (
-                            <div
-                              key={`${span.role}-${idx}`}
-                              className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="font-bold text-slate-900">
-                                    {span.symbol ? `${span.symbol} · ` : ""}
-                                    {span.node}
-                                  </span>
-                                  <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">
-                                    {span.provider}/{span.model}
-                                    {span.reasoning_effort
-                                      ? ` (${span.reasoning_effort})`
-                                      : ""}
-                                  </span>
-                                  {span.fallback_used && (
-                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                                      {isZh ? "容灾降级" : "Fallback"}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="font-mono text-[11px] text-slate-600">
-                                  {formatDuration(span.duration_ms)} ·{" "}
-                                  {formatTokens(span.total_tokens)} tok ·{" "}
-                                  <span className="font-semibold text-slate-900">
-                                    {formatUsd(span.estimated_cost_usd)}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="mt-2 h-2 w-full rounded-full bg-slate-200/80 relative overflow-hidden">
-                                <div
-                                  className={`absolute top-0 bottom-0 rounded-full ${barColor}`}
-                                  style={{
-                                    left: `${leftPct}%`,
-                                    width: `${widthPct}%`,
-                                  }}
-                                />
-                              </div>
-                              {span.fallback_used && span.fallback_from && (
-                                <p className="mt-1 text-[11px] text-amber-800">
-                                  {isZh ? "原模型" : "From"} {span.fallback_from}
-                                  {span.fallback_reason
-                                    ? ` · ${span.fallback_reason}`
-                                    : ""}
-                                </p>
-                              )}
-                              {span.error && (
-                                <p className="mt-1 text-[11px] text-rose-700 font-mono">
-                                  {span.error}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  {/* Layer 1 & Layer 3: Anatomy + Diagnostics + Breakdown + Heaviest Tools */}
+                  {detail.attribution && (
+                    <TokenAttributionCards
+                      attribution={detail.attribution}
+                      totalTokens={detail.total_tokens}
+                      isZh={isZh}
+                    />
+                  )}
 
-                  {/* Tool Calls Summary */}
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Wrench className="h-3.5 w-3.5 text-slate-500" />
+                  {/* Layer 2: Collapsible Symbol-Grouped Execution Tree */}
+                  <ExecutionTree
+                    key={detail.run_id}
+                    spans={detail.spans}
+                    toolSpans={detail.tool_spans}
+                    maxSpanEnd={maxSpanEnd}
+                    isZh={isZh}
+                  />
+
+                  {/* Raw Tool Call Log footer summary */}
+                  {detail.tool_spans.length === 0 && (
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <Wrench className="h-3.5 w-3.5" />
+                      <span>
                         {isZh
-                          ? `工具调用明细 (${detail.tool_spans.length})`
-                          : `Tool Calls (${detail.tool_spans.length})`}
-                      </span>
-                      <span className="font-mono font-normal text-[11px] text-emerald-700">
-                        {isZh
-                          ? `缓存命中 ${detail.tool_cache_hits} / ${detail.tool_cache_hits + detail.tool_cache_misses}`
-                          : `Cache ${detail.tool_cache_hits}/${detail.tool_cache_hits + detail.tool_cache_misses}`}
+                          ? "该历史运行未记录工具调用体积（新发起的分析将自动采集）。"
+                          : "No tool spans recorded for this legacy run (new runs capture payload size automatically)."}
                       </span>
                     </div>
-                    {detail.tool_spans.length === 0 ? (
-                      <p className="text-xs text-slate-400">
-                        {isZh ? "无工具调用记录。" : "No tool spans."}
-                      </p>
-                    ) : (
-                      <div className="max-h-52 overflow-y-auto rounded-lg border border-slate-200/80 divide-y divide-slate-100 text-xs">
-                        {detail.tool_spans.map((t, idx) => (
-                          <div
-                            key={`${t.tool_name}-${idx}`}
-                            className="flex items-center justify-between gap-2 px-3 py-1.5 bg-white"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-mono font-semibold text-slate-800 truncate">
-                                {t.tool_name}
-                              </span>
-                              {t.symbol && (
-                                <span className="text-[10.5px] font-mono text-slate-400">
-                                  {t.symbol}
-                                </span>
-                              )}
-                              {t.cache_hit && (
-                                <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                  {isZh ? "缓存命中" : "Cache Hit"}
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono text-[11px] text-slate-500 shrink-0">
-                              {formatDuration(t.duration_ms)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               )}
             </div>

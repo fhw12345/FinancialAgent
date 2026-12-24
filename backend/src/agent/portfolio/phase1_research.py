@@ -308,13 +308,25 @@ class Phase1ResearchMixin:
                     )
                 import time as _time
 
+                from ...services.run_trace import trace_node_scope
+
                 _screen_t0 = _time.perf_counter()
                 eff_react_lang = _resolve_phase1_language(language)
-                response = await self.react_agent.ainvoke(
-                    prompt,
-                    conversation_history=conversation_history,
-                    language=eff_react_lang,
-                )
+                node_tag = "picks_screen" if concise_screen else "react_research"
+                with trace_node_scope(node=node_tag, symbol=symbol):
+                    try:
+                        response = await self.react_agent.ainvoke(
+                            prompt,
+                            conversation_history=conversation_history,
+                            language=eff_react_lang,
+                            concise_screen=concise_screen,
+                        )
+                    except TypeError:
+                        response = await self.react_agent.ainvoke(
+                            prompt,
+                            conversation_history=conversation_history,
+                            language=eff_react_lang,
+                        )
                 if progress_key:
                     from ...services.portfolio_progress import portfolio_progress_hub
 

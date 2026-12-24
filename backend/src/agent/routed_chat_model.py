@@ -39,6 +39,7 @@ from ..services.run_trace import (
     extract_cache_read_tokens,
     extract_usage_from_message,
 )
+from ..services.token_attribution import estimate_input_anatomy
 from .retry import is_retryable_llm_error, retry_transient_async
 
 logger = structlog.get_logger(__name__)
@@ -420,6 +421,11 @@ class RoutedChatModel(BaseChatModel):
             if trace is not None:
                 in_tok, out_tok, reason_tok = extract_usage_from_message(ai_message)
                 cache_read = extract_cache_read_tokens(ai_message)
+                anatomy = estimate_input_anatomy(
+                    messages,
+                    in_tok,
+                    bound_tool_count=len(self.bound_tools),
+                )
                 trace.record_llm_span(
                     role=candidate.role,
                     provider=candidate.provider,
@@ -430,6 +436,7 @@ class RoutedChatModel(BaseChatModel):
                     output_tokens=out_tok,
                     reasoning_tokens=reason_tok,
                     cache_read_input_tokens=cache_read,
+                    input_anatomy=anatomy,
                     fallback_used=is_fallback,
                     fallback_from=fallback_from,
                     fallback_reason=fallback_reason if is_fallback else None,
@@ -540,6 +547,11 @@ class RoutedChatModel(BaseChatModel):
                 )
             trace = active_run_trace()
             if trace is not None:
+                anatomy = estimate_input_anatomy(
+                    messages,
+                    in_tok,
+                    bound_tool_count=len(self.bound_tools),
+                )
                 trace.record_llm_span(
                     role=candidate.role,
                     provider=candidate.provider,
@@ -549,6 +561,7 @@ class RoutedChatModel(BaseChatModel):
                     input_tokens=in_tok,
                     output_tokens=out_tok,
                     reasoning_tokens=reason_tok,
+                    input_anatomy=anatomy,
                     fallback_used=is_fallback,
                     fallback_from=fallback_from,
                     fallback_reason=fallback_reason if is_fallback else None,
