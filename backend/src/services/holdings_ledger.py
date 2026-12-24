@@ -95,11 +95,10 @@ def _infer_base_anchor(
     ordered = sorted(prior_txs, key=_tx_sort_key)
     net_tx_qty = sum(
         (
-            Decimal(str(t.quantity))
-            if t.side == "buy"
-            else -Decimal(str(t.quantity))
-        )
-        for t in ordered
+            Decimal(str(t.quantity)) if t.side == "buy" else -Decimal(str(t.quantity))
+            for t in ordered
+        ),
+        Decimal("0"),
     )
     base_qty = existing_qty - net_tx_qty
     if base_qty <= 0:
@@ -153,9 +152,7 @@ async def replay_symbol_holding(
     else:
         base_qty, base_cost = Decimal("0"), Decimal("0")
 
-    final_qty, final_avg = _replay_lots(
-        new_txs, base_qty=base_qty, base_cost=base_cost
-    )
+    final_qty, final_avg = _replay_lots(new_txs, base_qty=base_qty, base_cost=base_cost)
     qty_f = float(final_qty)
     avg_f = round(float(final_avg), 4) if final_qty > 0 else 0.0
 
@@ -259,9 +256,7 @@ async def apply_transaction(
         )
 
 
-def financial_fields_changed(
-    old: UserTransaction, payload: Any
-) -> bool:
+def financial_fields_changed(old: UserTransaction, payload: Any) -> bool:
     """Return True only if an edit changes quantity, price, or total_amount."""
     if payload.quantity is not None and Decimal(str(payload.quantity)) != Decimal(
         str(old.quantity)

@@ -164,8 +164,7 @@ async def update_user_transaction(
         }
     )
     new_txs = [
-        candidate_tx if t.transaction_id == transaction_id else t
-        for t in prior_txs
+        candidate_tx if t.transaction_id == transaction_id else t for t in prior_txs
     ]
 
     # Validate replay first before mutating either collection.

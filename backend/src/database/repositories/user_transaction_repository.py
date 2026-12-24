@@ -5,9 +5,9 @@ Hard-deletes; updated_at bumped on each write.
 
 from __future__ import annotations
 
-from datetime import UTC
 import typing
 import uuid
+from datetime import UTC
 from typing import Any
 
 import structlog
