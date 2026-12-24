@@ -232,9 +232,7 @@ class RunTraceRecorder:
         error: str | None = None,
     ) -> dict[str, Any]:
         finished_at = utcnow()
-        total_duration_ms = max(
-            1, int((time.perf_counter() - self.started_mono) * 1000)
-        )
+        total_duration_ms = max(1, int((time.perf_counter() - self.started_mono) * 1000))
         eff_status = status or self.status
         eff_error = error if error is not None else self.error
 

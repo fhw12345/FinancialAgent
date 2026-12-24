@@ -89,7 +89,9 @@ class ProviderCircuitBreaker:
             entry.total_successes += 1
             entry.last_success_at = now
 
-    def record_failure(self, provider: str, model: str, error: str = "") -> CircuitState:
+    def record_failure(
+        self, provider: str, model: str, error: str = ""
+    ) -> CircuitState:
         """Record a transient failure and trip open when threshold is reached."""
         key = (provider, model)
         now = self._now()

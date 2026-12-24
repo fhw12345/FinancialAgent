@@ -315,7 +315,9 @@ class RoutedChatModel(BaseChatModel):
                 duration_ms = int((time.perf_counter() - started) * 1000)
                 last_exc = exc
                 if is_retryable_llm_error(exc):
-                    breaker.record_failure(candidate.provider, candidate.model, str(exc))
+                    breaker.record_failure(
+                        candidate.provider, candidate.model, str(exc)
+                    )
                 trace = active_run_trace()
                 if trace is not None:
                     trace.record_llm_span(
@@ -471,7 +473,9 @@ class RoutedChatModel(BaseChatModel):
                     yield gen_chunk
             except Exception as exc:
                 if is_retryable_llm_error(exc):
-                    breaker.record_failure(candidate.provider, candidate.model, str(exc))
+                    breaker.record_failure(
+                        candidate.provider, candidate.model, str(exc)
+                    )
                 if not yielded_any and idx < len(candidates) - 1:
                     fallback_reason = f"{type(exc).__name__}: {str(exc)[:140]}"
                     continue
