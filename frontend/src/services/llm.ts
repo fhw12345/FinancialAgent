@@ -59,6 +59,27 @@ const copilotLoginSchema = z
   })
   .nullable();
 
+export const providerCircuitSchema = z.object({
+  state: z.enum(["closed", "open", "half_open"]).default("closed"),
+  open_models: z.array(z.string()).default([]),
+  half_open_models: z.array(z.string()).default([]),
+  total_failures: z.number().int().nonnegative().default(0),
+  cooldown_remaining_s: z.number().nonnegative().default(0),
+});
+export type ProviderCircuit = z.infer<typeof providerCircuitSchema>;
+
+export const circuitBreakerEntrySchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  state: z.enum(["closed", "open", "half_open"]),
+  consecutive_failures: z.number().int().nonnegative(),
+  total_failures: z.number().int().nonnegative(),
+  total_successes: z.number().int().nonnegative(),
+  cooldown_remaining_s: z.number().nonnegative(),
+  last_error: z.string().default(""),
+});
+export type CircuitBreakerEntry = z.infer<typeof circuitBreakerEntrySchema>;
+
 export const providerSummarySchema = z.object({
   id: providerIdSchema,
   label: z.string(),
@@ -75,6 +96,7 @@ export const providerSummarySchema = z.object({
   github_authorized: z.boolean().optional(),
   authenticated: z.boolean().optional(),
   login: copilotLoginSchema.optional(),
+  circuit: providerCircuitSchema.optional(),
 });
 export type ProviderSummary = z.infer<typeof providerSummarySchema>;
 
@@ -85,6 +107,8 @@ export const llmStatusSchema = z.object({
   available_models: z.array(modelDescriptorSchema),
   default_target: modelTargetSchema.nullable(),
   role_overrides: z.record(modelTargetSchema),
+  role_fallbacks: z.record(z.array(modelTargetSchema)).optional(),
+  circuit_breakers: z.array(circuitBreakerEntrySchema).optional(),
   routing_revision: z.number().int().nonnegative(),
   roles: z.array(z.object({ id: z.string(), label: z.string() })),
   recommended_copilot_roles: z.record(z.string()).default({}),
@@ -155,6 +179,7 @@ export async function updateLLMRouting(
   payload: {
     default_target: ModelTarget | null;
     role_overrides: Record<string, ModelTarget>;
+    role_fallbacks?: Record<string, ModelTarget[]>;
     expected_revision: number;
   },
   signal?: AbortSignal,
@@ -163,6 +188,21 @@ export async function updateLLMRouting(
     headers: localHeaders,
     signal,
   });
+  return llmStatusSchema.parse(response.data);
+}
+
+export async function resetCircuitBreakers(
+  provider?: ProviderId,
+  signal?: AbortSignal,
+): Promise<LLMStatus> {
+  const url = provider
+    ? `/api/llm/circuit-breakers/reset?provider=${encodeURIComponent(provider)}`
+    : "/api/llm/circuit-breakers/reset";
+  const response = await apiClient.post<unknown>(
+    url,
+    {},
+    { headers: localHeaders, signal },
+  );
   return llmStatusSchema.parse(response.data);
 }
 

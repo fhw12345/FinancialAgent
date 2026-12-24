@@ -116,6 +116,7 @@ class RoutingConfig(BaseModel):
     routing_revision: int = 0
     default_target: ModelTarget | None = None
     role_overrides: dict[str, ModelTarget] = Field(default_factory=dict)
+    role_fallbacks: dict[str, list[ModelTarget]] = Field(default_factory=dict)
 
 
 class LLMStoreState(BaseModel):

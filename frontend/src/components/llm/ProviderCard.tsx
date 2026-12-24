@@ -7,6 +7,7 @@ import {
   extractLLMError,
   fetchLLMStatus,
   refreshProviderModels,
+  resetCircuitBreakers,
   testLLMConnection,
   type LLMStatus,
   type ProviderSummary,
@@ -104,6 +105,17 @@ export default function ProviderCard({ provider, onStatus }: Props) {
     ? "bg-emerald-100 text-emerald-800"
     : "bg-gray-100 text-gray-600";
 
+  const circuit = provider.circuit;
+  const circuitOpen = circuit?.state === "open";
+  const circuitHalfOpen = circuit?.state === "half_open";
+
+  const handleResetCircuit = () =>
+    void run(async () => {
+      const next = await resetCircuitBreakers(provider.id);
+      onStatus(next);
+      setNotice(zh ? "已手动重置熔断状态" : "Circuit breaker reset");
+    });
+
   return (
     <div
       className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
@@ -119,16 +131,68 @@ export default function ProviderCard({ provider, onStatus }: Props) {
               {provider.base_url || (zh ? "未设置端点" : "Endpoint not set")}
             </p>
           </div>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge}`}>
-            {provider.connected
-              ? zh
-                ? `已连接 · ${provider.models.length} 模型`
-                : `Connected · ${provider.models.length} models`
-              : zh
-                ? "未连接"
-                : "Not connected"}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge}`}>
+              {provider.connected
+                ? zh
+                  ? `已连接 · ${provider.models.length} 模型`
+                  : `Connected · ${provider.models.length} models`
+                : zh
+                  ? "未连接"
+                  : "Not connected"}
+            </span>
+            {provider.connected && (
+              <span
+                data-testid={`provider-circuit-${provider.id}`}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                  circuitOpen
+                    ? "bg-rose-100 text-rose-800"
+                    : circuitHalfOpen
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    circuitOpen
+                      ? "bg-rose-500"
+                      : circuitHalfOpen
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
+                  }`}
+                />
+                {circuitOpen
+                  ? zh
+                    ? `熔断中 (${Math.ceil(circuit?.cooldown_remaining_s ?? 0)}s)`
+                    : `Circuit Open (${Math.ceil(circuit?.cooldown_remaining_s ?? 0)}s)`
+                  : circuitHalfOpen
+                    ? zh
+                      ? "半开探测中"
+                      : "Half-Open"
+                    : zh
+                      ? "熔断器正常"
+                      : "Circuit Healthy"}
+              </span>
+            )}
+          </div>
         </div>
+        {(circuitOpen || circuitHalfOpen) && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs text-rose-900">
+            <span>
+              {zh
+                ? `异常模型：${[...(circuit?.open_models ?? []), ...(circuit?.half_open_models ?? [])].join(", ")}`
+                : `Degraded models: ${[...(circuit?.open_models ?? []), ...(circuit?.half_open_models ?? [])].join(", ")}`}
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleResetCircuit}
+              className="shrink-0 rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-medium text-rose-800 hover:bg-rose-100"
+            >
+              {zh ? "立即复位" : "Reset"}
+            </button>
+          </div>
+        )}
 
         {provider.auth_type === "device_oauth" && (
           <div className="space-y-2 text-sm">

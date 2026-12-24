@@ -222,15 +222,18 @@ class DeepReActAgent:
         subagent_name = subagent.config.name
         if emitter and emit_fn:
             emit_fn(emitter.subagent_start(subagent_name, subagent.get_tool_names()))
+        from ..services.run_trace import trace_node_scope
+
         started = time.perf_counter()
         try:
-            result, tool_count = await self._invoke_subagent(
-                subagent,
-                prompt,
-                config=config,
-                emitter=emitter,
-                on_event=on_event,
-            )
+            with trace_node_scope(node=subagent_name):
+                result, tool_count = await self._invoke_subagent(
+                    subagent,
+                    prompt,
+                    config=config,
+                    emitter=emitter,
+                    on_event=on_event,
+                )
             duration_ms = int((time.perf_counter() - started) * 1000)
             if emitter and emit_fn:
                 emit_fn(
@@ -406,13 +409,47 @@ class DeepReActAgent:
             current_date=context.current_date,
             enable_debate=context.enable_debate,
         )
+        from contextlib import nullcontext
+
+        from ..services.run_trace import (
+            RunTraceRecorder,
+            active_run_trace,
+            run_trace_scope,
+            save_run_trace,
+            trace_node_scope,
+        )
+
+        parent_trace = active_run_trace()
+        own_trace: RunTraceRecorder | None = None
+        if parent_trace is None:
+            own_trace = RunTraceRecorder(
+                run_id=current_run_id() or f"deep_{context.session_id}",
+                entry_point="workbench_deep",
+                symbols=[symbol],
+            )
+        trace_cm: Any = (
+            run_trace_scope(own_trace) if own_trace is not None else nullcontext()
+        )
+        trace_db = (
+            getattr(getattr(self._order_repo, "collection", None), "database", None)
+            if self._order_repo is not None
+            else None
+        )
         try:
             from ..services.evidence.service import run_deep
 
-            raw_final_state = await run_deep(
-                self, workflow, initial_state, config, symbol
-            )
+            with trace_cm, trace_node_scope(symbol=symbol):
+                raw_final_state = await run_deep(
+                    self, workflow, initial_state, config, symbol
+                )
         except Exception as exc:
+            if own_trace is not None and trace_db is not None:
+                await save_run_trace(
+                    trace_db,
+                    own_trace,
+                    status="error",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
             logger.error(
                 "Analysis failed",
                 symbol=symbol,
@@ -423,6 +460,9 @@ class DeepReActAgent:
             raise
         finally:
             analysis_cache.log_stats()
+
+        if own_trace is not None and trace_db is not None:
+            await save_run_trace(trace_db, own_trace, status="done")
 
         final_state: dict[str, Any] = dict(raw_final_state)
         # Best-effort Thesis Ledger persistence when a structured verdict completed.

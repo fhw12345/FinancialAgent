@@ -44,6 +44,14 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
         ]),
       ),
   );
+  const [fallbackDraft, setFallbackDraft] = useState<Map<string, string>>(
+    () =>
+      new Map(
+        Object.entries(status.role_fallbacks ?? {})
+          .filter(([, list]) => list.length > 0)
+          .map(([role, list]) => [role, encodeTarget(list[0])]),
+      ),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tested, setTested] = useState<string | null>(null);
@@ -95,10 +103,29 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
     [roleDraft],
   );
 
+  const savedFallbackEntries = useMemo(
+    () =>
+      Object.entries(status.role_fallbacks ?? {})
+        .filter(([, list]) => list.length > 0)
+        .map(([r, list]): [string, string] => [r, encodeTarget(list[0])])
+        .sort(([a], [b]) => a.localeCompare(b)),
+    [status.role_fallbacks],
+  );
+
+  const currentFallbackEntries = useMemo(
+    () =>
+      Array.from(fallbackDraft.entries())
+        .filter(([, v]) => Boolean(v))
+        .sort(([a], [b]) => a.localeCompare(b)),
+    [fallbackDraft],
+  );
+
   const dirty =
     defaultDraft !== encodeTarget(status.default_target) ||
     defaultEffort !== (status.default_target?.reasoning_effort ?? "") ||
-    JSON.stringify(currentRoleEntries) !== JSON.stringify(savedRoleEntries);
+    JSON.stringify(currentRoleEntries) !== JSON.stringify(savedRoleEntries) ||
+    JSON.stringify(currentFallbackEntries) !==
+      JSON.stringify(savedFallbackEntries);
 
   const handleSave = async () => {
     setBusy(true);
@@ -119,9 +146,22 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
           ]);
         }
       }
+      const fallbackEntries: Array<[string, ModelTarget[]]> = [];
+      for (const [role, encoded] of fallbackDraft.entries()) {
+        const parsed = decodeTarget(encoded);
+        if (parsed) {
+          fallbackEntries.push([role, [parsed]]);
+        }
+      }
+      const fallbacksChanged =
+        JSON.stringify(currentFallbackEntries) !==
+        JSON.stringify(savedFallbackEntries);
       const next = await updateLLMRouting({
         default_target: defaultTarget,
         role_overrides: Object.fromEntries(overrideEntries),
+        ...(fallbacksChanged
+          ? { role_fallbacks: Object.fromEntries(fallbackEntries) }
+          : {}),
         expected_revision: status.routing_revision,
       });
       onStatus(next);
@@ -176,6 +216,7 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
             disabled={busy}
             onClick={() => {
               setRoleDraft(new Map());
+              setFallbackDraft(new Map());
               setTested(null);
             }}
             data-testid="llm-clear-overrides"
@@ -291,6 +332,7 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
                 const draftItem = roleDraft.get(roleId);
                 const selected = draftItem?.encoded ?? "";
                 const selectedEffort = draftItem?.effort ?? "";
+                const selectedFallback = fallbackDraft.get(roleId) ?? "";
                 const effective = selected || defaultDraft;
                 const invalid =
                   Boolean(effective) && !modelByKey.has(effective);
@@ -301,7 +343,7 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
                 return (
                   <div
                     key={roleId}
-                    className="grid items-center gap-2 rounded-lg border border-gray-100 p-2.5 sm:grid-cols-[1.2fr_2fr_10rem_auto]"
+                    className="grid items-center gap-2 rounded-lg border border-gray-100 p-2.5 sm:grid-cols-[1.1fr_1.6fr_1.4fr_8.5rem_auto]"
                   >
                     <label
                       htmlFor={`llm-role-${roleId}`}
@@ -365,6 +407,36 @@ export default function RoleRoutingTable({ status, onStatus }: Props) {
                         </p>
                       )}
                     </div>
+                    <select
+                      aria-label={`${roleId} fallback model`}
+                      data-testid={`llm-fallback-${roleId}`}
+                      value={selectedFallback}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFallbackDraft((prev) => {
+                          const next = new Map(prev);
+                          if (val) {
+                            next.set(roleId, val);
+                          } else {
+                            next.delete(roleId);
+                          }
+                          return next;
+                        });
+                        setTested(null);
+                      }}
+                      className="w-full rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-2 text-xs text-slate-800"
+                    >
+                      <option value="">
+                        {zh ? "备用容灾：无（可选）" : "Fallback: None"}
+                      </option>
+                      <ModelOptions
+                        selectedValue={selectedFallback}
+                        modelByKey={modelByKey}
+                        groupedModels={groupedModels}
+                        zh={zh}
+                      />
+                    </select>
                     <select
                       aria-label={`${roleId} reasoning effort`}
                       data-testid={`llm-effort-${roleId}`}

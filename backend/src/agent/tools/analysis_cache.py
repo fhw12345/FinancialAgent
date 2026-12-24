@@ -13,6 +13,7 @@ Usage:
 
 import asyncio
 import json
+import time
 import typing
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -65,22 +66,40 @@ class AnalysisToolCache:
 
         @wraps(original_fn)
         async def cached_invoke(**kwargs: Any) -> str:
+            from ...services.run_trace import active_run_trace
+
             key = cache._make_key(tool.name, kwargs)
             if key in cache._cache:
                 cache._hits += 1
                 logger.debug("Tool cache hit", tool=tool.name)
+                trace = active_run_trace()
+                if trace is not None:
+                    trace.record_tool_span(
+                        tool_name=tool.name, duration_ms=0, status="ok", cache_hit=True
+                    )
                 return cache._cache[key]
 
             existing_future = cache._inflight.get(key)
             if existing_future is not None:
                 cache._hits += 1
                 logger.debug("Tool in-flight dedup hit", tool=tool.name)
-                return await asyncio.shield(existing_future)
+                wait_started = time.perf_counter()
+                res = await asyncio.shield(existing_future)
+                trace = active_run_trace()
+                if trace is not None:
+                    trace.record_tool_span(
+                        tool_name=tool.name,
+                        duration_ms=int((time.perf_counter() - wait_started) * 1000),
+                        status="ok",
+                        cache_hit=True,
+                    )
+                return res
 
             cache._misses += 1
             loop = asyncio.get_running_loop()
             future: asyncio.Future[str] = loop.create_future()
             cache._inflight[key] = future
+            started = time.perf_counter()
             try:
                 result = (
                     await original_fn(**kwargs) if is_async else original_fn(**kwargs)
@@ -89,8 +108,25 @@ class AnalysisToolCache:
                 cache._cache[key] = text_result
                 if not future.done():
                     future.set_result(text_result)
+                trace = active_run_trace()
+                if trace is not None:
+                    trace.record_tool_span(
+                        tool_name=tool.name,
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        status="ok",
+                        cache_hit=False,
+                    )
                 return text_result
             except BaseException as exc:
+                trace = active_run_trace()
+                if trace is not None:
+                    trace.record_tool_span(
+                        tool_name=tool.name,
+                        duration_ms=int((time.perf_counter() - started) * 1000),
+                        status="error",
+                        cache_hit=False,
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
                 if not future.done():
                     future.set_exception(exc)
                     # Retrieve exception once on the internal future to avoid
