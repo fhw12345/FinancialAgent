@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
 import structlog
 from langchain_core.callbacks import (
@@ -28,7 +28,12 @@ from ..services.llm.context import (
     current_llm_target,
 )
 from ..services.llm.service import get_llm_service
-from ..services.llm.types import ALL_PROVIDERS, LLMConfigError, ProviderId
+from ..services.llm.types import (
+    ALL_PROVIDERS,
+    LLMConfigError,
+    ProviderId,
+    ReasoningEffort,
+)
 from ..services.run_trace import active_run_trace, extract_usage_from_message
 from .retry import is_retryable_llm_error, retry_transient_async
 
@@ -147,6 +152,11 @@ class RoutedChatModel(BaseChatModel):
             ):
                 provider: ProviderId = prior_provider
                 prior_effort = meta.get("llm_reasoning_effort")
+                resolved_effort = (
+                    cast(ReasoningEffort, prior_effort)
+                    if isinstance(prior_effort, str)
+                    else None
+                )
                 return ResolvedTarget(
                     provider=provider,
                     model=prior_model,
@@ -154,9 +164,7 @@ class RoutedChatModel(BaseChatModel):
                     api=prior_api,  # type: ignore[arg-type]
                     generation=prior_gen,
                     routing_revision=int(meta.get("routing_revision", 0)),
-                    reasoning_effort=(
-                        prior_effort if isinstance(prior_effort, str) else None
-                    ),  # type: ignore[arg-type]
+                    reasoning_effort=resolved_effort,
                 )
         return target
 
