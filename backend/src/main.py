@@ -38,6 +38,7 @@ from .api.market_data import router as market_data_router
 from .api.portfolio import router as portfolio_router
 from .api.portfolio_admin import router as portfolio_admin_router
 from .api.runs import router as runs_router
+from .api.traces import router as traces_router
 from .api.translate import router as translate_router
 from .api.watchlist import router as watchlist_router
 from .core.config import get_settings
@@ -101,6 +102,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
         await tool_execution_repo.ensure_indexes()
         logger.info("Tool execution indexes created (audit trail + cost tracking)")
+
+        from .services.run_trace import ensure_trace_indexes
+
+        await ensure_trace_indexes(mongodb)
 
         # Portfolio indexes: Holdings
         from .database.repositories.holding_repository import HoldingRepository
@@ -486,6 +491,7 @@ def create_app() -> FastAPI:
     app.include_router(portfolio_router)  # Portfolio holdings management
     app.include_router(portfolio_admin_router)  # Two-button analysis + settings
     app.include_router(runs_router)  # Shared durable execution records
+    app.include_router(traces_router)  # Run trace & cost observability
     app.include_router(watchlist_router)  # Watchlist symbol tracking
     app.include_router(insights_router)  # Market Insights Platform
     app.include_router(translate_router)  # On-demand translation for LLM output

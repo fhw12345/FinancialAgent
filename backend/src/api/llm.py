@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.config import get_settings
+from ..services.llm.circuit_breaker import get_circuit_breaker
 from ..services.llm.service import get_llm_service
 from ..services.llm.types import ModelTarget, ProviderId
 from .copilot import local_action, no_store
@@ -33,6 +34,9 @@ class UpdateRoutingRequest(BaseModel):
 
     default_target: ModelTarget | None = None
     role_overrides: dict[str, ModelTarget] = Field(default_factory=dict, max_length=25)
+    role_fallbacks: dict[str, list[ModelTarget]] | None = Field(
+        default=None, max_length=25
+    )
     expected_revision: int = Field(ge=0, strict=True)
 
 
@@ -95,8 +99,17 @@ async def update_routing(
     await get_llm_service().update_routing(
         default_target=body.default_target,
         role_overrides=body.role_overrides,
+        role_fallbacks=body.role_fallbacks,
         expected_revision=body.expected_revision,
     )
+    return public_llm_status()
+
+
+@router.post("/circuit-breakers/reset", dependencies=[Depends(local_action)])
+async def reset_circuit_breakers(
+    provider: ProviderId | None = None,
+) -> dict[str, Any]:
+    get_circuit_breaker().reset(provider=provider)
     return public_llm_status()
 
 

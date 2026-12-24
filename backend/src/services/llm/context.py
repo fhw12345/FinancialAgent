@@ -40,6 +40,7 @@ class LLMRoutingSnapshot:
     generations: Mapping[ProviderId, str]
     connected: frozenset[ProviderId]
     models: Mapping[tuple[ProviderId, str], ModelDescriptor]
+    role_fallbacks: Mapping[str, tuple[ModelTarget, ...]] = MappingProxyType({})
 
 
 _snapshot_var: ContextVar[LLMRoutingSnapshot | None] = ContextVar(
@@ -62,14 +63,9 @@ def llm_routing_snapshot() -> LLMRoutingSnapshot:
     return snapshot
 
 
-def current_llm_target(role: str = "simple_chat") -> ResolvedTarget:
-    resolved_role = effective_role(role)
-    if resolved_role not in ROLE_MODEL_FIELDS:
-        raise LLMConfigError("unknown_model_role", 422)
-    snapshot = llm_routing_snapshot()
-    target = snapshot.role_overrides.get(resolved_role) or snapshot.default_target
-    if target is None:
-        raise LLMConfigError("no_default_model_configured", 422)
+def _resolve_single_target(
+    snapshot: LLMRoutingSnapshot, target: ModelTarget, resolved_role: str
+) -> ResolvedTarget:
     if target.provider not in snapshot.connected:
         raise LLMConfigError(f"provider_not_connected:{target.provider}", 422)
     descriptor = snapshot.models.get((target.provider, target.model))
@@ -94,6 +90,35 @@ def current_llm_target(role: str = "simple_chat") -> ResolvedTarget:
         routing_revision=snapshot.routing_revision,
         reasoning_effort=effort,
     )
+
+
+def current_llm_target(role: str = "simple_chat") -> ResolvedTarget:
+    resolved_role = effective_role(role)
+    if resolved_role not in ROLE_MODEL_FIELDS:
+        raise LLMConfigError("unknown_model_role", 422)
+    snapshot = llm_routing_snapshot()
+    target = snapshot.role_overrides.get(resolved_role) or snapshot.default_target
+    if target is None:
+        raise LLMConfigError("no_default_model_configured", 422)
+    return _resolve_single_target(snapshot, target, resolved_role)
+
+
+def current_llm_fallback_targets(role: str = "simple_chat") -> list[ResolvedTarget]:
+    """Resolve configured cross-vendor fallback targets for ``role``.
+
+    Invalid/disconnected fallbacks are skipped silently at runtime so a stale
+    secondary provider never breaks a healthy primary call.
+    """
+    resolved_role = effective_role(role)
+    snapshot = llm_routing_snapshot()
+    raw_fallbacks = snapshot.role_fallbacks.get(resolved_role) or ()
+    resolved: list[ResolvedTarget] = []
+    for candidate in raw_fallbacks:
+        try:
+            resolved.append(_resolve_single_target(snapshot, candidate, resolved_role))
+        except LLMConfigError:
+            continue
+    return resolved
 
 
 @contextmanager

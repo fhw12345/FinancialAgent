@@ -23,6 +23,7 @@ from .adapters import (
     fetch_provider_catalog,
     merge_provider_models,
 )
+from .circuit_breaker import get_circuit_breaker
 from .context import LLMRoutingSnapshot, current_llm_target, probe_target
 from .store import LLMStore
 from .types import (
@@ -149,6 +150,12 @@ class UnifiedLLMService:
                 for m in rec.models:
                     models[(pid, m.id)] = m
 
+        role_fallbacks = {
+            role: tuple(targets)
+            for role, targets in state.routing.role_fallbacks.items()
+            if targets
+        }
+
         return LLMRoutingSnapshot(
             default_target=state.routing.default_target,
             role_overrides=MappingProxyType(dict(state.routing.role_overrides)),
@@ -156,6 +163,7 @@ class UnifiedLLMService:
             generations=MappingProxyType(generations),
             connected=frozenset(connected),
             models=MappingProxyType(models),
+            role_fallbacks=MappingProxyType(role_fallbacks),
         )
 
     def status(self, *, mode: str = "ui", legacy_provider: str = "") -> dict[str, Any]:
@@ -209,6 +217,21 @@ class UnifiedLLMService:
                 if rec.configured:
                     all_models.extend(m.model_dump(mode="json") for m in rec.models)
 
+        breaker = get_circuit_breaker()
+        circuit_by_provider = breaker.provider_health_map()
+        for entry in providers_payload:
+            pid_str = str(entry.get("id") or "")
+            entry["circuit"] = circuit_by_provider.get(
+                pid_str,
+                {
+                    "state": "closed",
+                    "open_models": [],
+                    "half_open_models": [],
+                    "total_failures": 0,
+                    "cooldown_remaining_s": 0.0,
+                },
+            )
+
         return {
             "mode": mode,
             "legacy_provider": legacy_provider,
@@ -223,6 +246,12 @@ class UnifiedLLMService:
                 role: target.model_dump(mode="json")
                 for role, target in state.routing.role_overrides.items()
             },
+            "role_fallbacks": {
+                role: [t.model_dump(mode="json") for t in targets]
+                for role, targets in state.routing.role_fallbacks.items()
+                if targets
+            },
+            "circuit_breakers": breaker.snapshot(),
             "routing_revision": state.routing.routing_revision,
             "roles": [
                 {"id": role, "label": label} for role, label in ROLE_LABELS.items()
@@ -330,9 +359,16 @@ class UnifiedLLMService:
         default_target: ModelTarget | None,
         role_overrides: dict[str, ModelTarget],
         expected_revision: int,
+        role_fallbacks: dict[str, list[ModelTarget]] | None = None,
     ) -> dict[str, Any]:
         if set(role_overrides) - ROLE_MODEL_FIELDS.keys():
             raise LLMConfigError("unknown_model_role", 422)
+        if role_fallbacks is not None:
+            if set(role_fallbacks) - ROLE_MODEL_FIELDS.keys():
+                raise LLMConfigError("unknown_model_role", 422)
+            for _role, fb_list in role_fallbacks.items():
+                if len(fb_list) > 2:
+                    raise LLMConfigError("too_many_fallbacks", 422)
         async with self._lock:
             state = self._read_state()
             if expected_revision != state.routing.routing_revision:
@@ -340,6 +376,9 @@ class UnifiedLLMService:
             targets = list(role_overrides.values()) + (
                 [default_target] if default_target is not None else []
             )
+            if role_fallbacks is not None:
+                for fb_list in role_fallbacks.values():
+                    targets.extend(fb_list)
             for target in targets:
                 if not self._is_connected(state, target.provider):
                     raise LLMConfigError(
@@ -362,6 +401,12 @@ class UnifiedLLMService:
                     )
             state.routing.default_target = default_target
             state.routing.role_overrides = dict(role_overrides)
+            if role_fallbacks is not None:
+                state.routing.role_fallbacks = {
+                    role: list(fb_list)
+                    for role, fb_list in role_fallbacks.items()
+                    if fb_list
+                }
             state.routing.routing_revision += 1
             self.store.save(state)
             return self.status()

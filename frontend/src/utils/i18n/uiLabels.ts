@@ -147,6 +147,10 @@ export const UI_LABELS = {
     zh: "投资组合研报记录",
     en: "Portfolio Decisions",
   },
+  runTraceObservability: {
+    zh: "运行追踪与成本观测",
+    en: "RUN TRACE & COST OBSERVABILITY",
+  },
 } as const satisfies Record<string, BilingualEntry>;
 
 export type UiLabelKey = keyof typeof UI_LABELS;

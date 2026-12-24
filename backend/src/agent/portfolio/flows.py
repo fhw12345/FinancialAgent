@@ -162,6 +162,24 @@ async def _research_and_assess(
         f"single_{symbols[0]}" if source == "single_symbol" and symbols else source
     )
     from ...services.portfolio_progress import portfolio_progress_hub
+    from ...services.run_trace import (
+        RunTraceRecorder,
+        run_trace_scope,
+        save_run_trace,
+        trace_node_scope,
+    )
+
+    entry_point_map = {
+        "holdings": "portfolio_holdings",
+        "picks": "portfolio_picks",
+        "single_symbol": "single_symbol",
+    }
+    trace_recorder = RunTraceRecorder(
+        run_id=run_id,
+        entry_point=entry_point_map.get(source, source),
+        symbols=list(symbols),
+        progress_key=progress_key,
+    )
 
     portfolio_progress_hub.start_run(progress_key, run_id, symbols)
     is_picks = source == "picks"
@@ -228,7 +246,11 @@ async def _research_and_assess(
             phase1_kwargs["progress_key"] = progress_key
             if language:
                 phase1_kwargs["language"] = language
-        with evidence_scope(evidence_snapshots), strategy_scope(strategy_reviews):
+        with (
+            run_trace_scope(trace_recorder),
+            evidence_scope(evidence_snapshots),
+            strategy_scope(strategy_reviews),
+        ):
             try:
                 results = await pa._run_phase1_research(**phase1_kwargs)
             except TypeError:
@@ -285,12 +307,13 @@ async def _research_and_assess(
             risk_est = risk_service.estimate(snapshot).model_dump(mode="json")
         except Exception:
             risk_est = None
-        cio_synthesis_text = await synthesize_portfolio_cio(
-            results=results,
-            portfolio_context=context,
-            risk_metrics=risk_est,
-            language=language,
-        )
+        with run_trace_scope(trace_recorder), trace_node_scope(node="cio_synthesis"):
+            cio_synthesis_text = await synthesize_portfolio_cio(
+                results=results,
+                portfolio_context=context,
+                risk_metrics=risk_est,
+                language=language,
+            )
         if cio_synthesis_text:
             context["cio_synthesis"] = cio_synthesis_text
         cio_ms = int((_time.perf_counter() - cio_started) * 1000)
@@ -407,6 +430,12 @@ async def _research_and_assess(
     )
     if pa is not None and not results:
         err_syms = ", ".join(symbols)
+        await save_run_trace(
+            mongo,
+            trace_recorder,
+            status="error",
+            error=f"Research failed for {err_syms}",
+        )
         portfolio_progress_hub.finish_run(
             progress_key,
             status="error",
@@ -433,6 +462,7 @@ async def _research_and_assess(
             language=language,
             cio_synthesis=cio_synthesis_text,
         )
+    await save_run_trace(mongo, trace_recorder, status="done")
     portfolio_progress_hub.finish_run(
         progress_key,
         status="done",

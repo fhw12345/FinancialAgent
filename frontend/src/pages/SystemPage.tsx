@@ -6,13 +6,14 @@
  */
 
 import { useState } from "react";
-import { Activity, Cpu, ShieldCheck } from "lucide-react";
+import { Activity, Cpu, Layers, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import EvaluationPage from "./EvaluationPage";
 import HealthPage from "./HealthPage";
 import ModelsPage from "./ModelsPage";
+import TracesPage from "./TracesPage";
 
-export type SystemTab = "models" | "health" | "evaluation";
+export type SystemTab = "models" | "traces" | "health" | "evaluation";
 
 interface SystemPageProps {
   initialTab?: SystemTab;
@@ -34,6 +35,12 @@ export default function SystemPage({ initialTab = "models" }: SystemPageProps) {
       testId: "system-tab-models",
       label: isZh ? "模型与角色路由" : "Models & Routing",
       icon: Cpu,
+    },
+    {
+      id: "traces",
+      testId: "system-tab-traces",
+      label: isZh ? "运行追踪与成本" : "Traces & Cost",
+      icon: Layers,
     },
     {
       id: "health",
@@ -94,6 +101,7 @@ export default function SystemPage({ initialTab = "models" }: SystemPageProps) {
       </div>
 
       {tab === "models" && <ModelsPage />}
+      {tab === "traces" && <TracesPage />}
       {tab === "health" && (
         <HealthPage onOpenModels={() => setTab("models")} />
       )}

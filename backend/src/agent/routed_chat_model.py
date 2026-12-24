@@ -1,11 +1,13 @@
-"""Lazy role-routed BaseChatModel that resolves provider/model from request snapshot."""
+"""Lazy role-routed BaseChatModel with fallback, circuit breaker, and run tracing."""
 
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Callable, Sequence
-from typing import Any
+from typing import Any, cast
 
+import structlog
 from langchain_core.callbacks import (
     AsyncCallbackManagerForLLMRun,
     CallbackManagerForLLMRun,
@@ -19,10 +21,62 @@ from langchain_core.tools import BaseTool
 from pydantic import Field
 
 from ..core.llm_roles import effective_role
-from ..services.llm.context import ResolvedTarget, current_llm_target
+from ..services.llm.circuit_breaker import get_circuit_breaker
+from ..services.llm.context import (
+    ResolvedTarget,
+    current_llm_fallback_targets,
+    current_llm_target,
+)
 from ..services.llm.service import get_llm_service
-from ..services.llm.types import ALL_PROVIDERS, LLMConfigError, ProviderId
-from .retry import retry_transient_async
+from ..services.llm.types import (
+    ALL_PROVIDERS,
+    LLMConfigError,
+    ProviderId,
+    ReasoningEffort,
+)
+from ..services.run_trace import active_run_trace, extract_usage_from_message
+from .retry import is_retryable_llm_error, retry_transient_async
+
+logger = structlog.get_logger(__name__)
+
+
+def _emit_fallback_progress(
+    *,
+    role: str,
+    primary: ResolvedTarget,
+    chosen: ResolvedTarget,
+    reason: str,
+) -> None:
+    """Emit a live progress notice when an LLM call fails over to a fallback target."""
+    trace = active_run_trace()
+    progress_key = trace.progress_key if trace is not None else None
+    if not progress_key:
+        return
+    try:
+        from ..services.portfolio_progress import portfolio_progress_hub
+
+        portfolio_progress_hub.emit(
+            progress_key,
+            {
+                "type": "llm_fallback",
+                "stage": "research",
+                "status": "running",
+                "role": role,
+                "from_model": f"{primary.provider}/{primary.model}",
+                "to_model": f"{chosen.provider}/{chosen.model}",
+                "label_zh": (
+                    f"模型自动容灾切换（{role}）：{primary.model} 异常 → "
+                    f"切换至备用 {chosen.model}"
+                ),
+                "label_en": (
+                    f"Auto-failover ({role}): {primary.model} unavailable → "
+                    f"switched to {chosen.model}"
+                ),
+                "detail": reason[:160],
+            },
+        )
+    except Exception:
+        logger.debug("llm_fallback_progress_emit_skipped", role=role)
 
 
 class RoutedChatModel(BaseChatModel):
@@ -32,6 +86,10 @@ class RoutedChatModel(BaseChatModel):
     LLMRoutingSnapshot, so UI routing changes take effect immediately for new
     runs without recreating singleton agents, while freezing a single tool loop
     onto its initial (provider, model, generation) binding.
+
+    Supports cross-vendor fallback chain (``primary -> fallback_1 -> fallback_2``)
+    guarded by the in-memory ``ProviderCircuitBreaker`` and automatically records
+    per-call latency/tokens/cost into the active ``RunTraceRecorder``.
     """
 
     role: str = "simple_chat"
@@ -94,6 +152,11 @@ class RoutedChatModel(BaseChatModel):
             ):
                 provider: ProviderId = prior_provider
                 prior_effort = meta.get("llm_reasoning_effort")
+                resolved_effort = (
+                    cast(ReasoningEffort, prior_effort)
+                    if isinstance(prior_effort, str)
+                    else None
+                )
                 return ResolvedTarget(
                     provider=provider,
                     model=prior_model,
@@ -101,9 +164,20 @@ class RoutedChatModel(BaseChatModel):
                     api=prior_api,  # type: ignore[arg-type]
                     generation=prior_gen,
                     routing_revision=int(meta.get("routing_revision", 0)),
-                    reasoning_effort=prior_effort if isinstance(prior_effort, str) else None,  # type: ignore[arg-type]
+                    reasoning_effort=resolved_effort,
                 )
         return target
+
+    def _build_candidate_chain(self, primary: ResolvedTarget) -> list[ResolvedTarget]:
+        """Return deduplicated ``[primary, fallback_1, fallback_2]`` list."""
+        chain: list[ResolvedTarget] = [primary]
+        seen = {(primary.provider, primary.model)}
+        for fb in current_llm_fallback_targets(primary.role):
+            key = (fb.provider, fb.model)
+            if key not in seen:
+                seen.add(key)
+                chain.append(fb)
+        return chain
 
     def _verify_generation(self, target: ResolvedTarget) -> None:
         service = get_llm_service()
@@ -154,7 +228,14 @@ class RoutedChatModel(BaseChatModel):
         return delegate
 
     @staticmethod
-    def _stamp_metadata(message: Any, target: ResolvedTarget) -> None:
+    def _stamp_metadata(
+        message: Any,
+        target: ResolvedTarget,
+        *,
+        fallback_used: bool = False,
+        fallback_from: str | None = None,
+        fallback_reason: str | None = None,
+    ) -> None:
         meta = getattr(message, "response_metadata", None)
         if isinstance(meta, dict):
             meta.setdefault("model_name", target.model)
@@ -165,6 +246,12 @@ class RoutedChatModel(BaseChatModel):
             meta["routing_revision"] = target.routing_revision
             if target.reasoning_effort is not None:
                 meta["llm_reasoning_effort"] = target.reasoning_effort
+            if fallback_used:
+                meta["llm_fallback_used"] = True
+                if fallback_from:
+                    meta["llm_fallback_from"] = fallback_from
+                if fallback_reason:
+                    meta["llm_fallback_reason"] = fallback_reason[:200]
 
     def _generate(
         self,
@@ -182,32 +269,143 @@ class RoutedChatModel(BaseChatModel):
         run_manager: AsyncCallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        target = self._resolve_target(messages)
-        self._verify_generation(target)
-        delegate = self._prepare_delegate(target, kwargs)
-        # Suppress nested callback propagation to the inner delegate so
-        # LangGraph astream_events only observes the outer RoutedChatModel.
+        primary = self._resolve_target(messages)
+        candidates = self._build_candidate_chain(primary)
+        breaker = get_circuit_breaker()
         inner_config: RunnableConfig = {"callbacks": []}
+        has_fallbacks = len(candidates) > 1
 
-        async def _invoke() -> Any:
-            if stop:
-                return await delegate.ainvoke(messages, config=inner_config, stop=stop)
-            return await delegate.ainvoke(messages, config=inner_config)
+        last_exc: Exception | None = None
+        fallback_reason: str | None = None
 
-        ai_message = await retry_transient_async(
-            _invoke,
-            operation_name="routed_llm_generate",
-            log_context={
-                "role": target.role,
-                "provider": target.provider,
-                "model": target.model,
-            },
-        )
-        self._verify_generation(target)
-        self._stamp_metadata(ai_message, target)
-        from langchain_core.outputs import ChatGeneration
+        for idx, candidate in enumerate(candidates):
+            is_fallback = idx > 0
+            # Skip circuit-open candidates unless this is the final remaining option
+            if (
+                not breaker.allow_request(candidate.provider, candidate.model)
+                and idx < len(candidates) - 1
+            ):
+                fallback_reason = f"circuit_open:{candidate.provider}/{candidate.model}"
+                logger.warning(
+                    "llm_circuit_open_skipping_target",
+                    role=candidate.role,
+                    provider=candidate.provider,
+                    model=candidate.model,
+                )
+                continue
 
-        return ChatResult(generations=[ChatGeneration(message=ai_message)])
+            self._verify_generation(candidate)
+            delegate = self._prepare_delegate(candidate, kwargs)
+            started = time.perf_counter()
+
+            async def _invoke(_delegate: Runnable[Any, Any] = delegate) -> Any:
+                if stop:
+                    return await _delegate.ainvoke(
+                        messages, config=inner_config, stop=stop
+                    )
+                return await _delegate.ainvoke(messages, config=inner_config)
+
+            # When fallbacks exist, cap primary retries to 2 so failover is fast
+            max_retries = 2 if (not is_fallback and has_fallbacks) else 3
+            try:
+                ai_message = await retry_transient_async(
+                    _invoke,
+                    operation_name="routed_llm_generate",
+                    max_retries=max_retries,
+                    log_context={
+                        "role": candidate.role,
+                        "provider": candidate.provider,
+                        "model": candidate.model,
+                        "fallback_index": idx,
+                    },
+                )
+            except Exception as exc:
+                duration_ms = int((time.perf_counter() - started) * 1000)
+                last_exc = exc
+                if is_retryable_llm_error(exc):
+                    breaker.record_failure(
+                        candidate.provider, candidate.model, str(exc)
+                    )
+                trace = active_run_trace()
+                if trace is not None:
+                    trace.record_llm_span(
+                        role=candidate.role,
+                        provider=candidate.provider,
+                        model=candidate.model,
+                        reasoning_effort=candidate.reasoning_effort,
+                        duration_ms=duration_ms,
+                        fallback_used=is_fallback,
+                        fallback_from=(
+                            f"{primary.provider}/{primary.model}"
+                            if is_fallback
+                            else None
+                        ),
+                        fallback_reason=fallback_reason,
+                        status="error",
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+                # Non-retryable config/session errors should not silently mask bugs
+                if isinstance(exc, LLMConfigError) and exc.status_code == 409:
+                    raise
+                if idx < len(candidates) - 1:
+                    fallback_reason = f"{type(exc).__name__}: {str(exc)[:140]}"
+                    logger.warning(
+                        "llm_primary_failed_trying_fallback",
+                        role=candidate.role,
+                        failed_provider=candidate.provider,
+                        failed_model=candidate.model,
+                        next_provider=candidates[idx + 1].provider,
+                        next_model=candidates[idx + 1].model,
+                        error=str(exc)[:180],
+                    )
+                    continue
+                raise
+
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            self._verify_generation(candidate)
+            breaker.record_success(candidate.provider, candidate.model)
+            fallback_from = (
+                f"{primary.provider}/{primary.model}" if is_fallback else None
+            )
+            self._stamp_metadata(
+                ai_message,
+                candidate,
+                fallback_used=is_fallback,
+                fallback_from=fallback_from,
+                fallback_reason=fallback_reason if is_fallback else None,
+            )
+            if is_fallback:
+                _emit_fallback_progress(
+                    role=candidate.role,
+                    primary=primary,
+                    chosen=candidate,
+                    reason=fallback_reason or "primary_failed",
+                )
+            trace = active_run_trace()
+            if trace is not None:
+                in_tok, out_tok, reason_tok = extract_usage_from_message(ai_message)
+                trace.record_llm_span(
+                    role=candidate.role,
+                    provider=candidate.provider,
+                    model=candidate.model,
+                    reasoning_effort=candidate.reasoning_effort,
+                    duration_ms=duration_ms,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    reasoning_tokens=reason_tok,
+                    fallback_used=is_fallback,
+                    fallback_from=fallback_from,
+                    fallback_reason=fallback_reason if is_fallback else None,
+                    status="ok",
+                )
+
+            from langchain_core.outputs import ChatGeneration
+
+            return ChatResult(generations=[ChatGeneration(message=ai_message)])
+
+        if last_exc is not None:
+            raise last_exc
+        raise LLMConfigError("all_llm_targets_exhausted", 503)
 
     async def _astream(
         self,
@@ -218,35 +416,115 @@ class RoutedChatModel(BaseChatModel):
     ) -> AsyncIterator[ChatGenerationChunk]:
         from langchain_core.messages import AIMessageChunk
 
-        target = self._resolve_target(messages)
-        self._verify_generation(target)
-        delegate = self._prepare_delegate(target, kwargs)
-        # Isolate inner delegate callbacks so LangChain/LangGraph astream_events
-        # never emits duplicate on_chat_model_stream chunks for the same token.
+        primary = self._resolve_target(messages)
+        candidates = self._build_candidate_chain(primary)
+        breaker = get_circuit_breaker()
         inner_config: RunnableConfig = {"callbacks": []}
-        stream_iter = (
-            delegate.astream(messages, config=inner_config, stop=stop)
-            if stop
-            else delegate.astream(messages, config=inner_config)
-        )
-        stamped = False
-        async for chunk in stream_iter:
-            self._verify_generation(target)
-            gen_chunk = (
-                chunk
-                if isinstance(chunk, ChatGenerationChunk)
-                else ChatGenerationChunk(message=chunk)
-            )
-            meta = getattr(gen_chunk.message, "response_metadata", None)
+        fallback_reason: str | None = None
+
+        for idx, candidate in enumerate(candidates):
+            is_fallback = idx > 0
             if (
-                not stamped
-                and isinstance(meta, dict)
-                and ("model_name" in meta or "finish_reason" in meta)
+                not breaker.allow_request(candidate.provider, candidate.model)
+                and idx < len(candidates) - 1
             ):
-                self._stamp_metadata(gen_chunk.message, target)
-                stamped = True
-            yield gen_chunk
-        if not stamped:
-            tail = AIMessageChunk(content="", response_metadata={})
-            self._stamp_metadata(tail, target)
-            yield ChatGenerationChunk(message=tail)
+                fallback_reason = f"circuit_open:{candidate.provider}/{candidate.model}"
+                continue
+
+            self._verify_generation(candidate)
+            delegate = self._prepare_delegate(candidate, kwargs)
+            stream_iter = (
+                delegate.astream(messages, config=inner_config, stop=stop)
+                if stop
+                else delegate.astream(messages, config=inner_config)
+            )
+            started = time.perf_counter()
+            yielded_any = False
+            stamped = False
+            in_tok = 0
+            out_tok = 0
+            reason_tok = 0
+            try:
+                async for chunk in stream_iter:
+                    self._verify_generation(candidate)
+                    yielded_any = True
+                    gen_chunk = (
+                        chunk
+                        if isinstance(chunk, ChatGenerationChunk)
+                        else ChatGenerationChunk(message=chunk)
+                    )
+                    c_in, c_out, c_reason = extract_usage_from_message(
+                        gen_chunk.message
+                    )
+                    if c_in or c_out or c_reason:
+                        in_tok = max(in_tok, c_in)
+                        out_tok = max(out_tok, c_out)
+                        reason_tok = max(reason_tok, c_reason)
+                    meta = getattr(gen_chunk.message, "response_metadata", None)
+                    if (
+                        not stamped
+                        and isinstance(meta, dict)
+                        and ("model_name" in meta or "finish_reason" in meta)
+                    ):
+                        self._stamp_metadata(
+                            gen_chunk.message,
+                            candidate,
+                            fallback_used=is_fallback,
+                            fallback_from=(
+                                f"{primary.provider}/{primary.model}"
+                                if is_fallback
+                                else None
+                            ),
+                            fallback_reason=fallback_reason if is_fallback else None,
+                        )
+                        stamped = True
+                    yield gen_chunk
+            except Exception as exc:
+                if is_retryable_llm_error(exc):
+                    breaker.record_failure(
+                        candidate.provider, candidate.model, str(exc)
+                    )
+                if not yielded_any and idx < len(candidates) - 1:
+                    fallback_reason = f"{type(exc).__name__}: {str(exc)[:140]}"
+                    continue
+                raise
+
+            breaker.record_success(candidate.provider, candidate.model)
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            fallback_from = (
+                f"{primary.provider}/{primary.model}" if is_fallback else None
+            )
+            if is_fallback:
+                _emit_fallback_progress(
+                    role=candidate.role,
+                    primary=primary,
+                    chosen=candidate,
+                    reason=fallback_reason or "primary_failed",
+                )
+            trace = active_run_trace()
+            if trace is not None:
+                trace.record_llm_span(
+                    role=candidate.role,
+                    provider=candidate.provider,
+                    model=candidate.model,
+                    reasoning_effort=candidate.reasoning_effort,
+                    duration_ms=duration_ms,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    reasoning_tokens=reason_tok,
+                    fallback_used=is_fallback,
+                    fallback_from=fallback_from,
+                    fallback_reason=fallback_reason if is_fallback else None,
+                    status="ok",
+                )
+            if not stamped:
+                tail = AIMessageChunk(content="", response_metadata={})
+                self._stamp_metadata(
+                    tail,
+                    candidate,
+                    fallback_used=is_fallback,
+                    fallback_from=fallback_from,
+                    fallback_reason=fallback_reason if is_fallback else None,
+                )
+                yield ChatGenerationChunk(message=tail)
+            return
