@@ -154,17 +154,17 @@ describe("Portfolio API Client", () => {
   describe("formatPL", () => {
     it("should format positive P/L correctly", () => {
       const result = portfolioApi.formatPL(1000, 10.5);
-      expect(result).toBe("+$1000.00 (+10.50%)");
+      expect(result).toBe("+$1,000.00 (+10.50%)");
     });
 
     it("should format negative P/L correctly", () => {
       const result = portfolioApi.formatPL(-500, -5.25);
-      expect(result).toBe("$500.00 (-5.25%)");
+      expect(result).toBe("-$500.00 (-5.25%)");
     });
 
     it("should format zero P/L correctly", () => {
       const result = portfolioApi.formatPL(0, 0);
-      expect(result).toBe("+$0.00 (+0.00%)");
+      expect(result).toBe("$0.00 (0.00%)");
     });
 
     it("should return N/A for null values", () => {

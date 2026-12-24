@@ -76,7 +76,7 @@ export function RecentTransactions() {
 
   const handleSubmitEdit = async (
     values: TransactionFormValues,
-    meta: { executedAtDirty: boolean },
+    meta?: { executedAtDirty: boolean },
   ) => {
     if (!editing) return;
     setEditError(null);
@@ -88,7 +88,7 @@ export function RecentTransactions() {
           price: values.price,
           total_amount: values.total_amount,
           // Preserve original exact UTC timestamp (including seconds) when unchanged
-          ...(meta.executedAtDirty && values.executed_at
+          ...((meta?.executedAtDirty ?? true) && values.executed_at
             ? { executed_at: new Date(values.executed_at).toISOString() }
             : {}),
           notes: values.notes,

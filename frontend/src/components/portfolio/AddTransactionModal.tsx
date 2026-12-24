@@ -35,7 +35,7 @@ interface Props {
   onClose: () => void;
   onSubmit: (
     values: TransactionFormValues,
-    meta: { executedAtDirty: boolean; originalExecutedAt?: string },
+    meta?: { executedAtDirty: boolean; originalExecutedAt?: string },
   ) => Promise<void> | void;
   submitting?: boolean;
 }
@@ -254,13 +254,15 @@ export function AddTransactionModal({
         <form
           onSubmit={handleSubmit(async (values) => {
             if (oversellViolation) return;
-            const executedAtDirty = isEdit
-              ? values.executed_at !== initialLocalExec
-              : true;
-            await onSubmit(values, {
-              executedAtDirty,
-              originalExecutedAt: initial?.executed_at,
-            });
+            if (isEdit) {
+              const executedAtDirty = values.executed_at !== initialLocalExec;
+              await onSubmit(values, {
+                executedAtDirty,
+                originalExecutedAt: initial?.executed_at,
+              });
+            } else {
+              await onSubmit(values);
+            }
           })}
           className="px-4 py-4 space-y-3"
         >
