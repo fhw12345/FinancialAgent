@@ -532,6 +532,90 @@ export function parseHoldingsReport(
   };
 }
 
+/** Strip hedging tails like "，但须待完整财报…" / "，待补齐数据…" / "（仅初筛参考…）" */
+function distillPickRationale(raw: string): string {
+  const noParens = raw
+    .replace(/^(?:值得深度研究|继续观察|暂不考虑)\s*[—–-]*\s*/, "")
+    .replace(/（仅(?:作)?(?:事实)?初筛[^）]*）/g, "")
+    .replace(/\(仅(?:作)?(?:事实)?初筛[^)]*\)/g, "")
+    .trim();
+
+  const hedgeMarkers = [
+    "补齐",
+    "补查",
+    "核验",
+    "验证",
+    "再评估",
+    "再作判断",
+    "再决定",
+    "深度研究",
+    "深入评估",
+    "进一步",
+    "明朗",
+    "数据缺失",
+    "证据暂缺",
+    "财报明细暂缺",
+    "暂不宜",
+    "深挖",
+    "待完整",
+    "须待",
+    "需待",
+    "待补",
+    "待查",
+    "宜待",
+    "暂缺",
+    "缺失",
+    "once missing",
+    "contingent on verifying",
+    "pending verification",
+    "but missing",
+    "require verification",
+    "limits conviction",
+    "warrant patience",
+    "argue for patience",
+  ];
+  const preCut = noParens
+    .replace(/\s+once\s+missing[^.]*$/i, "")
+    .replace(/,\s*contingent\s+on\s+verifying[^.]*$/i, "")
+    .replace(/,\s*but\s+missing[^.]*$/i, "")
+    .trim();
+  const clauses = preCut
+    .split(/[，,；;]/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const kept: string[] = [];
+  for (let i = 0; i < clauses.length; i += 1) {
+    const c = clauses.at(i) ?? "";
+    const lower = c.toLowerCase();
+    const isHedge = hedgeMarkers.some((m) => lower.includes(m));
+    if (i > 0 && isHedge) {
+      break;
+    }
+    let cleanClause = c;
+    for (const cutTok of [
+      "及缺失",
+      "且缺失",
+      "及暂缺",
+      "且暂缺",
+      "叠加缺失",
+      "叠加暂缺",
+    ]) {
+      const cutIdx = cleanClause.indexOf(cutTok);
+      if (cutIdx > 0) {
+        cleanClause = cleanClause.slice(0, cutIdx).trim();
+      }
+    }
+    if (cleanClause && !(i > 0 && cleanClause.length <= 4)) {
+      kept.push(cleanClause);
+    }
+  }
+  const hasZh = /[\u4e00-\u9fff]/.test(preCut);
+  const merged = (kept.length > 0 ? kept.join(hasZh ? "，" : ", ") : preCut)
+    .replace(/[，,；;。.\s]+$/, "")
+    .trim();
+  return merged ? `${merged}${hasZh ? "。" : ""}` : "";
+}
+
 function parsePickCardHeading(line: string): {
   rank: number;
   symbol: string;
@@ -714,22 +798,12 @@ export function parsePicksReport(markdown: string): ParsedPicksReport | null {
       .replace(/^🔴\s*/, "")
       .trim();
 
-    const fullVerdictReason = verdictNote
-      .replace(/^(?:值得深度研究|继续观察|暂不考虑)\s*[—–-]*\s*/, "")
-      .replace(/（仅初筛参考[^）]*）/g, "")
-      .replace(/\(仅初筛参考[^)]*\)/g, "")
-      .trim();
+    const fullVerdictReason = distillPickRationale(verdictNote);
     const tableReason =
       tableRow?.[7] && tableRow[7] !== "—"
-        ? tableRow[7]
-            .replace(/（仅初筛参考[^）]*）/g, "")
-            .replace(/\(仅初筛参考[^)]*\)/g, "")
-            .trim()
+        ? distillPickRationale(tableRow[7])
         : "";
-    const oneLiner =
-      fullVerdictReason.length >= tableReason.replace(/…$/, "").length
-        ? fullVerdictReason || tableReason
-        : tableReason || fullVerdictReason;
+    const oneLiner = fullVerdictReason || tableReason;
 
     picks.push({
       rank,

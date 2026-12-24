@@ -68,6 +68,83 @@ def _extract_after_label(text: str, patterns: tuple[str, ...]) -> str:
     return "—"
 
 
+_HEDGE_MARKERS = (
+    "补齐",
+    "补查",
+    "核验",
+    "验证",
+    "深度研究",
+    "深入评估",
+    "再评估",
+    "再作判断",
+    "再决定",
+    "进一步",
+    "明朗",
+    "数据缺失",
+    "证据暂缺",
+    "财报明细暂缺",
+    "暂不宜",
+    "深挖",
+    "待完整",
+    "须待",
+    "需待",
+    "待补",
+    "待查",
+    "宜待",
+    "暂缺",
+    "缺失",
+    "once missing",
+    "contingent on verifying",
+    "pending verification",
+    "but missing",
+    "require verification",
+    "limits conviction",
+    "warrant patience",
+    "argue for patience",
+)
+
+
+def _distill_one_liner(raw: str) -> str:
+    """Strip hedging/disclaimer clauses ('但需补齐财报…', '待验证…', 'once missing…')
+    so the 1-line rationale states only the sharp investment core."""
+    cleaned = re.sub(
+        r"[（(](?:仅(?:作)?(?:事实)?初筛[^）)]*|不构成交易[^）)]*)[）)]",
+        "",
+        raw,
+    ).strip()
+    # Cut English inline hedging phrases before splitting
+    cleaned = re.sub(
+        r"(?:\s+once\s+missing|,\s*contingent\s+on\s+verifying"
+        r"|,\s*but\s+missing|\s+and\s+missing\s+[\w/-]+\s+data)[^.]*$",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
+    # Split into clauses and drop any clause after the first that contains hedging
+    clauses = [c.strip() for c in re.split(r"[，,；;]", cleaned) if c.strip()]
+    kept: list[str] = []
+    for idx, clause in enumerate(clauses):
+        lower = clause.lower()
+        is_hedge = any(m in lower for m in _HEDGE_MARKERS)
+        if idx > 0 and is_hedge:
+            break
+        # Even within a kept clause, strip trailing "及/且/与/叠加缺失/暂缺…" sub-tail
+        trimmed_clause = re.sub(
+            r"(?:及|且|与|叠加)(?:缺失|暂缺的?)?"
+            r"(?:现金流|资产负债表|负债表|财报|财务|远期)[^。]*$",
+            "",
+            clause,
+        ).strip()
+        if trimmed_clause and not (idx > 0 and len(trimmed_clause) <= 4):
+            kept.append(trimmed_clause)
+    sep = "，" if re.search(r"[\u4e00-\u9fff]", cleaned) else ", "
+    result = (sep.join(kept) if kept else cleaned).strip(" ，,；;。")
+    # Clean dangling conjunctions if trimming left "但现金流" etc.
+    result = re.sub(r"[，,]\s*(?:但|且|而)$", "", result).strip(" ，,；;。")
+    has_zh = bool(re.search(r"[\u4e00-\u9fff]", result))
+    return result.rstrip("。.") + ("。" if has_zh else "")
+
+
 def _extract_verdict(text: str, *, is_zh: bool) -> tuple[str, int, str]:
     verdict = "继续观察" if is_zh else "Watch"
     rank = 1
@@ -106,16 +183,14 @@ def _extract_verdict(text: str, *, is_zh: bool) -> tuple[str, int, str]:
             )
             cleaned = re.sub(
                 r"^(?:值得深度研究|继续观察|暂不考虑|Deep Research"
-                r"|Continue Monitoring|Watch|Pass)\s*[—\-–:：]*\s*",
+                r"|Worth Deep Research|Worth Deep Dive|Continue Watching"
+                r"|Continue Monitoring|Watch|Pass)"
+                r"(?:\s*[（(][^）)]*[）)])?\s*[—\-–:：]*\s*",
                 "",
                 cleaned,
                 flags=re.IGNORECASE,
             ).strip()
-            cleaned = re.sub(
-                r"[（(]仅初筛参考[^）)]*[）)]",
-                "",
-                cleaned,
-            ).strip()
+            cleaned = _distill_one_liner(cleaned)
             if len(cleaned) >= 6:
                 one_liner = cleaned
                 break
