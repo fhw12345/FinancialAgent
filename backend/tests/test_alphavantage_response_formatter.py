@@ -583,14 +583,11 @@ class TestAlphaVantageResponseFormatter:
             in result
         )
 
-        # Check summaries are included in expandable sections
-        assert "Apple Inc. reported record quarterly profits" in result
-        assert "Technology stocks continue to face headwinds" in result
-
-        # Check expandable summary structure
-        assert "<details>" in result
-        assert "<summary><strong>📄 Read summary</strong></summary>" in result
-        assert "</details>" in result
+        # Check summaries are included as clean markdown blockquotes (no raw HTML)
+        assert "> Apple Inc. reported record quarterly profits" in result
+        assert "> Technology stocks continue to face headwinds" in result
+        assert "<details>" not in result
+        assert "<summary>" not in result
 
         # Check publication dates are formatted
         assert "Jan 15, 2025" in result
