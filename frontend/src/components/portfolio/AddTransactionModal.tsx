@@ -2,46 +2,47 @@
  * AddTransactionModal — record a manual buy/sell that already executed.
  *
  * Auto-syncs the holdings collection: BUY adds shares with weighted-avg cost,
- * SELL deducts (oversell → 400). Mirrors HoldingFormModal pattern + uses the
- * shared SymbolSearch primitive for ticker autocomplete.
+ * SELL deducts (oversell → 400). Preserves exact original timestamp when
+ * executed_at is unchanged in edit mode, renders inline server errors, shows
+ * available shares when selling, and uses localized validation copy.
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { X } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { SymbolSearch } from "../SymbolSearch";
 import type { UserTransaction } from "../../hooks/useUserTransactions";
+import type { Holding } from "../../types/portfolio";
 import { useLocaleText } from "../../utils/i18n/localeText";
 
-const schema = z.object({
-  symbol: z
-    .string()
-    .min(1, "Symbol required")
-    .max(10, "Max 10 chars")
-    .transform((s) => s.toUpperCase()),
-  side: z.enum(["buy", "sell"]),
-  quantity: z.coerce.number().positive("Must be > 0"),
-  price: z.coerce.number().positive("Must be > 0"),
-  total_amount: z.coerce.number().positive().optional(),
-  executed_at: z.string().min(1, "Required"),
-  notes: z.string().max(500).optional(),
-});
-
-export type TransactionFormValues = z.infer<typeof schema>;
+export interface TransactionFormValues {
+  symbol: string;
+  side: "buy" | "sell";
+  quantity: number;
+  price: number;
+  total_amount?: number;
+  executed_at: string;
+  notes?: string;
+}
 
 interface Props {
   open: boolean;
   initial?: UserTransaction | null;
+  holdings?: Holding[];
+  serverError?: string | null;
   onClose: () => void;
-  onSubmit: (values: TransactionFormValues) => Promise<void> | void;
+  onSubmit: (
+    values: TransactionFormValues,
+    meta: { executedAtDirty: boolean; originalExecutedAt?: string },
+  ) => Promise<void> | void;
   submitting?: boolean;
 }
 
-function nowLocalIso(): string {
-  // <input type="datetime-local"> wants YYYY-MM-DDTHH:mm (no seconds, no tz)
-  const d = new Date();
+function toLocalDatetimeInputValue(iso?: string | null): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return toLocalDatetimeInputValue(null);
   const pad = (n: number) => n.toString().padStart(2, "0");
   return (
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
@@ -49,15 +50,68 @@ function nowLocalIso(): string {
   );
 }
 
+function buildSchema(isZh: boolean) {
+  const reqNum = (labelZh: string, labelEn: string) =>
+    z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? Number.NaN : Number(v)),
+      z
+        .number({
+          invalid_type_error: isZh
+            ? `请输入有效的${labelZh}`
+            : `Enter a valid ${labelEn}`,
+        })
+        .refine((n) => Number.isFinite(n) && n > 0, {
+          message: isZh ? `${labelZh}必须大于 0` : `${labelEn} must be > 0`,
+        }),
+    );
+
+  const optNum = z.preprocess(
+    (v) => {
+      if (v === "" || v === null || v === undefined) return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    },
+    z.number().positive().optional(),
+  );
+
+  return z.object({
+    symbol: z
+      .string()
+      .trim()
+      .min(1, isZh ? "请先选择股票代码" : "Select a stock symbol")
+      .max(10, isZh ? "代码最多 10 个字符" : "Max 10 chars")
+      .transform((s) => s.toUpperCase()),
+    side: z.enum(["buy", "sell"]),
+    quantity: reqNum("数量", "quantity"),
+    price: reqNum("成交价", "execution price"),
+    total_amount: optNum,
+    executed_at: z
+      .string()
+      .min(1, isZh ? "请选择成交时间" : "Execution time required"),
+    notes: z.string().max(500).optional(),
+  });
+}
+
 export function AddTransactionModal({
   open,
   initial,
+  holdings = [],
+  serverError,
   onClose,
   onSubmit,
   submitting,
 }: Props) {
-  const { bi } = useLocaleText();
+  const { isZh, bi } = useLocaleText();
   const isEdit = !!initial;
+  const schema = useMemo(() => buildSchema(isZh), [isZh]);
+  const initialLocalExec = useMemo(
+    () =>
+      initial
+        ? toLocalDatetimeInputValue(initial.executed_at)
+        : toLocalDatetimeInputValue(null),
+    [initial],
+  );
+
   const {
     register,
     handleSubmit,
@@ -74,7 +128,7 @@ export function AddTransactionModal({
           quantity: initial.quantity,
           price: initial.price,
           total_amount: initial.total_amount,
-          executed_at: initial.executed_at.slice(0, 16),
+          executed_at: initialLocalExec,
           notes: initial.notes ?? "",
         }
       : {
@@ -83,23 +137,45 @@ export function AddTransactionModal({
           quantity: undefined as unknown as number,
           price: undefined as unknown as number,
           total_amount: undefined,
-          executed_at: nowLocalIso(),
+          executed_at: toLocalDatetimeInputValue(null),
           notes: "",
         },
   });
 
-  // Live-update total_amount = qty * price.
-  // useWatch (not watch) so only this effect re-subscribes — the parent modal
-  // does NOT re-render on every keystroke, which was killing native text
-  // selection (drag-to-highlight) inside Symbol/Quantity/Price inputs.
   const qty = useWatch({ control, name: "quantity" });
   const price = useWatch({ control, name: "price" });
   const symbolValue = useWatch({ control, name: "symbol" });
+  const sideValue = useWatch({ control, name: "side" });
+
+  // Available shares for SELL guard & inline guidance
+  const matchedHolding = useMemo(() => {
+    const sym = (symbolValue || "").trim().toUpperCase();
+    if (!sym) return null;
+    return holdings.find((h) => h.symbol.toUpperCase() === sym) ?? null;
+  }, [holdings, symbolValue]);
+
+  const maxSellableShares = useMemo(() => {
+    if (sideValue !== "sell") return null;
+    const held = matchedHolding?.quantity ?? 0;
+    if (isEdit && initial?.side === "sell") {
+      return held + initial.quantity;
+    }
+    return held;
+  }, [sideValue, matchedHolding, isEdit, initial]);
+
+  const oversellViolation =
+    sideValue === "sell" &&
+    maxSellableShares !== null &&
+    typeof qty === "number" &&
+    Number.isFinite(qty) &&
+    qty > maxSellableShares + 1e-9;
 
   useEffect(() => {
     if (
       typeof qty === "number" &&
       typeof price === "number" &&
+      Number.isFinite(qty) &&
+      Number.isFinite(price) &&
       qty > 0 &&
       price > 0
     ) {
@@ -117,7 +193,7 @@ export function AddTransactionModal({
               quantity: initial.quantity,
               price: initial.price,
               total_amount: initial.total_amount,
-              executed_at: initial.executed_at.slice(0, 16),
+              executed_at: toLocalDatetimeInputValue(initial.executed_at),
               notes: initial.notes ?? "",
             }
           : {
@@ -126,7 +202,7 @@ export function AddTransactionModal({
               quantity: undefined as unknown as number,
               price: undefined as unknown as number,
               total_amount: undefined,
-              executed_at: nowLocalIso(),
+              executed_at: toLocalDatetimeInputValue(null),
               notes: "",
             },
       );
@@ -177,10 +253,28 @@ export function AddTransactionModal({
 
         <form
           onSubmit={handleSubmit(async (values) => {
-            await onSubmit(values);
+            if (oversellViolation) return;
+            const executedAtDirty = isEdit
+              ? values.executed_at !== initialLocalExec
+              : true;
+            await onSubmit(values, {
+              executedAtDirty,
+              originalExecutedAt: initial?.executed_at,
+            });
           })}
           className="px-4 py-4 space-y-3"
         >
+          {serverError && (
+            <div
+              role="alert"
+              data-testid="tx-modal-server-error"
+              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
           {/* Symbol */}
           <div>
             <label
@@ -206,7 +300,10 @@ export function AddTransactionModal({
                 />
                 <SymbolSearch
                   value={symbolValue || ""}
-                  placeholder="输入代码或公司名，如 NVDA / AAPL..."
+                  placeholder={bi(
+                    "Type ticker or name, e.g. NVDA / AAPL...",
+                    "输入代码或公司名，如 NVDA / AAPL...",
+                  )}
                   onSymbolSelect={(sym) =>
                     setValue("symbol", sym, {
                       shouldValidate: true,
@@ -259,12 +356,28 @@ export function AddTransactionModal({
           {/* Qty + Price row */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="transaction-quantity"
-                className="block text-xs font-medium text-gray-700 mb-1"
-              >
-                {bi("Quantity", "数量")}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="transaction-quantity"
+                  className="block text-xs font-medium text-gray-700"
+                >
+                  {bi("Quantity", "数量")}
+                </label>
+                {sideValue === "sell" && symbolValue && maxSellableShares !== null && (
+                  <span
+                    data-testid="tx-sellable-hint"
+                    className={`text-[11px] font-mono ${
+                      oversellViolation
+                        ? "font-semibold text-rose-600"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {isZh
+                      ? `当前可卖 ${maxSellableShares} 股`
+                      : `Available: ${maxSellableShares}`}
+                  </span>
+                )}
+              </div>
               <input
                 {...register("quantity", { valueAsNumber: true })}
                 id="transaction-quantity"
@@ -273,8 +386,22 @@ export function AddTransactionModal({
                 min="0"
                 placeholder="10"
                 onWheelCapture={(e) => e.preventDefault()}
-                className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className={`w-full rounded border px-3 py-2 text-sm focus:outline-none ${
+                  oversellViolation
+                    ? "border-rose-400 focus:border-rose-500"
+                    : "border-gray-300 focus:border-blue-500"
+                }`}
               />
+              {oversellViolation && maxSellableShares !== null && (
+                <p
+                  data-testid="tx-oversell-error"
+                  className="mt-1 text-xs text-rose-600"
+                >
+                  {isZh
+                    ? `卖出数量超过当前持仓（最多可卖 ${maxSellableShares} 股）`
+                    : `Exceeds available shares (max ${maxSellableShares})`}
+                </p>
+              )}
               {errors.quantity && (
                 <p className="mt-1 text-xs text-red-600">
                   {errors.quantity.message}
@@ -380,7 +507,7 @@ export function AddTransactionModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || oversellViolation}
               className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-400"
             >
               {submitting

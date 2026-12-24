@@ -436,6 +436,13 @@ async def trigger_analysis(
     if not created:
         return _to_analysis_run(run)
 
+    # Immediately clear prior run's buffered progress events for this run_key
+    # before returning HTTP 200 so the frontend never sees stale symbols/clock
+    # from the previous run while the background task is warming up.
+    from ..services.portfolio_progress import portfolio_progress_hub
+
+    portfolio_progress_hub.start_run(run_key, run.run_id, [])
+
     req_language = payload.language if payload else None
     if flow == "picks":
         sectors = (payload.sectors if payload else None) or []

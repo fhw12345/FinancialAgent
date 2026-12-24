@@ -157,27 +157,48 @@ def calculate_qoq_growth(
     previous: float | int | None,
 ) -> str:
     """
-    Calculate quarter-over-quarter growth percentage.
+    Calculate period-over-period change string safely across sign boundaries.
 
-    Args:
-        current: Current quarter value
-        previous: Previous quarter value
-
-    Returns:
-        Formatted growth string (e.g., "+5.2%", "-2.1%", "N/A")
-
-    Examples:
-        >>> calculate_qoq_growth(105, 100)
-        "+5.0%"
-        >>> calculate_qoq_growth(98, 100)
-        "-2.0%"
-        >>> calculate_qoq_growth(100, 0)
-        "N/A"
+    When ``previous > 0`` and ``current >= 0``, returns standard signed growth
+    percentage (e.g., ``"+5.0%"``, ``"-2.0%"``). When ``previous < 0``, avoids
+    the misleading negative/negative division trap (where widening cash burn
+    from -$36.4M to -$95.0M would otherwise display as "+160.8%"):
+    - negative -> more negative: ``"Outflow widened by $58.6M (+160.8% ...)"``
+    - negative -> less negative: ``"Outflow narrowed by $12.0M (-33.0% ...)"``
+    - negative -> positive: ``"Turned positive (+$50.0M swing)"``
+    - positive -> negative: ``"Turned negative (-$50.0M swing)"``
     """
     if current is None or previous is None or previous == 0:
         return "N/A"
 
-    growth = ((current - previous) / previous) * 100
+    cur = float(current)
+    prev = float(previous)
+    diff = cur - prev
+
+    if prev < 0:
+        abs_prev = abs(prev)
+        if cur >= 0:
+            return f"Turned positive (+{format_large_number(diff)} swing)"
+        if cur < prev:
+            widened = abs(cur) - abs_prev
+            pct = (widened / abs_prev) * 100
+            return (
+                f"Outflow widened by {format_large_number(widened)} "
+                f"(+{pct:.1f}% larger deficit)"
+            )
+        if cur > prev:
+            narrowed = abs_prev - abs(cur)
+            pct = (narrowed / abs_prev) * 100
+            return (
+                f"Outflow narrowed by {format_large_number(narrowed)} "
+                f"(-{pct:.1f}% smaller deficit)"
+            )
+        return "Unchanged (0.0%)"
+
+    if cur < 0:
+        return f"Turned negative ({format_large_number(diff)} swing)"
+
+    growth = (diff / prev) * 100
     return format_percentage(growth)
 
 

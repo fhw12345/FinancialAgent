@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import axios from "axios";
 import { ArrowLeftRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Holding, PortfolioSummary } from "../../types/portfolio";
 import {
@@ -71,6 +72,7 @@ export function PortfolioSummaryTable({
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
   const [txModalOpen, setTxModalOpen] = useState(false);
+  const [txServerError, setTxServerError] = useState<string | null>(null);
   // Tick once a minute so the "N min ago" label re-renders without needing
   // a holdings refetch.
   const [now, setNow] = useState<Date>(() => new Date());
@@ -89,7 +91,10 @@ export function PortfolioSummaryTable({
   const refreshMut = useRefreshHoldingPrices();
   const addTxMut = useAddUserTransaction();
 
-  const formatCurrency = (value: number): string => `$${value.toFixed(2)}`;
+  const formatCurrency = (value: number): string =>
+    value < 0
+      ? `-$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const formatPercentage = (value: number): string => `${value.toFixed(2)}%`;
   const getPLColorClass = (value: number): string =>
     value >= 0 ? "text-emerald-600" : "text-rose-600";
@@ -136,6 +141,7 @@ export function PortfolioSummaryTable({
   };
 
   const handleAddTx = async (values: TransactionFormValues) => {
+    setTxServerError(null);
     try {
       await addTxMut.mutateAsync({
         symbol: values.symbol,
@@ -149,8 +155,18 @@ export function PortfolioSummaryTable({
         notes: values.notes,
       });
       setTxModalOpen(false);
-    } catch {
-      // mutation surfaces error; keep modal open
+    } catch (err) {
+      let msg = isZh ? "交易保存失败，请检查数量或价格" : "Failed to save transaction";
+      if (axios.isAxiosError(err)) {
+        const detail = (err.response?.data as { detail?: unknown } | undefined)
+          ?.detail;
+        if (typeof detail === "string" && detail.trim()) {
+          msg = detail;
+        }
+      } else if (err instanceof Error && err.message) {
+        msg = err.message;
+      }
+      setTxServerError(msg);
     }
   };
 
@@ -467,7 +483,12 @@ export function PortfolioSummaryTable({
       />
       <AddTransactionModal
         open={txModalOpen}
-        onClose={() => setTxModalOpen(false)}
+        holdings={holdings}
+        serverError={txServerError}
+        onClose={() => {
+          setTxServerError(null);
+          setTxModalOpen(false);
+        }}
         onSubmit={handleAddTx}
         submitting={addTxMut.isPending}
       />

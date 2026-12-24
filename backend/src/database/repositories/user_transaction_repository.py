@@ -5,6 +5,7 @@ Hard-deletes; updated_at bumped on each write.
 
 from __future__ import annotations
 
+from datetime import UTC
 import typing
 import uuid
 from typing import Any
@@ -21,6 +22,15 @@ from ...models.user_transaction import (
 )
 
 logger = structlog.get_logger()
+
+
+def _normalize_tx_doc(doc: dict[str, Any]) -> UserTransaction:
+    doc.pop("_id", None)
+    for field in ("executed_at", "created_at", "updated_at"):
+        val = doc.get(field)
+        if val is not None and getattr(val, "tzinfo", None) is None:
+            doc[field] = val.replace(tzinfo=UTC)
+    return UserTransaction(**doc)
 
 
 class UserTransactionRepository:
@@ -72,8 +82,7 @@ class UserTransactionRepository:
         doc = await self.collection.find_one({"transaction_id": transaction_id})
         if not doc:
             return None
-        doc.pop("_id", None)
-        return UserTransaction(**doc)
+        return _normalize_tx_doc(doc)
 
     async def list_recent(
         self, symbol: str | None = None, limit: int = 50
@@ -84,8 +93,7 @@ class UserTransactionRepository:
         cursor = self.collection.find(q).sort("executed_at", -1).limit(limit)
         out: list[UserTransaction] = []
         async for doc in cursor:
-            doc.pop("_id", None)
-            out.append(UserTransaction(**doc))
+            out.append(_normalize_tx_doc(doc))
         return out
 
     async def update(
@@ -126,8 +134,7 @@ class UserTransactionRepository:
         )
         if not result:
             return None
-        result.pop("_id", None)
-        return UserTransaction(**result)
+        return _normalize_tx_doc(result)
 
     async def delete(self, transaction_id: str) -> bool:
         r = await self.collection.delete_one({"transaction_id": transaction_id})

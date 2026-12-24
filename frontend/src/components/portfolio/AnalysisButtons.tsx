@@ -36,6 +36,7 @@ const API_BASE_URL =
 
 interface AnalysisRun {
   run_id: "holdings" | "picks";
+  agent_run_id?: string | null;
   status: "pending" | "running" | "done" | "error";
   started_at: string;
   finished_at: string | null;
@@ -217,7 +218,12 @@ export function AnalysisButtons({
 
   const triggerHoldings = useMutation({
     mutationFn: () => trigger("holdings", undefined, isZh ? "zh-CN" : "en"),
-    onSuccess: () => {
+    onMutate: () => {
+      // Clear previous run's progress immediately so old symbols/clock never flash
+      setHoldingsSteps([]);
+    },
+    onSuccess: (createdRun) => {
+      qc.setQueryData(["analysis-status", "holdings"], createdRun);
       qc.invalidateQueries({ queryKey: ["analysis-status", "holdings"] });
     },
   });
@@ -234,7 +240,12 @@ export function AnalysisButtons({
         },
         isZh ? "zh-CN" : "en",
       ),
-    onSuccess: () => {
+    onMutate: () => {
+      // Clear previous run's progress immediately so old 8 picks never mix with new 5
+      setPicksSteps([]);
+    },
+    onSuccess: (createdRun) => {
+      qc.setQueryData(["analysis-status", "picks"], createdRun);
       qc.invalidateQueries({ queryKey: ["analysis-status", "picks"] });
     },
   });
@@ -292,8 +303,12 @@ export function AnalysisButtons({
     };
   }, [mode]);
 
+  const holdingsAgentRunId = holdingsStatusQ.data?.agent_run_id ?? null;
+  const picksAgentRunId = picksStatusQ.data?.agent_run_id ?? null;
+
   // Poll progress snapshot every 2.5s while running as a rock-solid fallback
   // alongside SSE so live steps NEVER freeze even if EventSource drops/buffers.
+  // Replace steps unconditionally when backend switches to a newer agent_run_id.
   useEffect(() => {
     if (!holdingsRunning) return;
     let cancelled = false;
@@ -303,7 +318,14 @@ export function AnalysisButtons({
         .then(({ data }) => {
           const evs = data?.events;
           if (!cancelled && Array.isArray(evs) && evs.length > 0) {
-            setHoldingsSteps((prev) => (evs.length >= prev.length ? evs : prev));
+            setHoldingsSteps((prev) => {
+              const incomingId = evs[evs.length - 1]?.agent_run_id ?? null;
+              const prevId = prev[prev.length - 1]?.agent_run_id ?? null;
+              if (incomingId && prevId && incomingId !== prevId) {
+                return evs;
+              }
+              return evs.length >= prev.length ? evs : prev;
+            });
           }
         })
         .catch(() => {
@@ -316,7 +338,7 @@ export function AnalysisButtons({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [holdingsRunning]);
+  }, [holdingsRunning, holdingsAgentRunId]);
 
   useEffect(() => {
     if (!picksRunning) return;
@@ -327,7 +349,14 @@ export function AnalysisButtons({
         .then(({ data }) => {
           const evs = data?.events;
           if (!cancelled && Array.isArray(evs) && evs.length > 0) {
-            setPicksSteps((prev) => (evs.length >= prev.length ? evs : prev));
+            setPicksSteps((prev) => {
+              const incomingId = evs[evs.length - 1]?.agent_run_id ?? null;
+              const prevId = prev[prev.length - 1]?.agent_run_id ?? null;
+              if (incomingId && prevId && incomingId !== prevId) {
+                return evs;
+              }
+              return evs.length >= prev.length ? evs : prev;
+            });
           }
         })
         .catch(() => {
@@ -340,7 +369,7 @@ export function AnalysisButtons({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [picksRunning]);
+  }, [picksRunning, picksAgentRunId]);
 
   useEffect(() => {
     if (!picksRunning || typeof EventSource === "undefined") return;
@@ -350,11 +379,19 @@ export function AnalysisButtons({
       try {
         const parsed = JSON.parse(evt.data) as ProgressStep;
         setPicksSteps((prev) => {
-          const key = `${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
+          const prevId = prev[prev.length - 1]?.agent_run_id ?? null;
+          if (
+            parsed.agent_run_id &&
+            prevId &&
+            parsed.agent_run_id !== prevId
+          ) {
+            return [parsed];
+          }
+          const key = `${parsed.agent_run_id ?? ""}:${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
           if (
             prev.some(
               (p) =>
-                `${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
+                `${p.agent_run_id ?? ""}:${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
                 key,
             )
           ) {
@@ -377,7 +414,7 @@ export function AnalysisButtons({
     return () => {
       es.close();
     };
-  }, [picksRunning, qc]);
+  }, [picksRunning, picksAgentRunId, qc]);
 
   useEffect(() => {
     if (!holdingsRunning || typeof EventSource === "undefined") return;
@@ -387,11 +424,19 @@ export function AnalysisButtons({
       try {
         const parsed = JSON.parse(evt.data) as ProgressStep;
         setHoldingsSteps((prev) => {
-          const key = `${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
+          const prevId = prev[prev.length - 1]?.agent_run_id ?? null;
+          if (
+            parsed.agent_run_id &&
+            prevId &&
+            parsed.agent_run_id !== prevId
+          ) {
+            return [parsed];
+          }
+          const key = `${parsed.agent_run_id ?? ""}:${parsed.type}:${parsed.symbol ?? ""}:${parsed.subagent ?? ""}:${parsed.tool ?? ""}:${parsed.timestamp ?? ""}`;
           if (
             prev.some(
               (p) =>
-                `${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
+                `${p.agent_run_id ?? ""}:${p.type}:${p.symbol ?? ""}:${p.subagent ?? ""}:${p.tool ?? ""}:${p.timestamp ?? ""}` ===
                 key,
             )
           ) {
@@ -414,7 +459,7 @@ export function AnalysisButtons({
     return () => {
       es.close();
     };
-  }, [holdingsRunning, qc]);
+  }, [holdingsRunning, holdingsAgentRunId, qc]);
 
   const toggleSector = (s: string) => {
     setSelectedSectors((prev) =>

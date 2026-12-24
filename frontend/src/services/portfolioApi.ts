@@ -38,18 +38,22 @@ export function formatPL(pl: number | null, plPct: number | null): string {
     return "N/A";
   }
 
-  const sign = pl >= 0 ? "+" : "";
-  const plFormatted = `${sign}$${Math.abs(pl).toFixed(2)}`;
+  const sign = pl > 0 ? "+" : pl < 0 ? "-" : "";
+  const plFormatted = `${sign}$${Math.abs(pl).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 
   // Use more decimal places for very small percentages
   const absPlPct = Math.abs(plPct);
+  const pctSign = plPct > 0 ? "+" : "";
   let plPctFormatted: string;
   if (absPlPct < 0.01 && absPlPct > 0) {
     // Show 4 decimal places for tiny percentages
-    plPctFormatted = `${sign}${plPct.toFixed(4)}%`;
+    plPctFormatted = `${pctSign}${plPct.toFixed(4)}%`;
   } else {
     // Show 2 decimal places for normal percentages
-    plPctFormatted = `${sign}${plPct.toFixed(2)}%`;
+    plPctFormatted = `${pctSign}${plPct.toFixed(2)}%`;
   }
 
   return `${plFormatted} (${plPctFormatted})`;

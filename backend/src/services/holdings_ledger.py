@@ -2,13 +2,21 @@
 Holdings ledger — applies a UserTransaction to the holdings collection.
 
 BUY → qty += new_qty, avg_price = weighted average of existing + new lot
-SELL → qty -= new_qty; deletes the row when qty hits 0; oversell raises ValueError
+SELL → qty -= new_qty; deletes the row when qty hits 0; oversell raises OversellError
 
-Used by the transactions API on create / edit / delete to keep holdings in
-lockstep with the transaction log.
+For transaction edits & deletes:
+- Editing non-financial fields (`notes`, `executed_at` when order unchanged)
+  NEVER mutates holdings.
+- Editing financial fields (`quantity`, `price`, `total_amount`) or deleting a
+  transaction replays all transactions for that symbol chronologically from a
+  clean anchor (the initial holding cost basis prior to recorded transactions),
+  eliminating the reverse-buy / reverse-sell cost-basis drift bug.
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
 
 import structlog
 
@@ -16,7 +24,7 @@ from ..database.repositories.holding_repository import HoldingRepository
 from ..models.holding import HoldingCreate, HoldingUpdate
 from ..models.user_transaction import UserTransaction
 
-logger = structlog.get_logger(__name__)
+logger = structlog.get_logger()
 
 
 class OversellError(ValueError):
@@ -27,14 +35,170 @@ class NoHoldingToSellError(ValueError):
     """Raised when trying to SELL a symbol the user does not hold."""
 
 
+def _tx_sort_key(tx: UserTransaction) -> tuple[str, str, str]:
+    exec_iso = tx.executed_at.isoformat() if tx.executed_at else ""
+    created_iso = tx.created_at.isoformat() if tx.created_at else ""
+    return (exec_iso, created_iso, tx.transaction_id)
+
+
+def _replay_lots(
+    txs: list[UserTransaction],
+    *,
+    base_qty: Decimal = Decimal("0"),
+    base_cost: Decimal = Decimal("0"),
+) -> tuple[Decimal, Decimal]:
+    """Chronologically replay buy/sell transactions and return ``(qty, avg_price)``.
+
+    Raises ``OversellError`` / ``NoHoldingToSellError`` if any step sells more
+    shares than currently held.
+    """
+    qty = base_qty
+    avg = (base_cost / base_qty) if base_qty > 0 else Decimal("0")
+
+    for tx in sorted(txs, key=_tx_sort_key):
+        tx_qty = Decimal(str(tx.quantity))
+        tx_price = Decimal(str(tx.price))
+        if tx.side == "buy":
+            total_cost = qty * avg + tx_qty * tx_price
+            qty = qty + tx_qty
+            avg = total_cost / qty if qty > 0 else Decimal("0")
+        else:
+            if qty <= 0:
+                raise NoHoldingToSellError(
+                    f"Cannot sell {tx.symbol}: no existing holding"
+                )
+            new_qty = qty - tx_qty
+            if new_qty < 0:
+                raise OversellError(
+                    f"Cannot sell {tx.quantity} {tx.symbol}: only {float(qty)} held"
+                )
+            qty = new_qty
+            if qty == 0:
+                avg = Decimal("0")
+    return qty, avg
+
+
+def _infer_base_anchor(
+    existing_qty: Decimal,
+    existing_avg: Decimal,
+    prior_txs: list[UserTransaction],
+) -> tuple[Decimal, Decimal]:
+    """Infer pre-transaction opening lot ``(base_qty, base_cost)``.
+
+    Handles both pure-transaction holdings (base_qty == 0) and holdings where
+    the user first added a manual opening lot (e.g. 10 AAPL @ $100) and later
+    recorded BUY/SELL transactions on top of it.
+    """
+    if not prior_txs:
+        return existing_qty, existing_qty * existing_avg
+
+    ordered = sorted(prior_txs, key=_tx_sort_key)
+    net_tx_qty = sum(
+        (
+            Decimal(str(t.quantity))
+            if t.side == "buy"
+            else -Decimal(str(t.quantity))
+        )
+        for t in ordered
+    )
+    base_qty = existing_qty - net_tx_qty
+    if base_qty <= 0:
+        return Decimal("0"), Decimal("0")
+
+    # Solve exact linear mapping: replay(base_qty, base_avg) -> final_avg.
+    # For any non-zero surviving position with no full wipeout mid-way,
+    # final_cost = scale * base_cost + const_cost, so sampling at base_avg = 0
+    # and base_avg = 1 recovers the exact original base_avg algebraically!
+    try:
+        q0, a0 = _replay_lots(ordered, base_qty=base_qty, base_cost=Decimal("0"))
+        q1, a1 = _replay_lots(ordered, base_qty=base_qty, base_cost=base_qty)
+    except (OversellError, NoHoldingToSellError):
+        return base_qty, base_qty * existing_avg
+
+    if q0 <= 0 or q1 <= 0:
+        return base_qty, base_qty * existing_avg
+
+    cost0 = q0 * a0
+    cost1 = q1 * a1
+    slope = cost1 - cost0
+    target_cost = existing_qty * existing_avg
+    if slope > Decimal("1e-9"):
+        solved_base_avg = (target_cost - cost0) / slope
+        if solved_base_avg >= 0:
+            return base_qty, base_qty * solved_base_avg
+
+    return base_qty, base_qty * existing_avg
+
+
+async def replay_symbol_holding(
+    symbol: str,
+    *,
+    prior_txs: list[UserTransaction],
+    new_txs: list[UserTransaction],
+    holding_repo: HoldingRepository,
+    dry_run: bool = False,
+) -> tuple[float, float]:
+    """Recompute and persist ``symbol``'s holding from ``new_txs``.
+
+    Uses ``prior_txs`` + current holding row to preserve any manually-added
+    opening position created before transactions were recorded.
+    """
+    existing = await holding_repo.get_by_symbol(symbol=symbol)
+    if existing is not None:
+        base_qty, base_cost = _infer_base_anchor(
+            Decimal(str(existing.quantity)),
+            Decimal(str(existing.avg_price)),
+            prior_txs,
+        )
+    else:
+        base_qty, base_cost = Decimal("0"), Decimal("0")
+
+    final_qty, final_avg = _replay_lots(
+        new_txs, base_qty=base_qty, base_cost=base_cost
+    )
+    qty_f = float(final_qty)
+    avg_f = round(float(final_avg), 4) if final_qty > 0 else 0.0
+
+    if dry_run:
+        return qty_f, avg_f
+
+    if final_qty <= 0:
+        if existing is not None:
+            await holding_repo.delete(existing.holding_id)
+            logger.info("holding_deleted_from_replay", symbol=symbol)
+        return 0.0, 0.0
+
+    if existing is None:
+        await holding_repo.create(
+            holding_create=HoldingCreate(
+                symbol=symbol, quantity=qty_f, avg_price=avg_f
+            )
+        )
+        logger.info(
+            "holding_created_from_replay",
+            symbol=symbol,
+            qty=qty_f,
+            avg_price=avg_f,
+        )
+    else:
+        await holding_repo.update(
+            existing.holding_id,
+            HoldingUpdate(quantity=qty_f, avg_price=avg_f),
+        )
+        logger.info(
+            "holding_replayed_from_txs",
+            symbol=symbol,
+            new_qty=qty_f,
+            new_avg=avg_f,
+        )
+    return qty_f, avg_f
+
+
 async def apply_transaction(
     tx: UserTransaction, repo: HoldingRepository, *, sign: int = 1
 ) -> None:
     """
-    Apply `tx` to holdings. sign=1 forward (create), sign=-1 reverse (delete/edit).
-
-    For edits we reverse-apply the old version then forward-apply the new one
-    (caller orchestrates; this helper only does one direction).
+    Apply `tx` to holdings. sign=1 forward (create), sign=-1 reverse (legacy).
 
     Raises OversellError / NoHoldingToSellError when the math goes negative.
     """
@@ -42,9 +206,6 @@ async def apply_transaction(
         raise ValueError("sign must be 1 or -1")
 
     direction = tx.side  # "buy" or "sell"
-    # Effective quantity change to holdings
-    # forward BUY  → +qty,  reverse BUY  → -qty
-    # forward SELL → -qty,  reverse SELL → +qty
     delta = tx.quantity if direction == "buy" else -tx.quantity
     delta *= sign
 
@@ -52,12 +213,9 @@ async def apply_transaction(
 
     if existing is None:
         if delta <= 0:
-            # Nothing to subtract from
             raise NoHoldingToSellError(
                 f"Cannot {direction} {tx.symbol}: no existing holding"
             )
-        # Create new holding from a forward BUY (or reverse SELL, conceptually
-        # restoring shares the user previously sold).
         await repo.create(
             holding_create=HoldingCreate(
                 symbol=tx.symbol, quantity=delta, avg_price=tx.price
@@ -67,9 +225,6 @@ async def apply_transaction(
             "holding_created_from_tx", symbol=tx.symbol, qty=delta, price=tx.price
         )
         return
-
-    # Decimal addition avoids fractional residuals (0.3 - 0.1 - 0.2).
-    from decimal import Decimal
 
     new_qty = float(Decimal(str(existing.quantity)) + Decimal(str(delta)))
     if new_qty < 0:
@@ -82,8 +237,6 @@ async def apply_transaction(
         return
 
     if delta > 0:
-        # Forward BUY (or reverse SELL): weighted-avg the new lot in.
-        # cost basis grows by tx.price * delta
         new_cost = (existing.quantity * existing.avg_price) + (delta * tx.price)
         new_avg = new_cost / new_qty
         await repo.update(
@@ -97,8 +250,6 @@ async def apply_transaction(
             new_avg=round(new_avg, 4),
         )
     else:
-        # Forward SELL (or reverse BUY): qty drops, avg_price stays the same
-        # (cost basis convention: SELL realizes P&L, doesn't reprice the lot).
         await repo.update(existing.holding_id, HoldingUpdate(quantity=new_qty))
         logger.info(
             "holding_updated_from_sell",
@@ -106,3 +257,22 @@ async def apply_transaction(
             new_qty=new_qty,
             avg_unchanged=existing.avg_price,
         )
+
+
+def financial_fields_changed(
+    old: UserTransaction, payload: Any
+) -> bool:
+    """Return True only if an edit changes quantity, price, or total_amount."""
+    if payload.quantity is not None and Decimal(str(payload.quantity)) != Decimal(
+        str(old.quantity)
+    ):
+        return True
+    if payload.price is not None and Decimal(str(payload.price)) != Decimal(
+        str(old.price)
+    ):
+        return True
+    if payload.total_amount is not None and Decimal(
+        str(payload.total_amount)
+    ) != Decimal(str(old.total_amount)):
+        return True
+    return False

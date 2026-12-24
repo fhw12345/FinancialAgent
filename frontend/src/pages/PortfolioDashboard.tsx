@@ -52,10 +52,17 @@ export default function PortfolioDashboard() {
   } = usePortfolioSummary();
 
   const { data: holdings } = useHoldings();
+  const { data: portfolioSettings } = usePortfolioSettings();
 
-  const currentValue = summary?.total_market_value || 0;
-  const totalPL = summary?.total_unrealized_pl || null;
-  const totalPLPct = summary?.total_unrealized_pl_pct || null;
+  const securitiesValue = summary?.total_market_value || 0;
+  const savedCash =
+    typeof portfolioSettings?.cash_balance === "number" &&
+    Number.isFinite(portfolioSettings.cash_balance)
+      ? portfolioSettings.cash_balance
+      : null;
+  const netEquity = securitiesValue + (savedCash ?? 0);
+  const totalPL = summary?.total_unrealized_pl ?? null;
+  const totalPLPct = summary?.total_unrealized_pl_pct ?? null;
   const plColor = getPLColor(totalPL);
 
   const isLoading = isLoadingSummary;
@@ -86,16 +93,50 @@ export default function PortfolioDashboard() {
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
                     {uiLabel("portfolioNetEquity", isZh)}
                   </div>
-                  <div className="mt-2 text-3xl sm:text-[40px] leading-none font-extrabold font-mono tabular-nums tracking-tight text-white">
+                  <div
+                    className="mt-2 text-3xl sm:text-[40px] leading-none font-extrabold font-mono tabular-nums tracking-tight text-white"
+                    data-testid="portfolio-net-equity"
+                  >
                     {isLoading ? (
                       <div className="h-10 w-48 bg-white/10 animate-pulse rounded-lg" />
                     ) : (
-                      `$${currentValue.toLocaleString("en-US", {
+                      `$${netEquity.toLocaleString("en-US", {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}`
                     )}
                   </div>
+                  {!isLoading && (
+                    <div
+                      className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-mono text-slate-300"
+                      data-testid="portfolio-equity-breakdown"
+                    >
+                      <span>
+                        {isZh ? "证券市值" : "Securities"}{" "}
+                        <strong className="text-white">
+                          $
+                          {securitiesValue.toLocaleString("en-US", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </strong>
+                      </span>
+                      <span className="text-slate-500">+</span>
+                      <span>
+                        {isZh ? "可用现金" : "Cash"}{" "}
+                        <strong className="text-white">
+                          {savedCash !== null
+                            ? `$${savedCash.toLocaleString("en-US", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}`
+                            : isZh
+                              ? "未设置"
+                              : "Unset"}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {!isLoading && totalPL !== null && (
