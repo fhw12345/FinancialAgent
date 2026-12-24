@@ -1,9 +1,24 @@
 import { apiClient } from "./api";
 
+export interface TopToolInContext {
+  tool: string;
+  est_tokens: number;
+}
+
+export interface InputAnatomy {
+  system_and_tools_tokens: number;
+  tool_output_tokens: number;
+  history_and_prompt_tokens: number;
+  tool_message_count: number;
+  bound_tool_count: number;
+  top_tools_in_context: TopToolInContext[];
+}
+
 export interface TraceSpan {
   kind: "llm";
   node: string;
   symbol: string;
+  turn_index?: number;
   role: string;
   provider: string;
   model: string;
@@ -15,6 +30,7 @@ export interface TraceSpan {
   reasoning_tokens: number;
   cache_read_input_tokens?: number;
   total_tokens: number;
+  input_anatomy?: InputAnatomy | null;
   estimated_cost_usd: number;
   cost_source: string;
   fallback_used: boolean;
@@ -34,7 +50,52 @@ export interface ToolSpan {
   duration_ms: number;
   status: string;
   cache_hit: boolean;
+  output_chars?: number;
+  est_output_tokens?: number;
   error?: string | null;
+}
+
+export interface AttributionAnatomy {
+  system_and_tools_tokens: number;
+  tool_output_tokens: number;
+  history_and_prompt_tokens: number;
+  reasoning_tokens: number;
+  visible_output_tokens: number;
+  cache_read_input_tokens: number;
+}
+
+export interface AttributionBucket {
+  key: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  duration_ms: number;
+}
+
+export interface HeavyToolStat {
+  tool_name: string;
+  calls: number;
+  cache_hits: number;
+  total_duration_ms: number;
+  total_output_chars: number;
+  est_output_tokens: number;
+}
+
+export interface TraceDiagnostic {
+  severity: "warn" | "info" | string;
+  message_zh: string;
+  message_en: string;
+}
+
+export interface TraceAttribution {
+  anatomy: AttributionAnatomy;
+  by_symbol: AttributionBucket[];
+  by_node: AttributionBucket[];
+  by_model: AttributionBucket[];
+  top_heavy_tools: HeavyToolStat[];
+  diagnostics: TraceDiagnostic[];
 }
 
 export interface RunTraceSummaryItem {
@@ -65,6 +126,7 @@ export interface RunTraceSummaryItem {
 }
 
 export interface RunTraceDetail extends RunTraceSummaryItem {
+  attribution?: TraceAttribution;
   spans: TraceSpan[];
   tool_spans: ToolSpan[];
 }
