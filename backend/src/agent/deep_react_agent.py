@@ -380,6 +380,17 @@ class DeepReActAgent:
             previous_report_char_limit=600,
         )
         rendered_ctx_full = research_context.render(symbol=symbol)
+        from .dynamic_planner import build_execution_plan
+
+        plan = build_execution_plan(
+            symbol=symbol,
+            user_message=initial_content,
+            constraints=research_context.constraints,
+            snapshot=snapshot,
+            enable_debate=context.enable_debate,
+            max_debate_rounds=max(self.max_debate_rounds, 2),
+        )
+        plan_block = plan.render_prompt_block()
         prefix_blocks = [
             b
             for b in (
@@ -387,6 +398,7 @@ class DeepReActAgent:
                 (holding_context_block or "").strip(),
                 thesis_block,
                 lang_instruction,
+                plan_block,
             )
             if b
         ]
@@ -407,6 +419,12 @@ class DeepReActAgent:
             "research_context_with_report": rendered_ctx_full,
             "research_constraints": research_context.constraints,
             "prompt_versions": {},
+            "execution_plan": {
+                "active_specialists": list(plan.active_specialists),
+                "debate_rounds": plan.debate_rounds,
+                "focus_hypotheses": list(plan.focus_hypotheses),
+                "escalation_reasons": list(plan.escalation_reasons),
+            },
         }
 
         def safe_emit(event: dict[str, Any]) -> None:

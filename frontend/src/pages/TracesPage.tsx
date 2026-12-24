@@ -336,6 +336,12 @@ export default function TracesPage() {
                         {formatTokens(detail.input_tokens)} in /{" "}
                         {formatTokens(detail.output_tokens)} out
                       </span>
+                      {(detail.cache_read_input_tokens ?? 0) > 0 && (
+                        <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-emerald-800">
+                          {isZh ? "前缀缓存命中" : "Prompt Cache"}{" "}
+                          {Math.round((detail.prompt_cache_hit_rate ?? 0) * 100)}%
+                        </span>
+                      )}
                     </div>
                   </div>
 

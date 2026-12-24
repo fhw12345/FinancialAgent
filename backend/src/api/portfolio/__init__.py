@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from .alerts import router as alerts_router
 from .assessments import router as assessments_router
 from .chats import router as chats_router
 from .decisions import router as decisions_router
@@ -35,5 +36,6 @@ router.include_router(model_decisions_router)
 router.include_router(user_transactions_router)
 router.include_router(paper_router)
 router.include_router(thesis_ledger_router)
+router.include_router(alerts_router)
 
 __all__ = ["router"]

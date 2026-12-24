@@ -67,6 +67,7 @@ class AnalysisState(TypedDict, total=False):
     research_constraints: tuple[str, ...]
     prompt_versions: dict[str, str]
     verdict: dict[str, Any]
+    execution_plan: dict[str, Any]
 
 
 def build_deep_workflow(
@@ -129,7 +130,13 @@ def build_deep_workflow(
             )
             shared_context = state.get("research_context", "")
             constraints = set(state.get("research_constraints", ()))
-            allowed = {"technical", "news", "financial"}
+            plan = state.get("execution_plan") or {}
+            plan_specialists = plan.get("active_specialists")
+            allowed = (
+                set(plan_specialists)
+                if isinstance(plan_specialists, list) and plan_specialists
+                else {"technical", "news", "financial"}
+            )
             if "technical_focus" in constraints:
                 allowed = {"technical"}
             elif {"valuation_focus", "fundamental_focus"} & constraints:

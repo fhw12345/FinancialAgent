@@ -104,6 +104,27 @@ def estimate_llm_cost_usd(
     )
 
 
+def extract_cache_read_tokens(message: Any) -> int:
+    """Extract prompt-cache read tokens across Anthropic / OpenAI / Gemini metadata."""
+    usage = getattr(message, "usage_metadata", None)
+    if isinstance(usage, dict):
+        in_details = usage.get("input_token_details")
+        if isinstance(in_details, dict):
+            cached = int(in_details.get("cache_read") or 0)
+            if cached > 0:
+                return cached
+    meta = getattr(message, "response_metadata", None)
+    if isinstance(meta, dict):
+        tok = meta.get("token_usage") or meta.get("usage")
+        if isinstance(tok, dict):
+            if tok.get("cache_read_input_tokens"):
+                return max(0, int(tok["cache_read_input_tokens"]))
+            p_det = tok.get("prompt_tokens_details")
+            if isinstance(p_det, dict) and p_det.get("cached_tokens"):
+                return max(0, int(p_det["cached_tokens"]))
+    return 0
+
+
 def extract_usage_from_message(message: Any) -> tuple[int, int, int]:
     """Extract ``(input_tokens, output_tokens, reasoning_tokens)`` from an AIMessage."""
     usage = getattr(message, "usage_metadata", None)
@@ -157,6 +178,7 @@ class RunTraceRecorder:
         input_tokens: int = 0,
         output_tokens: int = 0,
         reasoning_tokens: int = 0,
+        cache_read_input_tokens: int = 0,
         fallback_used: bool = False,
         fallback_from: str | None = None,
         fallback_reason: str | None = None,
@@ -184,6 +206,7 @@ class RunTraceRecorder:
                 "input_tokens": max(0, int(input_tokens)),
                 "output_tokens": max(0, int(output_tokens)),
                 "reasoning_tokens": max(0, int(reasoning_tokens)),
+                "cache_read_input_tokens": max(0, int(cache_read_input_tokens)),
                 "total_tokens": max(0, int(input_tokens) + int(output_tokens)),
                 "estimated_cost_usd": cost_usd,
                 "cost_source": cost_source,
@@ -243,6 +266,12 @@ class RunTraceRecorder:
         total_in = sum(int(s.get("input_tokens") or 0) for s in self.spans)
         total_out = sum(int(s.get("output_tokens") or 0) for s in self.spans)
         total_reasoning = sum(int(s.get("reasoning_tokens") or 0) for s in self.spans)
+        total_cache_read = sum(
+            int(s.get("cache_read_input_tokens") or 0) for s in self.spans
+        )
+        prompt_cache_hit_rate = (
+            round(min(1.0, total_cache_read / total_in), 4) if total_in > 0 else 0.0
+        )
         total_cost = round(
             sum(float(s.get("estimated_cost_usd") or 0.0) for s in self.spans), 6
         )
@@ -275,6 +304,8 @@ class RunTraceRecorder:
             "input_tokens": total_in,
             "output_tokens": total_out,
             "reasoning_tokens": total_reasoning,
+            "cache_read_input_tokens": total_cache_read,
+            "prompt_cache_hit_rate": prompt_cache_hit_rate,
             "total_tokens": total_in + total_out,
             "estimated_cost_usd": total_cost,
             "tool_call_count": len(self.tool_spans),
