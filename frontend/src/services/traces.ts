@@ -13,6 +13,7 @@ export interface TraceSpan {
   input_tokens: number;
   output_tokens: number;
   reasoning_tokens: number;
+  cache_read_input_tokens?: number;
   total_tokens: number;
   estimated_cost_usd: number;
   cost_source: string;
@@ -51,6 +52,8 @@ export interface RunTraceSummaryItem {
   input_tokens: number;
   output_tokens: number;
   reasoning_tokens: number;
+  cache_read_input_tokens?: number;
+  prompt_cache_hit_rate?: number;
   total_tokens: number;
   estimated_cost_usd: number;
   tool_call_count: number;

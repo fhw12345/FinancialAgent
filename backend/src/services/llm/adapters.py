@@ -62,7 +62,9 @@ def build_provider_chat_model(
             OFFICIAL_BASE_URLS["anthropic"] if provider == "anthropic" else rec.base_url
         )
         secret = rec.api_key.get_secret_value() or "custom-endpoint"
-        anthropic_kwargs: dict[str, Any] = {}
+        anthropic_kwargs: dict[str, Any] = {
+            "default_headers": {"anthropic-beta": "prompt-caching-2024-07-31"}
+        }
         if reasoning_effort in ("low", "medium", "high", "xhigh", "max"):
             anthropic_kwargs["effort"] = reasoning_effort
         return ChatAnthropic(

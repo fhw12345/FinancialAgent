@@ -18,6 +18,7 @@ import { PortfolioSummaryTable } from "../components/portfolio/PortfolioSummaryT
 import { ResizableColumn } from "../components/portfolio/ResizableColumn";
 import { WatchlistPanel } from "../components/portfolio/WatchlistPanel";
 import { RecentTransactions } from "../components/portfolio/RecentTransactions";
+import { PortfolioAlertsBanner } from "../components/portfolio/PortfolioAlertsBanner";
 import { ThesisLedgerPanel } from "../components/portfolio/ThesisLedgerPanel";
 import { SettingsPanel } from "../components/portfolio/SettingsPanel";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
@@ -73,6 +74,9 @@ export default function PortfolioDashboard() {
                 </p>
               </div>
             )}
+
+            {/* Proactive Portfolio Anomaly Alerts (zero-LLM scan) */}
+            <PortfolioAlertsBanner />
 
             {/* Institutional Portfolio Hero Card */}
             <div className="card-hero mb-6 p-6 text-white relative overflow-hidden">

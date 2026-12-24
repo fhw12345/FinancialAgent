@@ -34,7 +34,11 @@ from ..services.llm.types import (
     ProviderId,
     ReasoningEffort,
 )
-from ..services.run_trace import active_run_trace, extract_usage_from_message
+from ..services.run_trace import (
+    active_run_trace,
+    extract_cache_read_tokens,
+    extract_usage_from_message,
+)
 from .retry import is_retryable_llm_error, retry_transient_async
 
 logger = structlog.get_logger(__name__)
@@ -208,6 +212,33 @@ class RoutedChatModel(BaseChatModel):
             reasoning_effort=effort,
         )
 
+    @staticmethod
+    def _apply_anthropic_prompt_cache(
+        target: ResolvedTarget, messages: list[BaseMessage]
+    ) -> list[BaseMessage]:
+        """Mark the leading SystemMessage with Anthropic ephemeral cache_control."""
+        if target.api != "anthropic-messages" or not messages:
+            return messages
+        from langchain_core.messages import SystemMessage
+
+        first = messages[0]
+        if (
+            isinstance(first, SystemMessage)
+            and isinstance(first.content, str)
+            and len(first.content) >= 1200
+        ):
+            cached_sys = SystemMessage(
+                content=[
+                    {
+                        "type": "text",
+                        "text": first.content,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ]
+            )
+            return [cached_sys, *messages[1:]]
+        return messages
+
     def _prepare_delegate(
         self, target: ResolvedTarget, runtime_kwargs: dict[str, Any]
     ) -> Runnable[Any, Any]:
@@ -296,14 +327,18 @@ class RoutedChatModel(BaseChatModel):
 
             self._verify_generation(candidate)
             delegate = self._prepare_delegate(candidate, kwargs)
+            call_messages = self._apply_anthropic_prompt_cache(candidate, messages)
             started = time.perf_counter()
 
-            async def _invoke(_delegate: Runnable[Any, Any] = delegate) -> Any:
+            async def _invoke(
+                _delegate: Runnable[Any, Any] = delegate,
+                _msgs: list[BaseMessage] = call_messages,
+            ) -> Any:
                 if stop:
                     return await _delegate.ainvoke(
-                        messages, config=inner_config, stop=stop
+                        _msgs, config=inner_config, stop=stop
                     )
-                return await _delegate.ainvoke(messages, config=inner_config)
+                return await _delegate.ainvoke(_msgs, config=inner_config)
 
             # When fallbacks exist, cap primary retries to 2 so failover is fast
             max_retries = 2 if (not is_fallback and has_fallbacks) else 3
@@ -384,6 +419,7 @@ class RoutedChatModel(BaseChatModel):
             trace = active_run_trace()
             if trace is not None:
                 in_tok, out_tok, reason_tok = extract_usage_from_message(ai_message)
+                cache_read = extract_cache_read_tokens(ai_message)
                 trace.record_llm_span(
                     role=candidate.role,
                     provider=candidate.provider,
@@ -393,6 +429,7 @@ class RoutedChatModel(BaseChatModel):
                     input_tokens=in_tok,
                     output_tokens=out_tok,
                     reasoning_tokens=reason_tok,
+                    cache_read_input_tokens=cache_read,
                     fallback_used=is_fallback,
                     fallback_from=fallback_from,
                     fallback_reason=fallback_reason if is_fallback else None,
