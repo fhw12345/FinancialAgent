@@ -10,6 +10,10 @@ import { ChatInput } from "./chat/ChatInput";
 import { ChatStatusBar } from "./chat/ChatStatusBar";
 import { ChartPanel } from "./chat/ChartPanel";
 import { ChatSidebar } from "./chat/ChatSidebar";
+import {
+  ResumableDeepBanner,
+  type ResumableDeepThread,
+} from "./chat/ResumableDeepBanner";
 import { useChatRestoration } from "../hooks/useChatRestoration";
 import { useUIStateSync } from "../hooks/useUIStateSync";
 import type { FibonacciMetadata } from "../utils/analysisMetadataExtractor";
@@ -55,6 +59,7 @@ export function EnhancedChatInterface({
   const [isMobileChartVisible, setIsMobileChartVisible] = useState(false);
 
   const [routeInfo, setRouteInfo] = useState<RouteSelectedEvent | null>(null);
+  const [resumeThreadId, setResumeThreadId] = useState<string | null>(null);
   const [responseStreamMode, setResponseStreamMode] = useState<
     ResponseStreamModeEvent["mode"] | null
   >(null);
@@ -258,6 +263,21 @@ export function EnhancedChatInterface({
     handleThinkingStage,
     handleSymbolDetected,
     isDeepMode ? "v4-deep" : "auto",
+    resumeThreadId,
+  );
+
+  const handleResumeDeep = useCallback(
+    (thread: ResumableDeepThread) => {
+      setIsDeepMode(true);
+      setCurrentSymbol(thread.symbol);
+      setResumeThreadId(thread.thread_id);
+      deepDispatch({ type: "RESET" });
+      window.setTimeout(() => {
+        chatMutation.mutate(`Resume deep research for ${thread.symbol}`);
+        setResumeThreadId(null);
+      }, 0);
+    },
+    [chatMutation, deepDispatch],
   );
 
   // Button analysis mutation for quick analysis buttons
@@ -626,6 +646,14 @@ export function EnhancedChatInterface({
 
               {/* Add padding-top to prevent toggle buttons from covering messages */}
               <div className="pt-12 lg:pt-0 flex flex-col h-full">
+                <ResumableDeepBanner
+                  disabled={
+                    isRestoringChat ||
+                    chatMutation.isPending ||
+                    buttonMutation.isPending
+                  }
+                  onResume={handleResumeDeep}
+                />
                 <ChatMessages
                   messages={messages}
                   isAnalysisPending={

@@ -151,6 +151,10 @@ export const UI_LABELS = {
     zh: "运行追踪与成本观测",
     en: "RUN TRACE & COST OBSERVABILITY",
   },
+  thesisLedgerReview: {
+    zh: "历史观点复盘账本",
+    en: "THESIS LEDGER RETROSPECTIVE",
+  },
 } as const satisfies Record<string, BilingualEntry>;
 
 export type UiLabelKey = keyof typeof UI_LABELS;

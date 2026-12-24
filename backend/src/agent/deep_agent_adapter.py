@@ -151,6 +151,7 @@ class DeepAgentAdapter:
         on_event: Callable[[dict[str, Any]], None] | None = None,
         current_symbol: str | None = None,
         resolved_symbol: str | None = None,
+        resume_thread_id: str | None = None,
     ) -> dict[str, Any]:
         """Invoke deep agent with ainvoke-compatible interface.
 
@@ -227,6 +228,7 @@ class DeepAgentAdapter:
                 user_message=user_message,
                 research_context=research_context,
                 language=language,
+                resume_thread_id=resume_thread_id,
             )
 
             # Extract final answer from research report or last message
@@ -270,6 +272,9 @@ class DeepAgentAdapter:
                 "prompt_versions": used_prompt_versions,
                 "verdict": result.get("verdict"),
                 "evidence_summary": result.get("evidence_summary"),
+                "deep_context_summary": result.get("deep_context_summary"),
+                "groundedness": result.get("groundedness"),
+                "checkpoint_thread_id": result.get("checkpoint_thread_id"),
             }
 
         except Exception as e:

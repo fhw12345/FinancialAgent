@@ -18,6 +18,7 @@ import { PortfolioSummaryTable } from "../components/portfolio/PortfolioSummaryT
 import { ResizableColumn } from "../components/portfolio/ResizableColumn";
 import { WatchlistPanel } from "../components/portfolio/WatchlistPanel";
 import { RecentTransactions } from "../components/portfolio/RecentTransactions";
+import { ThesisLedgerPanel } from "../components/portfolio/ThesisLedgerPanel";
 import { SettingsPanel } from "../components/portfolio/SettingsPanel";
 import { usePortfolioSettings } from "../hooks/usePortfolioSettings";
 import { usePortfolioChats } from "../hooks/usePortfolioChats";
@@ -27,7 +28,7 @@ import { ChatSidebar } from "../components/chat/ChatSidebar";
 import { formatPL, getPLColor } from "../services/portfolioApi";
 import { uiLabel } from "../utils/i18n/uiLabels";
 
-type MainTab = "holdings" | "watchlist" | "transactions";
+type MainTab = "holdings" | "watchlist" | "transactions" | "thesis";
 
 export default function PortfolioDashboard() {
   const { t, i18n } = useTranslation(["portfolio", "common"]);
@@ -144,6 +145,7 @@ export default function PortfolioDashboard() {
                       ],
                       ["watchlist", isZh ? "自选观察" : "Watchlist"],
                       ["transactions", isZh ? "交易记录" : "Transactions"],
+                      ["thesis", isZh ? "观点复盘" : "Thesis Ledger"],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -185,6 +187,12 @@ export default function PortfolioDashboard() {
             {mainTab === "transactions" && (
               <div className="mt-5">
                 <RecentTransactions />
+              </div>
+            )}
+
+            {mainTab === "thesis" && (
+              <div className="mt-5">
+                <ThesisLedgerPanel />
               </div>
             )}
 

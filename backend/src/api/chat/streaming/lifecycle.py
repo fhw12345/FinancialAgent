@@ -139,6 +139,29 @@ class ChatStreamLifecycle:
                 if self.request.current_symbol
                 else "chat_ui_state" if symbol_instruction else None
             )
+            # Follow-up Grounding: reuse compact structured Deep Research summary
+            # from the latest v4-deep message in this chat for exact sensitivity Q&A.
+            from ....agent.groundedness_verifier import (
+                render_followup_grounding_block,
+            )
+
+            for prior in reversed(messages):
+                meta = getattr(prior, "metadata", None)
+                raw = getattr(meta, "raw_data", None) if meta is not None else None
+                summary = (
+                    raw.get("deep_context_summary") if isinstance(raw, dict) else None
+                )
+                if isinstance(summary, dict) and summary.get("symbol"):
+                    req_sym = (self.request.current_symbol or "").strip().upper()
+                    if not req_sym or req_sym == str(summary["symbol"]).upper():
+                        grounding_block = render_followup_grounding_block(summary)
+                        if grounding_block:
+                            symbol_instruction = (
+                                f"{symbol_instruction}\n\n{grounding_block}"
+                                if symbol_instruction
+                                else grounding_block
+                            )
+                    break
 
         context_service = ConversationContextService(
             context_manager=self.context_manager,
