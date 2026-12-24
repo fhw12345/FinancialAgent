@@ -182,9 +182,9 @@ def format_picks_report(
         buy_zone = _extract_after_label(
             raw,
             (
-                r"(?:观察/?(?:回调|低吸|参考)?买[入点方]?区?间?|低吸区|买点区间"
-                r"|买入价位|Watch/entry zone|entry/watch buy zone|Buy zone)"
-                r"[^$\n]{0,25}",
+                r"(?:(?:观察|参考|回调|低吸|建议)/?(?:回调|低吸|参考)?买[入点方]?区?间?"
+                r"|低吸区|买点区间|买入价位|Watch/entry zone|entry/watch buy zone"
+                r"|Buy zone)[^$\n]{0,25}",
             ),
         )
         trim_target = _extract_after_label(
