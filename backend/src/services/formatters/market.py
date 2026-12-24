@@ -4,6 +4,7 @@ Market data formatting for Alpha Vantage responses.
 Handles news sentiment, market movers, insider transactions, and ETF profiles.
 """
 
+import re
 import typing
 from datetime import datetime
 from typing import Any
@@ -14,13 +15,162 @@ from .base import (
     safe_float,
 )
 
+# Short 1-2 character tickers (e.g. SA, C, F, T) collide with common legal
+# suffixes ("S.A." for Latin/European corporations) in upstream news feeds.
+_LEGAL_SUFFIX_RE = re.compile(r"\bS\.?A\.?\b", re.IGNORECASE)
+_STOPWORDS = frozenset(
+    {
+        "inc",
+        "corp",
+        "corporation",
+        "ltd",
+        "limited",
+        "plc",
+        "llc",
+        "co",
+        "company",
+        "group",
+        "holdings",
+        "holding",
+        "international",
+        "the",
+        "and",
+        "of",
+        "sa",
+    }
+)
+
+
+def _lookup_company_name(symbol: str) -> str:
+    """Best-effort local lookup of company name for entity verification."""
+    sym = symbol.strip().upper()
+    if not sym:
+        return ""
+    try:
+        from ...data.sector_universe import load_universe
+        from ...data.tickers_directory import load_directory
+
+        for row in load_universe():
+            if row.symbol.upper() == sym and row.name:
+                return row.name
+        for drow in load_directory():
+            if drow.symbol.upper() == sym and drow.name:
+                return drow.name
+    except Exception:
+        return ""
+    return ""
+
+
+def filter_relevant_news_feed(
+    feed: list[dict[str, Any]],
+    symbol: str,
+    company_name: str | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Filter out unrelated articles from short-ticker collisions (e.g. SA vs S.A.).
+
+    Returns ``(kept_articles, dropped_count)``.
+    For symbols of length >= 3 (or when articles omit ticker metadata and don't
+    collide with legal suffixes), preserves articles cleanly. For ambiguous
+    1-2 char tickers, requires either a strong ticker_sentiment relevance match
+    plus non-collision OR explicit mention of the company's distinctive name
+    tokens / exchange-qualified ticker.
+    """
+    sym = symbol.strip().upper()
+    if not feed or not sym:
+        return feed, 0
+
+    resolved_name = (company_name or _lookup_company_name(sym)).strip()
+    name_tokens = [
+        tok.lower()
+        for tok in re.findall(r"[A-Za-z0-9]{3,}", resolved_name)
+        if tok.lower() not in _STOPWORDS
+    ]
+    is_short_ambiguous = len(sym) <= 2
+
+    kept: list[dict[str, Any]] = []
+    dropped = 0
+    for item in feed:
+        title = str(item.get("title") or "")
+        summary = str(item.get("summary") or "")
+        blob = f"{title} {summary}"
+        blob_lower = blob.lower()
+
+        # Check ticker_sentiment metadata if present
+        ts_list = item.get("ticker_sentiment")
+        has_ts_meta = isinstance(ts_list, list) and len(ts_list) > 0
+        sym_relevance: float | None = None
+        if isinstance(ts_list, list) and ts_list:
+            for entry in ts_list:
+                if (
+                    isinstance(entry, dict)
+                    and str(entry.get("ticker") or "").strip().upper() == sym
+                ):
+                    try:
+                        sym_relevance = float(entry.get("relevance_score") or 0.0)
+                    except (TypeError, ValueError):
+                        sym_relevance = 0.0
+                    break
+
+        name_hit = (
+            any(tok in blob_lower for tok in name_tokens) if name_tokens else False
+        )
+        qualified_hit = bool(
+            re.search(
+                rf"(?:\$|NYSE:|NASDAQ:|AMEX:|TSX:|\()\s*{re.escape(sym)}\b",
+                blob,
+                re.IGNORECASE,
+            )
+        )
+
+        if is_short_ambiguous:
+            # Known false-positive pattern: "Banco Santander, S.A.", "Embraer S.A.",
+            # "Ecopetrol S.A." where "SA" matched corporate suffix instead of ticker.
+            has_legal_sa = sym == "SA" and bool(_LEGAL_SUFFIX_RE.search(blob))
+            if name_hit or qualified_hit:
+                kept.append(item)
+                continue
+            if has_legal_sa:
+                dropped += 1
+                continue
+            if has_ts_meta:
+                if sym_relevance is not None and sym_relevance >= 0.35:
+                    kept.append(item)
+                else:
+                    dropped += 1
+                continue
+            # If we have a known company name for a 1-2 char ticker and neither
+            # the name nor qualified ticker appears, drop to protect sentiment.
+            if name_tokens:
+                dropped += 1
+                continue
+            kept.append(item)
+            continue
+
+        # Standard 3+ char ticker: only drop if ticker_sentiment metadata is
+        # explicitly provided and assigns near-zero relevance while company name
+        # is absent.
+        if (
+            has_ts_meta
+            and not name_hit
+            and not qualified_hit
+            and (sym_relevance is None or sym_relevance < 0.1)
+        ):
+            dropped += 1
+            continue
+        kept.append(item)
+
+    return kept, dropped
+
 
 class MarketFormatter:
     """Formatter for market data responses."""
 
     @staticmethod
     def format_news_sentiment(
-        raw_data: dict[str, Any], symbol: str, invoked_at: str
+        raw_data: dict[str, Any],
+        symbol: str,
+        invoked_at: str,
+        company_name: str | None = None,
     ) -> str:
         """
         Format news sentiment with positive/negative articles.
@@ -29,6 +179,7 @@ class MarketFormatter:
             raw_data: Raw Alpha Vantage NEWS_SENTIMENT response
             symbol: Stock symbol
             invoked_at: ISO timestamp
+            company_name: Optional canonical company name for entity filtering
 
         Returns:
             Rich markdown with sentiment analysis
@@ -40,12 +191,22 @@ class MarketFormatter:
             data_source="NEWS_SENTIMENT",
         )
 
-        feed = raw_data.get("feed", [])
+        raw_feed = raw_data.get("feed", [])
 
-        if not feed:
+        if not raw_feed:
             return (
                 f"{header}\n## News Sentiment - {symbol}\n\n"
                 f"No news articles available for {symbol}"
+            )
+
+        feed, dropped_count = filter_relevant_news_feed(
+            raw_feed, symbol, company_name=company_name
+        )
+        if not feed:
+            return (
+                f"{header}\n## News Sentiment - {symbol}\n\n"
+                f"No verified news articles found for {symbol} "
+                f"({dropped_count} unrelated short-ticker articles filtered out)."
             )
 
         # Filter by sentiment
@@ -66,13 +227,18 @@ class MarketFormatter:
             negative_news, key=lambda x: x.get("overall_sentiment_score", 0)
         )[:3]
 
+        filter_note = (
+            f" ({dropped_count} unrelated articles filtered out)"
+            if dropped_count > 0
+            else ""
+        )
         output = [
             header,
             f"## News Sentiment - {symbol}",
             "",
             "### Overall Summary",
             f"Found {len(positive_news)} strongly positive and "
-            f"{len(negative_news)} strongly negative articles",
+            f"{len(negative_news)} strongly negative articles{filter_note}",
             "",
         ]
 
@@ -121,20 +287,12 @@ class MarketFormatter:
             f"*{source}{time_str} - Sentiment: {score:+.2f} ({sentiment_label})*"
         )
 
-        # Add summary if available
-        if summary:
-            output.extend(
-                [
-                    "",
-                    "<details>",
-                    "<summary><strong>📄 Read summary</strong></summary>",
-                    "",
-                    summary,
-                    "",
-                    "</details>",
-                    "",
-                ]
-            )
+        # Add summary as clean markdown blockquote (never raw <details>/<summary> HTML)
+        clean_summary = re.sub(r"<[^>]+>", "", str(summary or "")).strip()
+        if clean_summary:
+            if len(clean_summary) > 360:
+                clean_summary = clean_summary[:357].rstrip() + "..."
+            output.extend(["", f"> {clean_summary}", ""])
         else:
             output.append("")
 

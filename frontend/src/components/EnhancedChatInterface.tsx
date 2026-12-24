@@ -46,6 +46,20 @@ export function EnhancedChatInterface({
 }: EnhancedChatInterfaceProps = {}) {
   const { t } = useTranslation(["chat", "common"]);
   const [message, setMessage] = useState("");
+  const draftsByChatRef = useRef<Map<string, string>>(new Map());
+  const setDraftMessage = useCallback(
+    (next: string, targetChatId?: string | null) => {
+      setMessage(next);
+      const key = (targetChatId ?? activeChatIdRef.current) || "__new__";
+      if (next) {
+        draftsByChatRef.current.set(key, next);
+      } else {
+        draftsByChatRef.current.delete(key);
+      }
+    },
+    [],
+  );
+  const activeChatIdRef = useRef<string | null>(null);
   const [currentSymbol, setCurrentSymbol] = useState("");
   const [currentCompanyName, setCurrentCompanyName] = useState("");
   const [selectedInterval, setSelectedInterval] = useState<TimeInterval>("1d");
@@ -343,13 +357,13 @@ export function EnhancedChatInterface({
   const handleSymbolCandidateSelect = useCallback(
     (candidate: SymbolCandidate) => {
       handleSymbolSelect(candidate.symbol, candidate.name);
-      setMessage(
+      setDraftMessage(
         t("chat:clarification.followUp", {
           symbol: candidate.symbol,
         }),
       );
     },
-    [handleSymbolSelect, t],
+    [handleSymbolSelect, setDraftMessage, t],
   );
 
   const handleIntervalChange = useCallback(
@@ -409,8 +423,8 @@ export function EnhancedChatInterface({
     setThinkingStage("initializing");
     deepDispatch({ type: "RESET" });
     chatMutation.mutate(message);
-    setMessage("");
-  }, [message, chatMutation, deepDispatch]);
+    setDraftMessage("");
+  }, [message, chatMutation, deepDispatch, setDraftMessage]);
 
   const handleCancelMessage = useCallback(() => {
     chatMutation.cancelActiveRequest();
@@ -430,6 +444,15 @@ export function EnhancedChatInterface({
 
       isRestoringRef.current = true;
       setIsRestoringChat(true);
+      // Persist outgoing chat's draft before switching so drafts NEVER leak across symbols
+      const prevKey = activeChatIdRef.current || "__new__";
+      if (message) {
+        draftsByChatRef.current.set(prevKey, message);
+      } else {
+        draftsByChatRef.current.delete(prevKey);
+      }
+      activeChatIdRef.current = selectedChatId;
+      setMessage(draftsByChatRef.current.get(selectedChatId) ?? "");
       setChatId(selectedChatId);
       setResponseStreamMode(null);
       setRunInfo(null);
@@ -497,10 +520,18 @@ export function EnhancedChatInterface({
         setIsRestoringChat(false);
       }
     },
-    [restoreChat, deepDispatch, setChatId],
+    [restoreChat, deepDispatch, setChatId, message],
   );
 
   const handleNewChat = useCallback(() => {
+    const prevKey = activeChatIdRef.current || "__new__";
+    if (message) {
+      draftsByChatRef.current.set(prevKey, message);
+    } else {
+      draftsByChatRef.current.delete(prevKey);
+    }
+    activeChatIdRef.current = null;
+    setMessage(draftsByChatRef.current.get("__new__") ?? "");
     setMessages([]);
     setChatId(null);
     setCurrentSymbol("");
@@ -513,7 +544,7 @@ export function EnhancedChatInterface({
     setResponseStreamMode(null);
     setRunInfo(null);
     setThinkingStage(null);
-  }, [setMessages, setChatId, deepDispatch]);
+  }, [setMessages, setChatId, deepDispatch, message]);
 
   const handleLoadMore = useCallback(async () => {
     if (!chatId || isLoadingMore) return;
@@ -686,7 +717,7 @@ export function EnhancedChatInterface({
 
                 <ChatInput
                   message={message}
-                  setMessage={setMessage}
+                  setMessage={(val) => setDraftMessage(val)}
                   onSendMessage={handleSendMessage}
                   onCancelMessage={handleCancelMessage}
                   isPending={
@@ -708,18 +739,18 @@ export function EnhancedChatInterface({
                   : "hidden lg:block lg:relative lg:z-0 lg:w-auto lg:h-full lg:overflow-hidden"
               }`}
             >
-              {/* Mobile close button for chart panel */}
+              {/* Mobile chart drawer header (separated from ChartPanel price row so controls never overlap price) */}
               {isMobileChartVisible && (
-                <div className="lg:hidden absolute top-2 left-2 right-2 z-40 flex justify-between items-center px-2">
+                <div className="lg:hidden flex justify-between items-center px-3 py-2 border-b border-slate-200 bg-slate-50">
                   <button
                     onClick={() => setIsMobileChartVisible(false)}
-                    className="px-4 py-2 bg-white/95 backdrop-blur-sm border border-gray-300 rounded-lg shadow-lg text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                    className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1.5"
                   >
                     {t("chat:mobile.backToChat")}
                   </button>
                   <button
                     onClick={() => setIsMobileChartVisible(false)}
-                    className="w-9 h-9 bg-white/95 backdrop-blur-sm border border-gray-300 rounded-lg shadow-lg text-gray-700 hover:bg-gray-50 flex items-center justify-center font-semibold"
+                    className="w-8 h-8 bg-white border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-100 flex items-center justify-center font-semibold"
                     aria-label="Close chart"
                   >
                     ✕
@@ -727,21 +758,23 @@ export function EnhancedChatInterface({
                 </div>
               )}
 
-              <ChartPanel
-                currentSymbol={currentSymbol}
-                currentCompanyName={currentCompanyName}
-                priceDataQuery={priceDataQuery}
-                selectedInterval={selectedInterval}
-                selectedDateRange={selectedDateRange}
-                analysisMutation={buttonMutation}
-                fibonacciAnalysis={currentFibonacciAnalysis}
-                handleSymbolSelect={handleSymbolSelect}
-                handleIntervalChange={handleIntervalChange}
-                handleDateRangeSelect={handleDateRangeSelect}
-                handleQuickAnalysis={handleQuickAnalysis}
-                isCollapsed={isChartCollapsed}
-                onToggleCollapse={() => setIsChartCollapsed(!isChartCollapsed)}
-              />
+              <div className={isMobileChartVisible ? "h-[calc(100%-3rem)]" : "h-full"}>
+                <ChartPanel
+                  currentSymbol={currentSymbol}
+                  currentCompanyName={currentCompanyName}
+                  priceDataQuery={priceDataQuery}
+                  selectedInterval={selectedInterval}
+                  selectedDateRange={selectedDateRange}
+                  analysisMutation={buttonMutation}
+                  fibonacciAnalysis={currentFibonacciAnalysis}
+                  handleSymbolSelect={handleSymbolSelect}
+                  handleIntervalChange={handleIntervalChange}
+                  handleDateRangeSelect={handleDateRangeSelect}
+                  handleQuickAnalysis={handleQuickAnalysis}
+                  isCollapsed={isChartCollapsed}
+                  onToggleCollapse={() => setIsChartCollapsed(!isChartCollapsed)}
+                />
+              </div>
             </div>
 
             {/* Mobile chart backdrop - allows clicking to close */}

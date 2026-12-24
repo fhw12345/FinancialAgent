@@ -24,6 +24,7 @@
     "live": "真实模型评估"
   },
   "live": {
+    "description": "使用已配置的真实模型在预算上限内运行评测，并记录真实 Token 成本与裁判证据。",
     "lane": "Live Lane",
     "replay": "Replay 工具 + 真实 Target/Judge",
     "smoke": "真实 Provider Smoke",

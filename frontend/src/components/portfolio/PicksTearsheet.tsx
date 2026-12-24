@@ -33,7 +33,7 @@ import type { ParsedPicksReport, PickCardReport } from "./reportParser";
 import { PriceLadderBar } from "./PriceLadderBar";
 import { uiLabel } from "../../utils/i18n/uiLabels";
 
-type TierFilter = "all" | "deep" | "watch";
+export type TierFilter = "all" | "deep" | "watch";
 
 function tierPill(tier: PickCardReport["verdictTier"], label: string) {
   if (tier === "deep") {
@@ -108,12 +108,19 @@ export function PicksTearsheet({
   report,
   isZh,
   onSelectTicker,
+  tierFilter: controlledTierFilter,
+  onTierFilterChange,
 }: {
   report: ParsedPicksReport;
   isZh: boolean;
   onSelectTicker?: (ticker: string) => void;
+  tierFilter?: TierFilter;
+  onTierFilterChange?: (next: TierFilter) => void;
 }) {
-  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
+  const [internalTierFilter, setInternalTierFilter] =
+    useState<TierFilter>("all");
+  const tierFilter = controlledTierFilter ?? internalTierFilter;
+  const setTierFilter = onTierFilterChange ?? setInternalTierFilter;
 
   const deepCount = useMemo(
     () => report.picks.filter((p) => p.verdictTier === "deep").length,

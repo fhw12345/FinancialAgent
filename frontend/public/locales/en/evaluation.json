@@ -24,6 +24,7 @@
     "live": "Live model evaluation"
   },
   "live": {
+    "description": "Runs configured live models within your USD budget cap and records token spend and judge evidence.",
     "lane": "Live lane",
     "replay": "Replay tools + live target/Judge",
     "smoke": "Real-provider smoke",

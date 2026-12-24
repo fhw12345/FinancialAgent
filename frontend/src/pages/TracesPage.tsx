@@ -68,6 +68,7 @@ export default function TracesPage() {
   const summary = listQ.data?.summary;
   const items = listQ.data?.items ?? [];
   const detail = detailQ.data;
+  const listUnavailable = listQ.isError && !listQ.data;
 
   const maxSpanEnd = detail
     ? Math.max(
@@ -144,7 +145,7 @@ export default function TracesPage() {
               <Layers className="h-3.5 w-3.5 text-slate-400" />
             </div>
             <div className="mt-1.5 text-2xl font-extrabold font-mono text-slate-950">
-              {summary?.total_runs ?? 0}
+              {listUnavailable ? "—" : (summary?.total_runs ?? 0)}
             </div>
           </div>
           <div className="card-surface p-4">
@@ -153,10 +154,16 @@ export default function TracesPage() {
               <Coins className="h-3.5 w-3.5 text-amber-500" />
             </div>
             <div className="mt-1.5 text-2xl font-extrabold font-mono text-slate-950">
-              {formatUsd(summary?.total_cost_usd ?? 0)}
+              {listUnavailable
+                ? "—"
+                : formatUsd(summary?.total_cost_usd ?? 0)}
             </div>
             <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-              {formatTokens(summary?.total_tokens ?? 0)} tokens
+              {listUnavailable
+                ? isZh
+                  ? "服务暂不可达"
+                  : "Unavailable"
+                : `${formatTokens(summary?.total_tokens ?? 0)} tokens`}
             </div>
           </div>
           <div className="card-surface p-4">
@@ -165,7 +172,9 @@ export default function TracesPage() {
               <Clock className="h-3.5 w-3.5 text-sky-500" />
             </div>
             <div className="mt-1.5 text-2xl font-extrabold font-mono text-slate-950">
-              {formatDuration(summary?.avg_duration_ms ?? 0)}
+              {listUnavailable
+                ? "—"
+                : formatDuration(summary?.avg_duration_ms ?? 0)}
             </div>
           </div>
           <div className="card-surface p-4">
@@ -174,7 +183,9 @@ export default function TracesPage() {
               <Database className="h-3.5 w-3.5 text-emerald-500" />
             </div>
             <div className="mt-1.5 text-2xl font-extrabold font-mono text-emerald-700">
-              {`${Math.round((summary?.avg_cache_hit_rate ?? 0) * 100)}%`}
+              {listUnavailable
+                ? "—"
+                : `${Math.round((summary?.avg_cache_hit_rate ?? 0) * 100)}%`}
             </div>
           </div>
           <div className="card-surface p-4">
@@ -183,13 +194,36 @@ export default function TracesPage() {
               <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
             </div>
             <div className="mt-1.5 text-2xl font-extrabold font-mono text-slate-950">
-              {summary?.total_fallbacks ?? 0}
+              {listUnavailable ? "—" : (summary?.total_fallbacks ?? 0)}
             </div>
           </div>
         </div>
 
         {/* Main 2-column split: Run List + 3-Layer Attribution Inspector */}
-        {items.length === 0 ? (
+        {listQ.isError && items.length === 0 ? (
+          <div
+            className="card-surface border-rose-200 bg-rose-50/70 p-8 text-center space-y-2"
+            data-testid="traces-error"
+          >
+            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-800">
+              <AlertTriangle className="h-4 w-4 text-rose-600" />
+              {isZh
+                ? "无法连接追踪服务，请确认后端运行状态后重试"
+                : "Unable to reach Trace service — check backend health and retry"}
+            </div>
+            <p className="text-xs text-rose-700/80">
+              {listQ.error instanceof Error ? listQ.error.message : ""}
+            </p>
+            <button
+              type="button"
+              onClick={() => void listQ.refetch()}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {isZh ? "重新连接" : "Retry"}
+            </button>
+          </div>
+        ) : items.length === 0 ? (
           <div
             className="card-surface p-10 text-center text-sm text-slate-500"
             data-testid="traces-empty"

@@ -16,14 +16,24 @@ export function LiveEvaluationResults({
 }) {
   const { t } = useTranslation("evaluation");
   const successful = report.gates_passed && report.status === "completed";
+  const totalTokens =
+    report.metrics.input_tokens + report.metrics.output_tokens;
+  const isConfigFailure =
+    report.status === "failed" && totalTokens === 0 && !successful;
   const statusClass = successful
     ? "border-emerald-200 bg-emerald-50 text-emerald-900"
     : report.status === "failed"
       ? "border-red-200 bg-red-50 text-red-900"
       : "border-amber-200 bg-amber-50 text-amber-900";
-  const statusLabel = t(`live.statuses.${report.status}`, {
-    defaultValue: report.status,
-  });
+  const statusLabel = isConfigFailure
+    ? t("live.statuses.config_error", {
+        defaultValue: "未执行（配置或环境错误）",
+      })
+    : t(`live.statuses.${report.status}`, {
+        defaultValue: report.status,
+      });
+  const firstFailureMsg =
+    report.results.find((r) => r.failures.length > 0)?.failures[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -44,12 +54,14 @@ export function LiveEvaluationResults({
               : `${t("modes.live")} ${statusLabel}`}
           </p>
           <p className="text-sm">
-            {t("live.results.summary", {
-              lane: report.lane,
-              passRate: percentage(report.metrics.case_pass_rate),
-              cost: report.metrics.estimated_cost_usd.toFixed(6),
-              budget: report.max_cost_usd.toFixed(4),
-            })}
+            {isConfigFailure && firstFailureMsg
+              ? firstFailureMsg
+              : t("live.results.summary", {
+                  lane: report.lane,
+                  passRate: percentage(report.metrics.case_pass_rate),
+                  cost: report.metrics.estimated_cost_usd.toFixed(6),
+                  budget: report.max_cost_usd.toFixed(4),
+                })}
           </p>
         </div>
       </div>

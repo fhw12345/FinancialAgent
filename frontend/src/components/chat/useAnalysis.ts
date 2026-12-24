@@ -188,17 +188,36 @@ export const useAnalysis = (
               return;
             }
             console.error("❌ Streaming error:", error);
+            activeRunStatusRef.current = "failed";
+            if (activeRunIdRef.current) {
+              onRunState?.({
+                type: "run_state",
+                run_id: activeRunIdRef.current,
+                status: "failed",
+              });
+            }
             setMessages((prev) =>
-              prev.map((msg) =>
-                msg._id === assistantMessageId
-                  ? {
-                      ...msg,
-                      content: `❌ **Error**: ${error}`,
-                      clarification_required: undefined,
-                      run_status: "failed" as const,
-                    }
-                  : msg,
-              ),
+              prev.map((msg) => {
+                if (msg._id === assistantMessageId) {
+                  return {
+                    ...msg,
+                    content: `❌ **Error**: ${error}`,
+                    clarification_required: undefined,
+                    run_status: "failed" as const,
+                  };
+                }
+                if (msg.tool_progress?.status === "running") {
+                  return {
+                    ...msg,
+                    tool_progress: {
+                      ...msg.tool_progress,
+                      status: "error" as const,
+                      error,
+                    },
+                  };
+                }
+                return msg;
+              }),
             );
             reject(new Error(error));
           },

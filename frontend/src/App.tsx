@@ -19,18 +19,57 @@ import { MarketTape } from "./components/MarketTape";
 
 type ActiveTab = "portfolio" | "chat" | "insights" | "system";
 
+function initialActiveTabFromUrl(): ActiveTab {
+  try {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tab === "portfolio" ||
+      tab === "chat" ||
+      tab === "insights" ||
+      tab === "system"
+    ) {
+      return tab;
+    }
+  } catch {
+    // Ignore non-browser test environments
+  }
+  return "portfolio";
+}
+
 function App() {
   const { t, i18n } = useTranslation("common");
   const isZh = i18n.language.toLowerCase().startsWith("zh");
-  const [activeTab, setActiveTab] = useState<ActiveTab>("portfolio");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    initialActiveTabFromUrl,
+  );
+  const [visitedTabs, setVisitedTabs] = useState<Set<ActiveTab>>(
+    () => new Set([initialActiveTabFromUrl()]),
+  );
   const [selectedChatTicker, setSelectedChatTicker] = useState<string | null>(
     null,
   );
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
+  const navigateTab = (next: ActiveTab) => {
+    setActiveTab(next);
+    setVisitedTabs((prev) => {
+      if (prev.has(next)) return prev;
+      const copy = new Set(prev);
+      copy.add(next);
+      return copy;
+    });
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.replaceState(null, "", url.toString());
+    } catch {
+      // Ignore history API errors in headless/sandbox environments
+    }
+  };
+
   const handleOpenTickerInChat = (ticker: string) => {
     setSelectedChatTicker(ticker.trim().toUpperCase());
-    setActiveTab("chat");
+    navigateTab("chat");
   };
 
   const primaryTabs: {
@@ -72,7 +111,7 @@ function App() {
           <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <button
               type="button"
-              onClick={() => setActiveTab("portfolio")}
+              onClick={() => navigateTab("portfolio")}
               className="flex items-center gap-2.5 flex-shrink-0 group"
             >
               <div className="w-7 h-7 rounded-lg bg-sky-400 text-[#0b0f17] flex items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.28)] group-hover:bg-sky-300 transition-colors">
@@ -96,7 +135,7 @@ function App() {
                     key={id}
                     type="button"
                     data-testid={testId}
-                    onClick={() => setActiveTab(id)}
+                    onClick={() => navigateTab(id)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-medium transition-all flex-shrink-0 ${
                       isActive
                         ? "bg-white/[0.13] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
@@ -116,7 +155,7 @@ function App() {
             <button
               type="button"
               data-testid="nav-system"
-              onClick={() => setActiveTab("system")}
+              onClick={() => navigateTab("system")}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 activeTab === "system"
                   ? "bg-white/[0.14] text-white"
@@ -148,20 +187,32 @@ function App() {
       </header>
 
       <main className="flex-1 w-full min-h-0">
-        {activeTab === "portfolio" && <PortfolioDashboard />}
-
-        {activeTab === "chat" && (
-          <EnhancedChatInterface
-            initialSymbol={selectedChatTicker}
-            onInitialSymbolConsumed={() => setSelectedChatTicker(null)}
-          />
+        {visitedTabs.has("portfolio") && (
+          <div className={activeTab === "portfolio" ? "block" : "hidden"}>
+            <PortfolioDashboard />
+          </div>
         )}
 
-        {activeTab === "insights" && (
-          <InsightsPage onSelectTicker={handleOpenTickerInChat} />
+        {visitedTabs.has("chat") && (
+          <div className={activeTab === "chat" ? "block" : "hidden"}>
+            <EnhancedChatInterface
+              initialSymbol={selectedChatTicker}
+              onInitialSymbolConsumed={() => setSelectedChatTicker(null)}
+            />
+          </div>
         )}
 
-        {activeTab === "system" && <SystemPage />}
+        {visitedTabs.has("insights") && (
+          <div className={activeTab === "insights" ? "block" : "hidden"}>
+            <InsightsPage onSelectTicker={handleOpenTickerInChat} />
+          </div>
+        )}
+
+        {visitedTabs.has("system") && (
+          <div className={activeTab === "system" ? "block" : "hidden"}>
+            <SystemPage />
+          </div>
+        )}
       </main>
 
       <footer

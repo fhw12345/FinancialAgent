@@ -37,8 +37,11 @@ export default function PortfolioDashboard() {
   const [mainTab, setMainTab] = useState<MainTab>("holdings");
 
   // Right sidebar: Portfolio Analysis History state
+  // Default collapsed on narrow screens (<1024px) so Holdings remain first-fold
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 1024 : false,
+  );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [messageSortOrder, setMessageSortOrder] = useState<"newest" | "oldest">(
     "newest",
