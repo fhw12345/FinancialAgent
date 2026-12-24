@@ -167,9 +167,7 @@ async def replay_symbol_holding(
 
     if existing is None:
         await holding_repo.create(
-            holding_create=HoldingCreate(
-                symbol=symbol, quantity=qty_f, avg_price=avg_f
-            )
+            holding_create=HoldingCreate(symbol=symbol, quantity=qty_f, avg_price=avg_f)
         )
         logger.info(
             "holding_created_from_replay",

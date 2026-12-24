@@ -128,38 +128,28 @@ async def update_user_transaction(
     if not needs_replay:
         new = await repo.update(transaction_id, payload)
         if new is None:
-            raise HTTPException(
-                status_code=404, detail="Transaction vanished mid-edit"
-            )
+            raise HTTPException(status_code=404, detail="Transaction vanished mid-edit")
         return new
 
     # Snapshot all transactions for this symbol BEFORE updating so we can
     # infer any pre-transaction opening lot and replay chronologically.
     prior_txs = await repo.list_recent(symbol=old.symbol, limit=5000)
+    eff_qty = payload.quantity if payload.quantity is not None else old.quantity
+    eff_price = payload.price if payload.price is not None else old.price
+    eff_total = (
+        payload.total_amount
+        if payload.total_amount is not None
+        else round(eff_qty * eff_price, 4)
+    )
+    eff_exec = (
+        payload.executed_at if payload.executed_at is not None else old.executed_at
+    )
     candidate_tx = old.model_copy(
         update={
-            "quantity": (
-                payload.quantity if payload.quantity is not None else old.quantity
-            ),
-            "price": payload.price if payload.price is not None else old.price,
-            "total_amount": (
-                payload.total_amount
-                if payload.total_amount is not None
-                else round(
-                    (
-                        payload.quantity
-                        if payload.quantity is not None
-                        else old.quantity
-                    )
-                    * (payload.price if payload.price is not None else old.price),
-                    4,
-                )
-            ),
-            "executed_at": (
-                payload.executed_at
-                if payload.executed_at is not None
-                else old.executed_at
-            ),
+            "quantity": eff_qty,
+            "price": eff_price,
+            "total_amount": eff_total,
+            "executed_at": eff_exec,
             "notes": payload.notes if payload.notes is not None else old.notes,
         }
     )
