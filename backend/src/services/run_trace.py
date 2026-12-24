@@ -165,7 +165,9 @@ class RunTraceRecorder:
         node: str | None = None,
         symbol: str | None = None,
     ) -> None:
-        cost_usd, cost_source = estimate_llm_cost_usd(model, input_tokens, output_tokens)
+        cost_usd, cost_source = estimate_llm_cost_usd(
+            model, input_tokens, output_tokens
+        )
         offset_ms = max(0, int((time.perf_counter() - self.started_mono) * 1000))
         start_offset_ms = max(0, offset_ms - max(0, duration_ms))
         self.spans.append(
@@ -232,7 +234,9 @@ class RunTraceRecorder:
         error: str | None = None,
     ) -> dict[str, Any]:
         finished_at = utcnow()
-        total_duration_ms = max(1, int((time.perf_counter() - self.started_mono) * 1000))
+        total_duration_ms = max(
+            1, int((time.perf_counter() - self.started_mono) * 1000)
+        )
         eff_status = status or self.status
         eff_error = error if error is not None else self.error
 
