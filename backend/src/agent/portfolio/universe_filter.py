@@ -63,9 +63,7 @@ async def _fetch_signal(row: SectorUniverseRow, data_manager: Any) -> _StockSign
 
         window_30 = bars[: min(30, len(bars))]
         high_30 = max(float(getattr(b, "high", b.close) or b.close) for b in window_30)
-        drawdown_30d = (
-            (latest_close - high_30) / high_30 if high_30 > 0 else None
-        )
+        drawdown_30d = (latest_close - high_30) / high_30 if high_30 > 0 else None
 
         vols = [float(getattr(b, "volume", 0) or 0) for b in bars[:20]]
         recent_vol = sum(vols[:3]) / max(1, len(vols[:3]))
@@ -211,8 +209,6 @@ async def filter_by_risk(
         _append_unique(by_cap[leader_quota:])
 
     if len(out) < limit and fallback:
-        _append_unique(
-            sorted(fallback, key=lambda r: r.market_cap_b, reverse=True)
-        )
+        _append_unique(sorted(fallback, key=lambda r: r.market_cap_b, reverse=True))
 
     return out[:limit]

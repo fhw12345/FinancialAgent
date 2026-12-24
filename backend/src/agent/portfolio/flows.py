@@ -592,12 +592,9 @@ async def run_today_picks(
                 {"metadata.raw_data.flow": "picks"},
                 sort=[("timestamp", -1)],
             )
-            recent_syms = (
-                ((recent_msg or {}).get("metadata") or {})
-                .get("raw_data", {})
-                .get("symbols_analyzed")
-                or []
-            )
+            recent_meta = (recent_msg or {}).get("metadata") or {}
+            recent_raw = recent_meta.get("raw_data") or {}
+            recent_syms = recent_raw.get("symbols_analyzed") or []
             exclude_set.update(str(s).upper() for s in recent_syms)
         except Exception as exc:
             logger.debug("picks_rotate_recent_failed", error=str(exc))
