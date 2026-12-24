@@ -20,7 +20,10 @@ from .decision_persistence import (
     _trading_decisions_to_dicts,
 )
 from .decision_persistence import _phase2_for_symbols as _phase2_for_symbols
-from .universe_filter import filter_by_risk
+from .history_persister import (
+    persist_portfolio_history_entry as _persist_portfolio_history_entry,
+)
+from .universe_filter import PicksStrategy, filter_by_risk
 
 logger = structlog.get_logger(__name__)
 PICKS_PHASE1_CAP = 8
@@ -91,11 +94,6 @@ def _build_data_quality_map(phase1_results: list[Any]) -> dict[str, dict[str, An
         }
         for r in phase1_results
     }
-
-
-from .history_persister import (
-    persist_portfolio_history_entry as _persist_portfolio_history_entry,
-)
 
 
 async def _research_and_assess(
@@ -534,9 +532,11 @@ async def run_today_picks(
         "momentum": "强势动量突破",
         "pullback": "超跌反弹洼地",
     }
-    eff_strategy = (
-        strategy if strategy in ("balanced", "momentum", "pullback") else "balanced"
-    )
+    eff_strategy: PicksStrategy = "balanced"
+    if strategy == "momentum":
+        eff_strategy = "momentum"
+    elif strategy == "pullback":
+        eff_strategy = "pullback"
     scope_zh = "、".join(
         [
             *(translate_sector(s, is_zh=True) for s in eff_sectors),
