@@ -19,10 +19,85 @@ def symbol_comparison_key(symbol: str) -> str:
     return symbol.strip().upper().replace("-", ".")
 
 
+# Common Chinese company-name aliases -> US equity ticker so searching
+# "苹果" / "特斯拉" / "英伟达" / "微软" works immediately offline.
+_ZH_SYMBOL_ALIASES: dict[str, str] = {
+    "苹果": "AAPL",
+    "特斯拉": "TSLA",
+    "微软": "MSFT",
+    "英伟达": "NVDA",
+    "辉达": "NVDA",
+    "谷歌": "GOOGL",
+    "字母表": "GOOGL",
+    "亚马逊": "AMZN",
+    "脸书": "META",
+    "元宇宙": "META",
+    "博通": "AVGO",
+    "台积电": "TSM",
+    "超威": "AMD",
+    "英特尔": "INTC",
+    "高通": "QCOM",
+    "美光": "MU",
+    "奈飞": "NFLX",
+    "网飞": "NFLX",
+    "甲骨文": "ORCL",
+    "赛富时": "CRM",
+    "伯克希尔": "BRK-B",
+    "巴菲特": "BRK-B",
+    "摩根大通": "JPM",
+    "高盛": "GS",
+    "礼来": "LLY",
+    "强生": "JNJ",
+    "联合健康": "UNH",
+    "沃尔玛": "WMT",
+    "好市多": "COST",
+    "开市客": "COST",
+    "可口可乐": "KO",
+    "百事": "PEP",
+    "麦当劳": "MCD",
+    "星巴克": "SBUX",
+    "耐克": "NKE",
+    "迪士尼": "DIS",
+    "波音": "BA",
+    "卡特彼勒": "CAT",
+    "埃克森美孚": "XOM",
+    "雪佛龙": "CVX",
+    "闪迪": "SNDK",
+    "西部数据": "WDC",
+    "阿斯麦": "ASML",
+    "帕兰提尔": "PLTR",
+    "拼多多": "PDD",
+    "阿里巴巴": "BABA",
+    "阿里": "BABA",
+    "京东": "JD",
+    "百度": "BIDU",
+    "蔚来": "NIO",
+    "小鹏": "XPEV",
+    "理想": "LI",
+    "富途": "FUTU",
+    "标普": "SPY",
+    "纳指": "QQQ",
+}
+
+
+def resolve_chinese_alias(query: str) -> str:
+    """Translate a known Chinese company name (exact or substring) to its US ticker."""
+    cleaned = query.strip()
+    if not cleaned:
+        return cleaned
+    if cleaned in _ZH_SYMBOL_ALIASES:
+        return _ZH_SYMBOL_ALIASES[cleaned]
+    for alias, ticker in _ZH_SYMBOL_ALIASES.items():
+        if alias in cleaned or cleaned in alias and len(cleaned) >= 2:
+            return ticker
+    return cleaned
+
+
 def search_local_symbols(query: str, limit: int = 10) -> list[SymbolCandidate]:
     """Search the committed symbol directories with deterministic ranking."""
-    q_upper = query.strip().upper()
-    q_lower = query.strip().lower()
+    resolved = resolve_chinese_alias(query)
+    q_upper = resolved.strip().upper()
+    q_lower = resolved.strip().lower()
     if not q_upper:
         return []
 

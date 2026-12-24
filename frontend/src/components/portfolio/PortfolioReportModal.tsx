@@ -14,7 +14,7 @@ import { usePortfolioChatDetail } from "../../hooks/usePortfolioChatDetail";
 import { ChatMessages } from "../chat/ChatMessages";
 import { parsePortfolioReport } from "./reportParser";
 import { HoldingsTearsheet } from "./HoldingsTearsheet";
-import { PicksTearsheet } from "./PicksTearsheet";
+import { PicksTearsheet, type TierFilter } from "./PicksTearsheet";
 import { uiLabel } from "../../utils/i18n/uiLabels";
 
 interface Props {
@@ -36,6 +36,7 @@ export function PortfolioReportModal({
   const isZh = i18n.language.toLowerCase().startsWith("zh");
   const { data: chatDetail, isLoading } = usePortfolioChatDetail(chatId);
   const [viewMode, setViewMode] = useState<"tearsheet" | "markdown">("tearsheet");
+  const [picksTierFilter, setPicksTierFilter] = useState<TierFilter>("all");
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -161,6 +162,8 @@ export function PortfolioReportModal({
             <PicksTearsheet
               report={parsed}
               isZh={isZh}
+              tierFilter={picksTierFilter}
+              onTierFilterChange={setPicksTierFilter}
               onSelectTicker={
                 onSelectTicker
                   ? (sym) => {

@@ -48,10 +48,13 @@ async def news_sentiment(
         data = await market_service.get_news_sentiment(
             tickers=request.symbol, limit=50, sort="LATEST"
         )
-        feed = data.get("feed", [])
+        from ...services.formatters.market import filter_relevant_news_feed
 
-        if not feed:
+        raw_feed = data.get("feed", [])
+        if not raw_feed:
             raise ValueError(f"No news available for {request.symbol}")
+
+        feed, dropped_count = filter_relevant_news_feed(raw_feed, request.symbol)
 
         # Filter by sentiment
         positive = [
@@ -78,7 +81,15 @@ async def news_sentiment(
             if item.get("overall_sentiment_score", 0) < -0.15
         ][:3]
 
-        overall = f"Found {len(positive)} positive and {len(negative)} negative articles for {request.symbol}"
+        drop_suffix = (
+            f" ({dropped_count} unrelated articles filtered out)"
+            if dropped_count > 0
+            else ""
+        )
+        overall = (
+            f"Found {len(positive)} positive and {len(negative)} negative "
+            f"articles for {request.symbol}{drop_suffix}"
+        )
 
         # Generate rich markdown using formatter
         formatted_markdown = formatter.format_news_sentiment(

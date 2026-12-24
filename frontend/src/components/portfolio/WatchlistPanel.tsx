@@ -51,7 +51,11 @@ export function WatchlistPanel() {
     const symbol = newSymbol.trim().toUpperCase();
 
     if (!symbol) {
-      setError(t("portfolio:watchlistPanel.enterSymbolError"));
+      setError(
+        isZh
+          ? "请先在下拉列表中选中匹配的股票代码再点击添加。"
+          : "Select a matching symbol from the dropdown before adding.",
+      );
       return;
     }
 

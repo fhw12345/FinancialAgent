@@ -153,7 +153,12 @@ export default function EvaluationPage() {
               {t("title")}
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-500">
-              {t("description")}
+              {mode === "live"
+                ? t("live.description", {
+                    defaultValue:
+                      "Calls configured live models within your USD budget cap and records token usage and judge evidence.",
+                  })
+                : t("description")}
             </p>
           </div>
           <button

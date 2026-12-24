@@ -56,6 +56,15 @@ async function fetchThesisLedger(): Promise<ThesisLedgerResponse> {
   return data;
 }
 
+function cleanPlainInsight(text: string | null | undefined): string {
+  if (!text) return "—";
+  return text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[#*`>_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "—";
+}
+
 function actionBadge(action: string, isZh: boolean) {
   const act = action.toUpperCase();
   if (act === "BUY") {
@@ -286,7 +295,7 @@ export function ThesisLedgerPanel() {
                       </td>
                       <td className="px-3.5 py-3 max-w-md">
                         <p className="text-slate-700 line-clamp-2 leading-relaxed">
-                          {item.key_insight || "—"}
+                          {cleanPlainInsight(item.key_insight)}
                         </p>
                         {item.bear_target && item.base_target && item.bull_target && (
                           <p className="mt-1 font-mono text-[10.5px] text-slate-400">
