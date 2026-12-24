@@ -111,8 +111,13 @@ def _extract_verdict(text: str, *, is_zh: bool) -> tuple[str, int, str]:
                 cleaned,
                 flags=re.IGNORECASE,
             ).strip()
+            cleaned = re.sub(
+                r"[（(]仅初筛参考[^）)]*[）)]",
+                "",
+                cleaned,
+            ).strip()
             if len(cleaned) >= 6:
-                one_liner = cleaned[:68] + ("…" if len(cleaned) > 68 else "")
+                one_liner = cleaned
                 break
     return verdict, rank, one_liner or ("见下方明细" if is_zh else "See card below")
 

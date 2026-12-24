@@ -439,7 +439,7 @@ export function PicksTearsheet({
                       "—"
                     )}
                   </td>
-                  <td className="py-3 px-4 text-slate-600 max-w-xs line-clamp-2">
+                  <td className="py-3 px-4 text-slate-600 min-w-[260px] max-w-md whitespace-normal leading-relaxed">
                     {p.oneLiner}
                   </td>
                 </tr>
@@ -573,16 +573,16 @@ export function PicksTearsheet({
                 </div>
 
                 {/* Footer Verdict + Deep Research CTA */}
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0">
-                    <Compass className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
-                    <span className="truncate">{p.oneLiner}</span>
+                <div className="pt-2.5 border-t border-slate-100 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-1.5 text-xs leading-relaxed text-slate-600 min-w-0">
+                    <Compass className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 mt-0.5" />
+                    <span>{p.oneLiner}</span>
                   </div>
                   {onSelectTicker && (
                     <button
                       type="button"
                       onClick={() => onSelectTicker(p.symbol)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 flex-shrink-0 transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 flex-shrink-0 transition-colors"
                     >
                       {isZh ? "深度辩论" : "Deep Dive"}
                       <ArrowUpRight className="h-3 w-3" />
