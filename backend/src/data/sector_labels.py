@@ -84,6 +84,7 @@ INDUSTRY_LABELS_ZH: dict[str, str] = {
     "Trucking": "公路货运",
     "Staffing & Employment Services": "人力资源服务",
     "Pollution & Treatment Controls": "污染治理",
+    "Security & Protection Services": "安防与安全服务",
     # Consumer Cyclical
     "Internet Retail": "跨境与电商零售",
     "Auto Manufacturers": "整车制造与电动车",
@@ -103,6 +104,7 @@ INDUSTRY_LABELS_ZH: dict[str, str] = {
     "Leisure": "休闲娱乐",
     "Furnishings, Fixtures & Appliances": "家居家电",
     "Luxury Goods": "奢侈品",
+    "Personal Services": "个人服务",
     # Consumer Defensive
     "Discount Stores": "折扣商超",
     "Household & Personal Products": "日化与个护",

@@ -29,6 +29,7 @@ import {
   type PicksStrategy,
   type SectorsResponse,
 } from "./PicksFilterControls";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -455,10 +456,10 @@ export function AnalysisButtons({
           <div>
             <div className="card-eyebrow">
               {mode === "holdings"
-                ? "MULTI-AGENT ENGINE"
+                ? uiLabel("multiAgentEngine", isZh)
                 : mode === "picks"
-                  ? "SECTOR SCREENER"
-                  : "AI RESEARCH ENGINE"}
+                  ? uiLabel("sectorScreener", isZh)
+                  : uiLabel("aiResearchEngine", isZh)}
             </div>
             <h3 className="text-sm font-bold tracking-tight text-slate-950">
               {mode === "holdings"
@@ -482,7 +483,9 @@ export function AnalysisButtons({
               : "bg-violet-50/90 border-violet-200/80 text-violet-700"
           }`}
         >
-          {mode === "picks" ? "v3 · FAST SCREEN" : "v4-deep · CIO + DEBATE"}
+          {mode === "picks"
+            ? uiLabel("badgeV3FastScreen", isZh)
+            : uiLabel("badgeV4DeepCio", isZh)}
         </span>
       </div>
 
@@ -500,7 +503,7 @@ export function AnalysisButtons({
               {isZh ? "分析我的持仓" : "Analyze My Holdings"}
             </h4>
             <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-violet-700">
-              v4-deep
+              {uiLabel("badgeV4Deep", isZh)}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-500 mb-3.5">
@@ -572,7 +575,7 @@ export function AnalysisButtons({
               {isZh ? "今日精选标的" : "Today's Picks"}
             </h4>
             <span className="ml-auto inline-flex items-center rounded-md bg-white border border-slate-200/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-sky-700">
-              v3 fast
+              {uiLabel("badgeV3Fast", isZh)}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-slate-500 mb-3">

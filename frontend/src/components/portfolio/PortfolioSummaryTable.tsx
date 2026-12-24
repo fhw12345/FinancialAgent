@@ -9,7 +9,7 @@ import {
 } from "../../hooks/usePortfolio";
 import { useAddUserTransaction } from "../../hooks/useUserTransactions";
 import { formatTime } from "../../utils/timeFormatter";
-import { useLocaleText } from "../../utils/i18n/localeText";
+import { uiLabel, useLocaleText } from "../../utils/i18n/localeText";
 import { SessionBadge } from "../common/SessionBadge";
 import { ExtHoursLine } from "../common/ExtHoursLine";
 import { HoldingFormModal, type HoldingFormValues } from "./HoldingFormModal";
@@ -163,7 +163,7 @@ export function PortfolioSummaryTable({
         <div className="card-surface p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <div className="card-eyebrow">POSITIONS</div>
+              <div className="card-eyebrow">{uiLabel("positions", isZh)}</div>
               <h2 className="mt-0.5 text-lg font-bold tracking-tight text-slate-950">
                 {bi("Portfolio Holdings", "投资组合持仓")}
               </h2>
@@ -223,7 +223,7 @@ export function PortfolioSummaryTable({
       <div className="card-surface overflow-hidden">
         <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="card-eyebrow">POSITIONS LEDGER</div>
+            <div className="card-eyebrow">{uiLabel("positionsLedger", isZh)}</div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
               <h2 className="text-base font-bold text-slate-950 tracking-tight">
                 {bi("Portfolio Holdings", "投资组合持仓")}
@@ -428,7 +428,7 @@ export function PortfolioSummaryTable({
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="card-inset px-4 py-3 flex items-center justify-between">
             <div>
-              <p className="card-eyebrow">COST BASIS</p>
+              <p className="card-eyebrow">{uiLabel("costBasis", isZh)}</p>
               <p className="text-xs text-slate-500 mt-0.5">
                 {bi("Total Cost Basis", "总持仓成本")}
               </p>
@@ -439,7 +439,7 @@ export function PortfolioSummaryTable({
           </div>
           <div className="card-inset px-4 py-3 flex items-center justify-between">
             <div>
-              <p className="card-eyebrow">MARKET VALUE</p>
+              <p className="card-eyebrow">{uiLabel("marketValue", isZh)}</p>
               <p className="text-xs text-slate-500 mt-0.5">
                 {bi("Total Market Value", "总持仓市值")}
               </p>

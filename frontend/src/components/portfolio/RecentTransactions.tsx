@@ -19,7 +19,7 @@ import {
   type TransactionFormValues,
 } from "./AddTransactionModal";
 import { formatTimestamp } from "../../utils/timeFormatter";
-import { useLocaleText } from "../../utils/i18n/localeText";
+import { uiLabel, useLocaleText } from "../../utils/i18n/localeText";
 
 function formatTxDate(s: string, locale: string): string {
   try {
@@ -103,7 +103,7 @@ export function RecentTransactions() {
     <div className="card-surface overflow-hidden">
       <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex items-center justify-between">
         <div>
-          <div className="card-eyebrow">EXECUTION LOG</div>
+          <div className="card-eyebrow">{uiLabel("executionLog", isZh)}</div>
           <h2 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
             {bi("Recent Transactions", "近期交易记录")}
             <span className="ml-2 text-xs font-normal text-slate-400">

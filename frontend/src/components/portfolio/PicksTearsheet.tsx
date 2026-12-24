@@ -31,6 +31,7 @@ import {
 } from "recharts";
 import type { ParsedPicksReport, PickCardReport } from "./reportParser";
 import { PriceLadderBar } from "./PriceLadderBar";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 type TierFilter = "all" | "deep" | "watch";
 
@@ -170,7 +171,7 @@ export function PicksTearsheet({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="inline-flex items-center gap-2 text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-sky-300">
             <Sparkles className="h-3.5 w-3.5" />
-            EQUITY SCREENER · SECTOR CANDIDATE TEARSHEET
+            {uiLabel("equityScreenerBanner", isZh)}
           </div>
           {report.dateStr && (
             <span className="text-[11px] font-mono text-slate-400">
@@ -233,7 +234,7 @@ export function PicksTearsheet({
         <section className="card-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <div className="card-eyebrow">RISK-REWARD OPPORTUNITY MAP</div>
+              <div className="card-eyebrow">{uiLabel("riskRewardOpportunityMap", isZh)}</div>
               <h3 className="mt-0.5 text-sm font-bold text-slate-950">
                 {isZh
                   ? "候选标的赔率分布图（左上角 = 更低止损回撤 + 更高止盈空间）"
@@ -337,7 +338,7 @@ export function PicksTearsheet({
       <section className="card-surface overflow-hidden">
         <div className="px-5 py-3.5 bg-gradient-to-b from-slate-50/80 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="card-eyebrow">EXECUTIVE COMPARISON MATRIX</div>
+            <div className="card-eyebrow">{uiLabel("executiveComparisonMatrix", isZh)}</div>
             <h3 className="mt-0.5 text-sm font-bold text-slate-950">
               {isZh
                 ? "候选标的速览对比表（按推荐优先级排序）"
@@ -452,7 +453,7 @@ export function PicksTearsheet({
       {/* 4. 2-Column Institutional Candidate Cards */}
       <section className="space-y-3">
         <div>
-          <div className="card-eyebrow">CANDIDATE SCREENING CARDS</div>
+          <div className="card-eyebrow">{uiLabel("candidateScreeningCards", isZh)}</div>
           <h3 className="mt-0.5 text-sm font-bold text-slate-950">
             {isZh ? "单标的初筛研报卡片" : "Per-Stock Screening Cards"}
           </h3>

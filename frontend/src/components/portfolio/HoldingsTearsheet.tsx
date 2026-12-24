@@ -32,6 +32,7 @@ import {
 } from "recharts";
 import type { ParsedHoldingsReport } from "./reportParser";
 import { StockTearsheetCard } from "./StockTearsheetCard";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 const ALLOCATION_PALETTE = [
   "#0f172a",
@@ -122,7 +123,7 @@ export function HoldingsTearsheet({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="inline-flex items-center gap-2 text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-indigo-300">
             <span className="h-2 w-2 rounded-full bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.9)]" />
-            CHIEF INVESTMENT OFFICER · PORTFOLIO REVIEW
+            {uiLabel("cioPortfolioReviewBanner", isZh)}
           </div>
           {report.dateStr && (
             <span className="text-[11px] font-mono text-slate-400">
@@ -220,7 +221,7 @@ export function HoldingsTearsheet({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Capital Allocation Donut */}
           <div className="card-surface p-5 lg:col-span-5">
-            <div className="card-eyebrow">CAPITAL ALLOCATION</div>
+            <div className="card-eyebrow">{uiLabel("capitalAllocation", isZh)}</div>
             <h3 className="mt-0.5 text-sm font-bold text-slate-950 mb-3">
               {isZh ? "资产配置结构（含现金）" : "Portfolio Weight Breakdown"}
             </h3>
@@ -263,7 +264,7 @@ export function HoldingsTearsheet({
           <div className="card-surface p-5 lg:col-span-7">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <div className="card-eyebrow">POSITION CAP MONITOR</div>
+                <div className="card-eyebrow">{uiLabel("positionCapMonitor", isZh)}</div>
                 <h3 className="mt-0.5 text-sm font-bold text-slate-950">
                   {isZh
                     ? `单票仓位 vs ${report.positionCapPct}% 风控红线`
@@ -329,7 +330,7 @@ export function HoldingsTearsheet({
         <section className="card-surface overflow-hidden">
           <div className="px-5 py-3.5 bg-gradient-to-b from-slate-50/80 to-white border-b border-slate-200/70 flex items-center justify-between">
             <div>
-              <div className="card-eyebrow">REBALANCING EXECUTION PLAN</div>
+              <div className="card-eyebrow">{uiLabel("rebalancingExecutionPlan", isZh)}</div>
               <h3 className="mt-0.5 text-sm font-bold text-slate-950">
                 {isZh ? "跨标的调仓优先级矩阵" : "Cross-Symbol Rebalancing Priority"}
               </h3>
@@ -448,7 +449,7 @@ export function HoldingsTearsheet({
         <section className="card-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <div className="card-eyebrow">VALUATION SCENARIO ASYMMETRY</div>
+              <div className="card-eyebrow">{uiLabel("valuationScenarioAsymmetry", isZh)}</div>
               <h3 className="mt-0.5 text-sm font-bold text-slate-950">
                 {isZh
                   ? "三情景目标价空间对比（悲观下行 vs 基准 vs 乐观上行 %）"
@@ -516,7 +517,7 @@ export function HoldingsTearsheet({
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <div className="card-eyebrow">SINGLE-NAME DEEP TEARSHEETS</div>
+              <div className="card-eyebrow">{uiLabel("singleNameDeepTearsheets", isZh)}</div>
               <h3 className="mt-0.5 text-sm font-bold text-slate-950">
                 {isZh ? "单标的深度研报明细" : "Per-Symbol Deep Research"}
               </h3>

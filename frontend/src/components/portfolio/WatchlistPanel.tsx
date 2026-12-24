@@ -16,6 +16,7 @@ import {
   useTriggerWatchlistAnalysis,
 } from "../../hooks/useWatchlist";
 import { formatDate } from "../../utils/timeFormatter";
+import { uiLabel } from "../../utils/i18n/uiLabels";
 
 // Helper to format time ago
 function formatTimeAgo(date: Date, isZh: boolean): string {
@@ -34,6 +35,7 @@ function formatTimeAgo(date: Date, isZh: boolean): string {
 
 export function WatchlistPanel() {
   const { t, i18n } = useTranslation(["portfolio", "common"]);
+  const isZh = i18n.language.startsWith("zh");
   const [newSymbol, setNewSymbol] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -103,7 +105,7 @@ export function WatchlistPanel() {
     >
       <div className="px-6 py-4 bg-gradient-to-b from-slate-50/70 to-white border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="card-eyebrow">TRACKED SYMBOLS</div>
+          <div className="card-eyebrow">{uiLabel("trackedSymbols", isZh)}</div>
           <h2 className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
             {t("portfolio:watchlist.title")}
           </h2>

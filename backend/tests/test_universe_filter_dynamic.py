@@ -9,10 +9,12 @@ import pytest
 from src.agent.portfolio.universe_filter import filter_by_risk
 from src.data.sector_labels import (
     CURATED_THEMES,
+    INDUSTRY_LABELS_ZH,
+    SECTOR_LABELS_ZH,
     translate_industry,
     translate_sector,
 )
-from src.data.sector_universe import filter_universe
+from src.data.sector_universe import filter_universe, load_universe
 from src.models.portfolio_analysis import SectorUniverseRow
 
 
@@ -123,3 +125,15 @@ def test_sector_and_industry_localization_and_filtering() -> None:
     semis = filter_universe([], industries=["Semiconductors"])
     assert len(semis) >= 10
     assert any(r.symbol == "NVDA" for r in semis)
+
+
+def test_every_universe_sector_and_industry_has_chinese_translation() -> None:
+    """Guardrail: every sector & sub-industry in sector_universe.csv MUST have a
+    Chinese translation so no raw English ever leaks into the zh-CN UI or reports."""
+    rows = load_universe()
+    missing_sectors = sorted({r.sector for r in rows if r.sector not in SECTOR_LABELS_ZH})
+    missing_industries = sorted(
+        {r.industry for r in rows if r.industry not in INDUSTRY_LABELS_ZH}
+    )
+    assert missing_sectors == []
+    assert missing_industries == []
