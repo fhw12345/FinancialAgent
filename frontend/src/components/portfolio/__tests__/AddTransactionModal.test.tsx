@@ -58,7 +58,7 @@ it("marks executedAtDirty=true only when the user explicitly edits executed_at",
     target: { value: "200" },
   });
   fireEvent.change(screen.getByLabelText("Executed At"), {
-    target: { value: "2026-12-25T15:32:45" },
+    target: { value: "2025-12-25T15:32:45" },
   });
   fireEvent.click(
     screen.getByRole("button", { name: "Add Transaction" }),
@@ -69,7 +69,7 @@ it("marks executedAtDirty=true only when the user explicitly edits executed_at",
         symbol: "AAPL",
         quantity: 1,
         price: 200,
-        executed_at: expect.stringMatching(/^2026-12-25T15:32:45/),
+        executed_at: expect.stringMatching(/^2025-12-25T15:32:45/),
       }),
       { executedAtDirty: true },
     ),
@@ -108,7 +108,7 @@ it("allows switching explicitly back to Now mode after touching Custom time", as
     target: { value: "150" },
   });
   fireEvent.change(screen.getByLabelText("Executed At"), {
-    target: { value: "2026-12-25T15:32:00" },
+    target: { value: "2025-12-25T15:32:45" },
   });
   fireEvent.click(screen.getByTestId("tx-time-mode-now"));
   fireEvent.click(
