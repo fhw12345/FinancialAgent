@@ -88,6 +88,10 @@ export function useDeleteHolding() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: portfolioKeys.holdings() });
       queryClient.invalidateQueries({ queryKey: portfolioKeys.summary() });
+      // Holding delete cascades to user_transactions on the backend; always
+      // invalidate transaction queries immediately so RecentTransactions never
+      // displays ghost rows until manual page reload.
+      queryClient.invalidateQueries({ queryKey: ["user-transactions"] });
     },
   });
 }

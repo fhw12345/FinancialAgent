@@ -159,6 +159,31 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await user_tx_repo.ensure_indexes()
         logger.info("User transaction indexes created")
 
+        # Idempotent startup ledger reconciliation: heals pre-upgrade drifted
+        # holdings projections (e.g. 6221af9 -> d370236 -> current) and clamps
+        # legacy future-dated adjustments with a reversible backup batch.
+        try:
+            from .services.holdings_reconciler import reconcile_ledger
+
+            rec = await reconcile_ledger(
+                holding_repo,
+                user_tx_repo,
+                dry_run=False,
+                reason="startup_upgrade_reconcile",
+            )
+            if rec.get("applied"):
+                logger.info(
+                    "Startup ledger reconciliation applied",
+                    batch_id=rec.get("batch_id"),
+                    repaired_holdings=rec.get("repaired_holdings"),
+                    repaired_adjustments=rec.get("repaired_adjustments"),
+                )
+        except Exception as rec_exc:
+            logger.warning(
+                "Startup ledger reconciliation skipped",
+                error=str(rec_exc),
+            )
+
         # Initialize the shared local ReAct toolset.
         from .agent.langgraph_react_agent import FinancialAnalysisReActAgent
         from .database.repositories.tool_execution_repository import (

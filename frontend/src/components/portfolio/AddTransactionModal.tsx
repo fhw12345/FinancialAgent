@@ -13,7 +13,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, X } from "lucide-react";
 import { SymbolSearch } from "../SymbolSearch";
-import type { UserTransaction } from "../../hooks/useUserTransactions";
+import {
+  getSellableAt,
+  type UserTransaction,
+} from "../../hooks/useUserTransactions";
 import type { Holding } from "../../types/portfolio";
 import { useLocaleText } from "../../utils/i18n/localeText";
 
@@ -27,9 +30,17 @@ export interface TransactionFormValues {
   notes?: string;
 }
 
+export interface TransactionPreset {
+  symbol?: string;
+  side?: "buy" | "sell";
+  quantity?: number;
+  price?: number;
+}
+
 interface Props {
   open: boolean;
   initial?: UserTransaction | null;
+  preset?: TransactionPreset | null;
   holdings?: Holding[];
   serverError?: string | null;
   onClose: () => void;
@@ -44,10 +55,22 @@ function toLocalDatetimeInputValue(iso?: string | null): string {
   const d = iso ? new Date(iso) : new Date();
   if (Number.isNaN(d.getTime())) return toLocalDatetimeInputValue(null);
   const pad = (n: number) => n.toString().padStart(2, "0");
-  return (
+  const sec = d.getSeconds();
+  const base =
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
-  );
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // Per HTML datetime-local spec, inputs strip trailing ":00" seconds.
+  // Match browser normalization so edit-mode dirty checks stay exact.
+  return sec === 0 ? base : `${base}:${pad(sec)}`;
+}
+
+const MAX_FUTURE_SKEW_MS = 2 * 60 * 1000;
+
+function isFutureTimestamp(localDatetime: string): boolean {
+  if (!localDatetime) return false;
+  const parsed = new Date(localDatetime);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.getTime() > Date.now() + MAX_FUTURE_SKEW_MS;
 }
 
 function buildSchema(isZh: boolean) {
@@ -95,6 +118,7 @@ function buildSchema(isZh: boolean) {
 export function AddTransactionModal({
   open,
   initial,
+  preset,
   holdings = [],
   serverError,
   onClose,
@@ -147,15 +171,21 @@ export function AddTransactionModal({
   const symbolValue = useWatch({ control, name: "symbol" });
   const sideValue = useWatch({ control, name: "side" });
   const totalValue = useWatch({ control, name: "total_amount" });
+  const executedAtValue = useWatch({ control, name: "executed_at" });
 
   // Track whether the user explicitly overrode Total Amount; otherwise
   // total_amount always tracks qty * price on both typing and paste/replace.
   const totalOverriddenRef = useRef(false);
   const [totalOverridden, setTotalOverridden] = useState(false);
-  // Track whether the user explicitly edited executed_at in add mode so
-  // default-now submissions use exact server millisecond time while explicit
-  // backdated timestamps (e.g. 1 minute ago) are preserved verbatim.
-  const executedAtTouchedRef = useRef(false);
+  // Explicit execution time mode in add mode:
+  // "now" = backend stamps exact server UTC millisecond time (never collides)
+  // "custom" = user picks an exact historical timestamp down to the second
+  const [timeMode, setTimeMode] = useState<"now" | "custom">(
+    isEdit ? "custom" : "now",
+  );
+  const [historicalSellable, setHistoricalSellable] = useState<number | null>(
+    null,
+  );
   const initialDefaultExecRef = useRef("");
 
   const numQty = Number(qty);
@@ -177,12 +207,66 @@ export function AddTransactionModal({
 
   const maxSellableShares = useMemo(() => {
     if (sideValue !== "sell") return null;
+    if (historicalSellable !== null) {
+      return historicalSellable;
+    }
     const held = matchedHolding?.quantity ?? 0;
     if (isEdit && initial?.side === "sell") {
       return held + initial.quantity;
     }
     return held;
-  }, [sideValue, matchedHolding, isEdit, initial]);
+  }, [sideValue, historicalSellable, matchedHolding, isEdit, initial]);
+
+  const futureTimeViolation =
+    (isEdit || timeMode === "custom") && isFutureTimestamp(executedAtValue || "");
+
+  // When selling at a custom historical timestamp (or editing a sell), fetch
+  // the exact sellable share count at that moment in the authoritative ledger.
+  useEffect(() => {
+    const sym = (symbolValue || "").trim().toUpperCase();
+    const shouldQueryHistorical =
+      open &&
+      sideValue === "sell" &&
+      Boolean(sym) &&
+      (isEdit || timeMode === "custom") &&
+      Boolean(executedAtValue) &&
+      !futureTimeViolation;
+    if (!shouldQueryHistorical) {
+      setHistoricalSellable(null);
+      return;
+    }
+    const parsed = new Date(executedAtValue);
+    if (Number.isNaN(parsed.getTime())) {
+      setHistoricalSellable(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const shares = await getSellableAt({
+          symbol: sym,
+          at: parsed.toISOString(),
+          excludeTransactionId: initial?.transaction_id,
+        });
+        if (!cancelled) setHistoricalSellable(shares);
+      } catch {
+        if (!cancelled) setHistoricalSellable(null);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    open,
+    sideValue,
+    symbolValue,
+    isEdit,
+    timeMode,
+    executedAtValue,
+    futureTimeViolation,
+    initial?.transaction_id,
+  ]);
 
   const oversellViolation =
     sideValue === "sell" &&
@@ -215,7 +299,8 @@ export function AddTransactionModal({
           ) > 0.01,
       );
       setTotalOverridden(totalOverriddenRef.current);
-      executedAtTouchedRef.current = false;
+      setTimeMode(initial ? "custom" : "now");
+      setHistoricalSellable(null);
       const defaultExecStr = initial
         ? toLocalDatetimeInputValue(initial.executed_at)
         : toLocalDatetimeInputValue(null);
@@ -232,17 +317,26 @@ export function AddTransactionModal({
               notes: initial.notes ?? "",
             }
           : {
-              symbol: "",
-              side: "buy",
-              quantity: "" as unknown as number,
-              price: "" as unknown as number,
-              total_amount: "" as unknown as number,
+              symbol: preset?.symbol ?? "",
+              side: preset?.side ?? "buy",
+              quantity:
+                preset?.quantity !== undefined
+                  ? preset.quantity
+                  : ("" as unknown as number),
+              price:
+                preset?.price !== undefined
+                  ? preset.price
+                  : ("" as unknown as number),
+              total_amount:
+                preset?.quantity !== undefined && preset?.price !== undefined
+                  ? Number((preset.quantity * preset.price).toFixed(2))
+                  : ("" as unknown as number),
               executed_at: defaultExecStr,
               notes: "",
             },
       );
     }
-  }, [open, initial, reset]);
+  }, [open, initial, preset, reset]);
 
   useEffect(() => {
     if (!open) return;
@@ -288,7 +382,7 @@ export function AddTransactionModal({
 
         <form
           onSubmit={handleSubmit(async (values) => {
-            if (oversellViolation) return;
+            if (oversellViolation || futureTimeViolation) return;
             const exactTotal = Number((values.quantity * values.price).toFixed(2));
             const normalizedValues: TransactionFormValues = {
               ...values,
@@ -297,16 +391,24 @@ export function AddTransactionModal({
                 : exactTotal,
             };
             if (isEdit) {
+              const origSec = initial?.executed_at
+                ? Math.floor(new Date(initial.executed_at).getTime() / 1000)
+                : Number.NaN;
+              const nextSec = normalizedValues.executed_at
+                ? Math.floor(
+                    new Date(normalizedValues.executed_at).getTime() / 1000,
+                  )
+                : Number.NaN;
               const executedAtDirty =
-                normalizedValues.executed_at !== initialLocalExec;
+                Number.isFinite(origSec) && Number.isFinite(nextSec)
+                  ? nextSec !== origSec
+                  : normalizedValues.executed_at !== initialLocalExec;
               await onSubmit(normalizedValues, {
                 executedAtDirty,
                 originalExecutedAt: initial?.executed_at,
               });
             } else {
-              const executedAtDirty =
-                executedAtTouchedRef.current ||
-                normalizedValues.executed_at !== initialDefaultExecRef.current;
+              const executedAtDirty = timeMode === "custom";
               await onSubmit(normalizedValues, { executedAtDirty });
             }
           })}
@@ -421,8 +523,12 @@ export function AddTransactionModal({
                     }`}
                   >
                     {isZh
-                      ? `当前可卖 ${maxSellableShares} 股`
-                      : `Available: ${maxSellableShares}`}
+                      ? historicalSellable !== null
+                        ? `该时刻可卖 ${maxSellableShares} 股`
+                        : `当前可卖 ${maxSellableShares} 股`
+                      : historicalSellable !== null
+                        ? `Sellable then: ${maxSellableShares}`
+                        : `Available: ${maxSellableShares}`}
                   </span>
                 )}
               </div>
@@ -538,22 +644,84 @@ export function AddTransactionModal({
               )}
             </div>
             <div>
-              <label
-                htmlFor="transaction-executed-at"
-                className="block text-xs font-medium text-gray-700 mb-1"
-              >
-                {bi("Executed At", "成交时间")}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="transaction-executed-at"
+                  className="block text-xs font-medium text-gray-700"
+                >
+                  {bi("Executed At", "成交时间")}
+                </label>
+                {!isEdit && (
+                  <div
+                    className="inline-flex rounded border border-gray-200 bg-gray-50 p-0.5 text-[11px]"
+                    role="radiogroup"
+                    aria-label={bi("Execution time mode", "成交时间模式")}
+                  >
+                    <button
+                      type="button"
+                      data-testid="tx-time-mode-now"
+                      onClick={() => {
+                        setTimeMode("now");
+                        setValue("executed_at", toLocalDatetimeInputValue(null), {
+                          shouldValidate: false,
+                        });
+                      }}
+                      className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                        timeMode === "now"
+                          ? "bg-white text-blue-700 shadow-xs"
+                          : "text-gray-500 hover:text-gray-700"
+                      }`}
+                    >
+                      {bi("Now", "现在")}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="tx-time-mode-custom"
+                      onClick={() => setTimeMode("custom")}
+                      className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                        timeMode === "custom"
+                          ? "bg-white text-blue-700 shadow-xs"
+                          : "text-gray-500 hover:text-gray-700"
+                      }`}
+                    >
+                      {bi("Custom", "指定时间")}
+                    </button>
+                  </div>
+                )}
+              </div>
               <input
                 {...register("executed_at", {
                   onChange: () => {
-                    executedAtTouchedRef.current = true;
+                    if (!isEdit) setTimeMode("custom");
                   },
                 })}
                 id="transaction-executed-at"
                 type="datetime-local"
-                className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                step="1"
+                max={toLocalDatetimeInputValue(null)}
+                className={`w-full rounded border px-3 py-2 text-sm focus:outline-none ${
+                  futureTimeViolation
+                    ? "border-rose-400 focus:border-rose-500"
+                    : "border-gray-300 focus:border-blue-500"
+                }`}
               />
+              {futureTimeViolation ? (
+                <p
+                  data-testid="tx-future-time-error"
+                  className="mt-1 text-xs text-rose-600"
+                >
+                  {isZh
+                    ? "成交时间不能晚于当前时间（仅记录已成交交易）"
+                    : "Execution time cannot be in the future (filled trades only)"}
+                </p>
+              ) : !isEdit && timeMode === "now" ? (
+                <p className="mt-1 text-xs text-gray-500">
+                  {bi(
+                    "Uses exact server time on save; edit or switch to Custom for backdated fills.",
+                    "保存时使用精确服务器时间；补录历史成交请修改或切换「指定时间」。",
+                  )}
+                </p>
+              ) : null}
               {errors.executed_at && (
                 <p className="mt-1 text-xs text-red-600">
                   {errors.executed_at.message}
@@ -589,7 +757,7 @@ export function AddTransactionModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || oversellViolation}
+              disabled={submitting || oversellViolation || futureTimeViolation}
               className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-400"
             >
               {submitting

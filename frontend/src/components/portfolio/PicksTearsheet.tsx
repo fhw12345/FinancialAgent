@@ -119,6 +119,7 @@ export function PicksTearsheet({
 }) {
   const [internalTierFilter, setInternalTierFilter] =
     useState<TierFilter>("all");
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const tierFilter = controlledTierFilter ?? internalTierFilter;
   const setTierFilter = onTierFilterChange ?? setInternalTierFilter;
 
@@ -151,6 +152,40 @@ export function PicksTearsheet({
         })),
     [report.picks],
   );
+
+  // Precompute anti-collision vertical offsets for scatter labels so nearby
+  // points (e.g. VRT/NRG on 390px viewports) stagger cleanly above/below.
+  const scatterLabelDyMap = useMemo(() => {
+    const out = new Map<string, number>();
+    if (scatterData.length === 0) return out;
+    const xs = scatterData.map((p) => p.downside);
+    const ys = scatterData.map((p) => p.upside);
+    const xSpan = Math.max(1, Math.max(...xs) - Math.min(...xs));
+    const ySpan = Math.max(1, Math.max(...ys) - Math.min(...ys));
+    const placed: Array<{ nx: number; ny: number; dy: number }> = [];
+    const candidates = [-10, 18, -22, 30, -34];
+    const sorted = [...scatterData].sort((a, b) => a.downside - b.downside);
+    for (const pt of sorted) {
+      const nx = (pt.downside - Math.min(...xs)) / xSpan;
+      const ny = (pt.upside - Math.min(...ys)) / ySpan;
+      let chosen = -10;
+      for (const cand of candidates) {
+        const collides = placed.some(
+          (p) =>
+            Math.abs(p.nx - nx) < 0.16 &&
+            Math.abs(p.ny - ny) < 0.16 &&
+            Math.abs(p.dy - cand) < 14,
+        );
+        if (!collides) {
+          chosen = cand;
+          break;
+        }
+      }
+      placed.push({ nx, ny, dy: chosen });
+      out.set(pt.symbol, chosen);
+    }
+    return out;
+  }, [scatterData]);
 
   const bestRR = useMemo(() => {
     const withRR = report.picks.filter((p) => p.riskReward !== null);
@@ -304,6 +339,7 @@ export function PicksTearsheet({
                 <Scatter
                   data={scatterData}
                   onClick={(pt: ScatterPoint) => {
+                    setSelectedSymbol(pt.symbol);
                     document
                       .getElementById(`pick-card-${pt.symbol}`)
                       ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -320,18 +356,43 @@ export function PicksTearsheet({
                             ? "#e11d48"
                             : "#f59e0b"
                       }
-                      fillOpacity={0.85}
+                      fillOpacity={
+                        selectedSymbol && selectedSymbol !== entry.symbol
+                          ? 0.45
+                          : 0.88
+                      }
+                      stroke={selectedSymbol === entry.symbol ? "#0f172a" : "none"}
+                      strokeWidth={selectedSymbol === entry.symbol ? 2 : 0}
                     />
                   ))}
                   <LabelList
                     dataKey="symbol"
-                    position="top"
-                    offset={8}
-                    style={{
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      fontFamily: "JetBrains Mono, monospace",
-                      fill: "#0f172a",
+                    content={(props) => {
+                      const x = Number(props.x ?? 0);
+                      const y = Number(props.y ?? 0);
+                      const value = String(props.value ?? "");
+                      if (!value || !Number.isFinite(x) || !Number.isFinite(y)) {
+                        return null;
+                      }
+                      const dy = scatterLabelDyMap.get(value) ?? -10;
+                      const active = selectedSymbol === value;
+                      return (
+                        <text
+                          x={x}
+                          y={y + dy}
+                          textAnchor="middle"
+                          fontSize={active ? 11.5 : 10.5}
+                          fontWeight={700}
+                          fontFamily="JetBrains Mono, monospace"
+                          fill={active ? "#020617" : "#1e293b"}
+                          paintOrder="stroke"
+                          stroke="#ffffff"
+                          strokeWidth={3}
+                          strokeLinejoin="round"
+                        >
+                          {value}
+                        </text>
+                      );
                     }}
                   />
                 </Scatter>

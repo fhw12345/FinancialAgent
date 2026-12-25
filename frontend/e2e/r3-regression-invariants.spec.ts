@@ -266,12 +266,15 @@ test.describe("Permanent Real-Stack Regression Invariants @real-stack", () => {
     const created = new Set<string>();
     page.on("response", async (resp) => {
       try {
-        if (resp.url().includes("/api/chat/chats") && resp.request().method() === "POST") {
+        if (
+          resp.url().match(/\/api\/chat\/chats\/?$/) &&
+          resp.request().method() === "POST" &&
+          resp.status() >= 200 &&
+          resp.status() < 300
+        ) {
           const j = (await resp.json()) as { chat_id?: string };
           if (j.chat_id) created.add(j.chat_id);
         }
-        const m = resp.url().match(/\/api\/chat\/chats\/(chat_[a-zA-Z0-9_-]+)\/ui-state/);
-        if (m?.[1]) created.add(m[1]);
       } catch {
         // Ignore non-JSON/aborted responses
       }
@@ -309,15 +312,29 @@ test.describe("Permanent Real-Stack Regression Invariants @real-stack", () => {
     });
     const tabA = await ctx.newPage();
     const tabB = await ctx.newPage();
-    const created: string[] = [];
+    const created = new Set<string>();
+    let activeChatId: string | null = null;
+    tabA.on("response", async (resp) => {
+      try {
+        const url = resp.url();
+        const method = resp.request().method();
+        if (
+          url.match(/\/api\/chat\/chats\/?$/) &&
+          method === "POST" &&
+          resp.status() >= 200 &&
+          resp.status() < 300
+        ) {
+          const j = (await resp.json()) as { chat_id?: string };
+          if (j.chat_id) {
+            created.add(j.chat_id);
+            activeChatId = j.chat_id;
+          }
+        }
+      } catch {
+        // Ignore non-JSON/aborted responses
+      }
+    });
     try {
-      const before = new Set(
-        (
-          (await (
-            await fetch(`${API_URL}/api/chat/chats?page=1&page_size=20`)
-          ).json()) as { chats: Array<{ chat_id: string }> }
-        ).chats.map((c) => c.chat_id),
-      );
       await tabA.goto(`${BASE_URL}/?tab=chat`, { waitUntil: "networkidle" });
       const deepToggle = tabA.locator('[data-testid="deep-debate-toggle"]');
       if ((await deepToggle.getAttribute("aria-pressed")) !== "true") {
@@ -331,19 +348,7 @@ test.describe("Permanent Real-Stack Regression Invariants @real-stack", () => {
         timeout: 10000,
       });
 
-      let activeChatId: string | null = null;
-      for (let i = 0; i < 30; i++) {
-        const list = (
-          (await (
-            await fetch(`${API_URL}/api/chat/chats?page=1&page_size=10`)
-          ).json()) as { chats: Array<{ chat_id: string }> }
-        ).chats;
-        const found = list.find((c) => !before.has(c.chat_id));
-        if (found) {
-          activeChatId = found.chat_id;
-          created.push(activeChatId);
-          break;
-        }
+      for (let i = 0; i < 30 && !activeChatId; i++) {
         await new Promise((r) => setTimeout(r, 500));
       }
       expect(activeChatId).toBeTruthy();

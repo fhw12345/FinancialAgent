@@ -103,6 +103,23 @@ export function useUpdateUserTransaction() {
   });
 }
 
+export async function getSellableAt(params: {
+  symbol: string;
+  at?: string;
+  excludeTransactionId?: string;
+}): Promise<number> {
+  const query: Record<string, string> = { symbol: params.symbol };
+  if (params.at) query.at = params.at;
+  if (params.excludeTransactionId) {
+    query.exclude_transaction_id = params.excludeTransactionId;
+  }
+  const { data } = await apiClient.get<{ sellable_shares: number }>(
+    "/api/portfolio/user-transactions/sellable-at",
+    { params: query },
+  );
+  return data.sellable_shares;
+}
+
 export function useDeleteUserTransaction() {
   const qc = useQueryClient();
   return useMutation({
