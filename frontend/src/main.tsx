@@ -30,6 +30,11 @@ const queryClient = new QueryClient({
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found");
 
+const showQueryDevtools =
+  import.meta.env.DEV &&
+  typeof window !== "undefined" &&
+  window.localStorage.getItem("fa_devtools") === "1";
+
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <Suspense
@@ -41,7 +46,7 @@ ReactDOM.createRoot(rootElement).render(
     >
       <QueryClientProvider client={queryClient}>
         <App />
-        <ReactQueryDevtools initialIsOpen={false} />
+        {showQueryDevtools && <ReactQueryDevtools initialIsOpen={false} />}
       </QueryClientProvider>
     </Suspense>
   </React.StrictMode>,

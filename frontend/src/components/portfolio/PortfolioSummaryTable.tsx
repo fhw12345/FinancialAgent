@@ -140,7 +140,10 @@ export function PortfolioSummaryTable({
     await deleteMut.mutateAsync(h.holding_id);
   };
 
-  const handleAddTx = async (values: TransactionFormValues) => {
+  const handleAddTx = async (
+    values: TransactionFormValues,
+    meta?: { executedAtDirty: boolean; originalExecutedAt?: string },
+  ) => {
     setTxServerError(null);
     try {
       await addTxMut.mutateAsync({
@@ -149,9 +152,13 @@ export function PortfolioSummaryTable({
         quantity: values.quantity,
         price: values.price,
         total_amount: values.total_amount,
-        executed_at: values.executed_at
-          ? new Date(values.executed_at).toISOString()
-          : undefined,
+        // When user left the default minute-truncated datetime-local untouched,
+        // omit executed_at so backend stamps exact server millisecond UTC time;
+        // when explicitly edited (e.g. backdated 1 min ago), send verbatim!
+        executed_at:
+          meta?.executedAtDirty && values.executed_at
+            ? new Date(values.executed_at).toISOString()
+            : undefined,
         notes: values.notes,
       });
       setTxModalOpen(false);

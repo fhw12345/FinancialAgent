@@ -266,6 +266,43 @@ async def create_or_merge_holding(
         if inspect.iscoroutinefunction(
             getattr(holding_repo, "append_adjustment", None)
         ):
+            # If this existing holding originated BEFORE holding_adjustments and
+            # has no saved opening lot yet, snapshot its pre-tx opening lot once
+            # so switching into timeline replay never loses pre-existing shares.
+            lister = getattr(holding_repo, "list_adjustments", None)
+            existing_adjs = (
+                await lister(symbol) if inspect.iscoroutinefunction(lister) else []
+            )
+            get_lot = getattr(holding_repo, "get_opening_lot", None)
+            existing_lot = (
+                await get_lot(symbol) if inspect.iscoroutinefunction(get_lot) else None
+            )
+            if (
+                not existing_adjs
+                and existing_lot is None
+                and inspect.iscoroutinefunction(
+                    getattr(holding_repo, "set_opening_lot", None)
+                )
+            ):
+                from decimal import Decimal
+
+                from ...services.holdings_ledger import _infer_base_anchor
+
+                list_txs = getattr(tx_repo, "list_recent", None)
+                prior_txs = (
+                    await list_txs(symbol=symbol, limit=5000)
+                    if inspect.iscoroutinefunction(list_txs)
+                    else []
+                )
+                base_qty, base_cost = _infer_base_anchor(
+                    Decimal(str(existing.quantity)),
+                    Decimal(str(existing.avg_price)),
+                    prior_txs,
+                )
+                base_avg = (
+                    round(float(base_cost / base_qty), 4) if base_qty > 0 else 0.0
+                )
+                await holding_repo.set_opening_lot(symbol, float(base_qty), base_avg)
             ts = await _compute_adjustment_timestamp(tx_repo, symbol)
             await holding_repo.append_adjustment(
                 symbol,

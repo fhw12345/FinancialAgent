@@ -258,6 +258,7 @@ class HoldingRepository:
                 "quantity": float(quantity),
                 "avg_price": float(avg_price) if quantity > 0 else 0.0,
                 "recorded_at": now,
+                "created_at": utcnow(),
                 "adjustment_id": f"adj_{uuid.uuid4().hex[:12]}",
             }
         )

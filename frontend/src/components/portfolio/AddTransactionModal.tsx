@@ -152,6 +152,11 @@ export function AddTransactionModal({
   // total_amount always tracks qty * price on both typing and paste/replace.
   const totalOverriddenRef = useRef(false);
   const [totalOverridden, setTotalOverridden] = useState(false);
+  // Track whether the user explicitly edited executed_at in add mode so
+  // default-now submissions use exact server millisecond time while explicit
+  // backdated timestamps (e.g. 1 minute ago) are preserved verbatim.
+  const executedAtTouchedRef = useRef(false);
+  const initialDefaultExecRef = useRef("");
 
   const numQty = Number(qty);
   const numPrice = Number(price);
@@ -210,6 +215,11 @@ export function AddTransactionModal({
           ) > 0.01,
       );
       setTotalOverridden(totalOverriddenRef.current);
+      executedAtTouchedRef.current = false;
+      const defaultExecStr = initial
+        ? toLocalDatetimeInputValue(initial.executed_at)
+        : toLocalDatetimeInputValue(null);
+      initialDefaultExecRef.current = defaultExecStr;
       reset(
         initial
           ? {
@@ -218,7 +228,7 @@ export function AddTransactionModal({
               quantity: initial.quantity,
               price: initial.price,
               total_amount: initial.total_amount,
-              executed_at: toLocalDatetimeInputValue(initial.executed_at),
+              executed_at: defaultExecStr,
               notes: initial.notes ?? "",
             }
           : {
@@ -227,7 +237,7 @@ export function AddTransactionModal({
               quantity: "" as unknown as number,
               price: "" as unknown as number,
               total_amount: "" as unknown as number,
-              executed_at: toLocalDatetimeInputValue(null),
+              executed_at: defaultExecStr,
               notes: "",
             },
       );
@@ -294,7 +304,10 @@ export function AddTransactionModal({
                 originalExecutedAt: initial?.executed_at,
               });
             } else {
-              await onSubmit(normalizedValues);
+              const executedAtDirty =
+                executedAtTouchedRef.current ||
+                normalizedValues.executed_at !== initialDefaultExecRef.current;
+              await onSubmit(normalizedValues, { executedAtDirty });
             }
           })}
           className="px-4 py-4 space-y-3"
@@ -532,7 +545,11 @@ export function AddTransactionModal({
                 {bi("Executed At", "成交时间")}
               </label>
               <input
-                {...register("executed_at")}
+                {...register("executed_at", {
+                  onChange: () => {
+                    executedAtTouchedRef.current = true;
+                  },
+                })}
                 id="transaction-executed-at"
                 type="datetime-local"
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
