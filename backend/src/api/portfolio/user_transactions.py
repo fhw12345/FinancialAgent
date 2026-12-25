@@ -98,59 +98,38 @@ async def create_user_transaction(
             detail="AI/legacy orders cannot authorize trades in Stage A; record this actual trade independently.",
         )
     prior_txs = await repo.list_recent(symbol=payload.symbol.upper(), limit=5000)
-    # When executed_at is omitted or matches the current minute (default modal
-    # submission), ensure the new transaction timestamps strictly AFTER the
-    # latest manual adjustment (POST /holdings or PATCH /holdings/{id}) so
-    # chronological timeline replay never misorders a post-adjustment trade.
-    lister = getattr(holding_repo, "list_adjustments", None)
-    if callable(lister):
-        try:
-            from datetime import UTC, datetime, timedelta
+    # Never silently rewrite an explicit user-supplied executed_at timestamp.
+    # Only when executed_at is omitted (default "now" submission) do we ensure
+    # the default timestamp is strictly after any latest adjustment clock skew.
+    if payload.executed_at is None:
+        lister = getattr(holding_repo, "list_adjustments", None)
+        if callable(lister):
+            try:
+                from datetime import UTC, datetime, timedelta
 
-            adjs = await lister(payload.symbol.upper())
-            if isinstance(adjs, list) and adjs:
-                now_utc = datetime.now(UTC)
-                latest_adj_utc: datetime | None = None
-                for adj in adjs:
-                    rec = adj.get("recorded_at")
-                    if isinstance(rec, datetime):
-                        r_utc = (
-                            rec if rec.tzinfo is not None else rec.replace(tzinfo=UTC)
-                        )
-                        if latest_adj_utc is None or r_utc > latest_adj_utc:
-                            latest_adj_utc = r_utc
-                if latest_adj_utc is not None:
-                    eff_exec = payload.executed_at
-                    if eff_exec is None:
-                        if latest_adj_utc >= now_utc:
-                            payload = payload.model_copy(
-                                update={
-                                    "executed_at": latest_adj_utc
-                                    + timedelta(microseconds=1000)
-                                }
+                adjs = await lister(payload.symbol.upper())
+                if isinstance(adjs, list) and adjs:
+                    now_utc = datetime.now(UTC)
+                    latest_adj_utc: datetime | None = None
+                    for adj in adjs:
+                        rec = adj.get("recorded_at")
+                        if isinstance(rec, datetime):
+                            r_utc = (
+                                rec
+                                if rec.tzinfo is not None
+                                else rec.replace(tzinfo=UTC)
                             )
-                    else:
-                        exec_utc = (
-                            eff_exec
-                            if eff_exec.tzinfo is not None
-                            else eff_exec.replace(tzinfo=UTC)
+                            if latest_adj_utc is None or r_utc > latest_adj_utc:
+                                latest_adj_utc = r_utc
+                    if latest_adj_utc is not None and latest_adj_utc >= now_utc:
+                        payload = payload.model_copy(
+                            update={
+                                "executed_at": latest_adj_utc
+                                + timedelta(microseconds=1000)
+                            }
                         )
-                        # UI datetime-local strips seconds (truncates to minute),
-                        # so a tx entered right after a manual adjustment lands up
-                        # to 60s before latest_adj_utc even though it happened after.
-                        if (
-                            latest_adj_utc - timedelta(seconds=90)
-                            <= exec_utc
-                            <= latest_adj_utc
-                        ):
-                            payload = payload.model_copy(
-                                update={
-                                    "executed_at": latest_adj_utc
-                                    + timedelta(microseconds=1000)
-                                }
-                            )
-        except Exception as exc:
-            logger.debug("adjustment_timestamp_alignment_skipped", error=str(exc))
+            except Exception as exc:
+                logger.debug("adjustment_timestamp_alignment_skipped", error=str(exc))
     tx = await repo.create(payload)
     try:
         await replay_symbol_holding(

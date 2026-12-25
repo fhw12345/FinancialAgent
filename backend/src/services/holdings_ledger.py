@@ -68,16 +68,25 @@ def _replay_timeline(
     Supported adjustment kinds:
     - ``add_manual`` (``POST /holdings``): adds ``(qty, avg)`` via weighted average
     - ``set_position`` (``PATCH /holdings/{id}``): sets exact ``(qty, avg)`` at that instant
+
+    Deterministic ordering contract (P0-2):
+    Events are sorted by ``(effective_ts, recorded_or_created_ts, kind_order, id)``
+    so simultaneous timestamps (e.g. multiple trades entered in the same minute)
+    ALWAYS replay in exact real entry order (``created_at`` / ``recorded_at``)
+    and NEVER depend on random UUIDs.
     """
-    events: list[tuple[tuple[str, int, str], str, Any]] = []
+    events: list[tuple[tuple[str, str, int, str], str, Any]] = []
     for adj in adjustments:
         ts_iso = _to_utc_iso(adj.get("recorded_at"))
+        created_iso = _to_utc_iso(adj.get("created_at") or adj.get("recorded_at"))
         adj_id = str(adj.get("adjustment_id") or "")
-        events.append(((ts_iso, 0, adj_id), "adj", adj))
+        events.append(((ts_iso, created_iso, 0, adj_id), "adj", adj))
     for tx in txs:
         exec_iso = _to_utc_iso(tx.executed_at)
         created_iso = _to_utc_iso(tx.created_at)
-        events.append(((exec_iso or created_iso, 1, tx.transaction_id), "tx", tx))
+        events.append(
+            ((exec_iso or created_iso, created_iso, 1, tx.transaction_id), "tx", tx)
+        )
 
     events.sort(key=lambda item: item[0])
 
@@ -276,12 +285,22 @@ async def replay_symbol_holding(
     """
     existing = await holding_repo.get_by_symbol(symbol=symbol)
     adjustments = await _list_adjustments(holding_repo, symbol)
+    saved_lot = await _get_saved_opening_lot(holding_repo, symbol)
 
     if adjustments:
-        # Chronological timeline mode: manual adds/patches carry exact timestamps
-        # and are merged in-order with user transactions (eliminates P0-A & P0-B).
+        # Chronological timeline mode: ALWAYS include any legacy persisted
+        # opening lot (from pre-timeline versions) as base_qty/base_cost unless
+        # it was already explicitly migrated into holding_adjustments.
+        has_migrated_legacy = any(
+            bool(adj.get("migrated_from_opening_lot")) for adj in adjustments
+        )
+        if saved_lot is not None and not has_migrated_legacy:
+            base_qty, base_cost = saved_lot
+        else:
+            base_qty, base_cost = Decimal("0"), Decimal("0")
+
         final_qty, final_avg = _replay_timeline(
-            new_txs, adjustments, base_qty=Decimal("0"), base_cost=Decimal("0")
+            new_txs, adjustments, base_qty=base_qty, base_cost=base_cost
         )
         qty_f = float(final_qty)
         avg_f = round(float(final_avg), 4) if final_qty > 0 else 0.0
@@ -316,8 +335,6 @@ async def replay_symbol_holding(
                 new_avg=avg_f,
             )
         return qty_f, avg_f
-
-    saved_lot = await _get_saved_opening_lot(holding_repo, symbol)
 
     if saved_lot is not None:
         base_qty, base_cost = saved_lot

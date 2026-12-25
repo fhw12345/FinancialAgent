@@ -263,15 +263,20 @@ test.describe("Permanent Real-Stack Regression Invariants @real-stack", () => {
       viewport: { width: 1440, height: 900 },
     });
     const page = await ctx.newPage();
-    const created: string[] = [];
+    const created = new Set<string>();
+    page.on("response", async (resp) => {
+      try {
+        if (resp.url().includes("/api/chat/chats") && resp.request().method() === "POST") {
+          const j = (await resp.json()) as { chat_id?: string };
+          if (j.chat_id) created.add(j.chat_id);
+        }
+        const m = resp.url().match(/\/api\/chat\/chats\/(chat_[a-zA-Z0-9_-]+)\/ui-state/);
+        if (m?.[1]) created.add(m[1]);
+      } catch {
+        // Ignore non-JSON/aborted responses
+      }
+    });
     try {
-      const before = new Set(
-        (
-          (await (
-            await fetch(`${API_URL}/api/chat/chats?page=1&page_size=20`)
-          ).json()) as { chats: Array<{ chat_id: string }> }
-        ).chats.map((c) => c.chat_id),
-      );
       await page.goto(`${BASE_URL}/?tab=chat`, { waitUntil: "networkidle" });
       await page.locator('[data-testid="symbol-search-input"]').first().fill("SA");
       await page.locator('[data-testid="symbol-option-SA"]').click();
@@ -288,15 +293,6 @@ test.describe("Permanent Real-Stack Regression Invariants @real-stack", () => {
         .first()
         .click();
       await expect(composer).toHaveValue("");
-
-      const after = (
-        (await (
-          await fetch(`${API_URL}/api/chat/chats?page=1&page_size=20`)
-        ).json()) as { chats: Array<{ chat_id: string }> }
-      ).chats;
-      for (const c of after) {
-        if (!before.has(c.chat_id)) created.push(c.chat_id);
-      }
     } finally {
       for (const id of created) {
         await fetch(`${API_URL}/api/chat/chats/${id}`, { method: "DELETE" });

@@ -7,6 +7,10 @@
 - **Reproduce first, fix second**: Before editing code for a bug, write or run a failing test/repro that proves the bug exists.
 - **Test the full state-machine matrix, not just the reported happy path**: Whenever a fix touches stateful logic, test every entry topology and reverse operation—not just the single sequence mentioned in the bug report.
 - **Promote one-off checks into permanent tests**: Never leave regression coverage only in temporary `scratch/` scripts. Every bug fix must add or extend a permanent test in `backend/tests/`, `frontend/src/**/__tests__/`, or `frontend/e2e/`.
+- **No heuristic input rewriting**: Never silently mutate explicit user inputs (e.g., shifting a user-entered `executed_at` timestamp by a magic window) to paper over a frontend/backend contract gap. Fix the contract explicitly and verify `POST(x)` equals `POST(default) -> PATCH(x)`.
+- **No unmigrated dual-track storage**: Whenever introducing a new collection or field, never write `if new_data: ignore old_data`. Always include a **legacy-DB upgrade fixture** proving pre-upgrade accounts work seamlessly when mixed with post-upgrade operations.
+- **Adversarial testing over polite mocks**: Stateful tests MUST inject adversarial conditions—identical timestamps, reversed/permuted UUIDs, minute-truncated UI inputs, and independent step-by-step reference oracles (checking EVERY intermediate state, not just final undo).
+- **Real UI modal E2E over API-only checks**: Ledger E2E verification MUST drive the actual browser modals (`Add Holding`, `Edit Holding`, `Add Transaction` consecutive same-minute submissions, explicit backdated time entry, and page reload)—never claim UI verification via `fetch()` alone.
 
 ## 2. Mandatory Invariant Matrices by Subsystem
 
