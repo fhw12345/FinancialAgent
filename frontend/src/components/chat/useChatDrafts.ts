@@ -40,5 +40,22 @@ export function useChatDrafts() {
     });
   }, []);
 
-  return { message, setDraftMessage, switchDraftChat };
+  /**
+   * Bind an unsaved `"__new__"` session to its newly-assigned backend `chatId`
+   * without losing what the user already typed, so a subsequent jump to a fresh
+   * ticker session keeps this draft scoped to `newChatId` instead of `"__new__"`.
+   */
+  const bindNewChatId = useCallback((newChatId: string) => {
+    if (!newChatId) return;
+    if (activeKeyRef.current === "__new__") {
+      const existingNewDraft = draftsRef.current.get("__new__");
+      if (existingNewDraft) {
+        draftsRef.current.set(newChatId, existingNewDraft);
+      }
+      draftsRef.current.delete("__new__");
+    }
+    activeKeyRef.current = newChatId;
+  }, []);
+
+  return { message, setDraftMessage, switchDraftChat, bindNewChatId };
 }

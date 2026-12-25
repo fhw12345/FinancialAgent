@@ -133,19 +133,19 @@ async def _get_saved_opening_lot(
     holding_repo: HoldingRepository, symbol: str
 ) -> tuple[Decimal, Decimal] | None:
     getter = getattr(holding_repo, "get_opening_lot", None)
-    if getter is None:
+    if not callable(getter):
         return None
     try:
         lot = await getter(symbol)
     except Exception:
         return None
-    if not lot:
+    if lot is None:
         return None
     qty, avg = lot
-    if qty <= 0:
+    if qty < 0:
         return None
     q_dec = Decimal(str(qty))
-    return q_dec, q_dec * Decimal(str(avg))
+    return q_dec, q_dec * Decimal(str(avg)) if q_dec > 0 else Decimal("0")
 
 
 async def _save_opening_lot(
@@ -155,10 +155,11 @@ async def _save_opening_lot(
     base_cost: Decimal,
 ) -> None:
     setter = getattr(holding_repo, "set_opening_lot", None)
-    if setter is None or base_qty <= 0:
+    if not callable(setter) or base_qty < 0:
         return
     try:
-        await setter(symbol, float(base_qty), round(float(base_cost / base_qty), 4))
+        avg = round(float(base_cost / base_qty), 4) if base_qty > 0 else 0.0
+        await setter(symbol, float(base_qty), avg)
     except Exception:
         return
 
@@ -211,12 +212,15 @@ async def replay_symbol_holding(
         return qty_f, avg_f
 
     if final_qty <= 0:
+        if saved_lot is None:
+            await _save_opening_lot(holding_repo, symbol, base_qty, base_cost)
         if existing is not None:
-            if saved_lot is None and base_qty > 0:
-                await _save_opening_lot(holding_repo, symbol, base_qty, base_cost)
             await holding_repo.delete(existing.holding_id)
             logger.info("holding_deleted_from_replay", symbol=symbol)
         return 0.0, 0.0
+
+    if saved_lot is None:
+        await _save_opening_lot(holding_repo, symbol, base_qty, base_cost)
 
     if existing is None:
         await holding_repo.create(
@@ -264,6 +268,12 @@ async def apply_transaction(
             raise NoHoldingToSellError(
                 f"Cannot {direction} {tx.symbol}: no existing holding"
             )
+        # If no opening lot exists yet, explicitly record a 0.0 pure-tx baseline
+        # so subsequent liquidation + undo never misclassifies this BUY as a
+        # manual opening lot and doubles share counts on replay.
+        saved = await _get_saved_opening_lot(repo, tx.symbol)
+        if saved is None and direction == "buy" and sign == 1:
+            await _save_opening_lot(repo, tx.symbol, Decimal("0"), Decimal("0"))
         await repo.create(
             holding_create=HoldingCreate(
                 symbol=tx.symbol, quantity=delta, avg_price=tx.price
@@ -280,16 +290,9 @@ async def apply_transaction(
             f"Cannot sell {tx.quantity} {tx.symbol}: only {existing.quantity} held"
         )
     if new_qty == 0:
-        # Preserve pre-liquidation manual opening lot if none saved yet so
-        # editing or deleting this closing SELL can restore the original shares.
-        saved = await _get_saved_opening_lot(repo, tx.symbol)
-        if saved is None and direction == "sell" and sign == 1:
-            await _save_opening_lot(
-                repo,
-                tx.symbol,
-                Decimal(str(existing.quantity)),
-                Decimal(str(existing.quantity)) * Decimal(str(existing.avg_price)),
-            )
+        # Only snapshot pre-liquidation lot when caller provided prior_txs to
+        # compute the true pre-tx opening anchor; never blindly store the full
+        # liquidated balance as an opening lot (which doubles pure-tx BUYs).
         await repo.delete(existing.holding_id)
         logger.info("holding_deleted_from_tx", symbol=tx.symbol)
         return

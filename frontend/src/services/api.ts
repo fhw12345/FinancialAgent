@@ -257,6 +257,7 @@ export const chatService = {
       });
     };
 
+    let receivedTerminalEvent = false;
     // Helper to process the stream response
     const processStream = async (response: Response) => {
       const reader = response.body?.getReader();
@@ -327,11 +328,14 @@ export const chatService = {
             ) {
               onTitleGenerated(data.title);
             } else if (data.type === "done" && onDone && data.chat_id) {
+              receivedTerminalEvent = true;
               onDone(data.chat_id, data.message_count || 0);
             } else if (data.type === "error" && onError) {
+              receivedTerminalEvent = true;
               console.error("SSE error:", data.error);
               onError(data.error || "Unknown error");
             } else if (data.type === "cancelled") {
+              receivedTerminalEvent = true;
               options?.onCancelled?.();
             } else if (data.type === "tool_start" && onToolStart) {
               onToolStart({
@@ -375,6 +379,9 @@ export const chatService = {
         }
 
         await processStream(response);
+        if (!receivedTerminalEvent) {
+          options?.onCancelled?.();
+        }
       } catch (error) {
         const errorName =
           typeof error === "object" &&

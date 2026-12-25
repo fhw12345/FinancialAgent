@@ -26,6 +26,7 @@ from ...schemas.chat_models import ChatRequest
 from .cancellation import (
     ClientDisconnected,
     await_disconnect_grace,
+    is_run_externally_cancelled,
     raise_if_disconnected,
     register_active_run_task,
     unregister_active_run_task,
@@ -385,11 +386,18 @@ async def stream_with_react_agent(
 
         except (asyncio.CancelledError, ClientDisconnected, GeneratorExit) as exc:
             stream_active = False
+            external_cancel = is_run_externally_cancelled(lifecycle.run_id)
             await lifecycle.cancel(
                 active_task=agent_task,
                 agent_type="react_sdk",
+                cancel_reason=(
+                    "remote_tab_cancelled" if external_cancel else "client_cancelled"
+                ),
             )
             logger.info("ReAct agent request cancelled", chat_id=lifecycle.chat_id)
+            if external_cancel and isinstance(exc, ClientDisconnected):
+                yield format_sse_event({"type": "cancelled"})
+                return
             if isinstance(exc, (asyncio.CancelledError, GeneratorExit)):
                 raise
             return

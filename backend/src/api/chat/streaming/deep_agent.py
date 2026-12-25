@@ -22,6 +22,7 @@ from .cancellation import (
     ClientDisconnected,
     await_disconnect_grace,
     await_task_or_disconnect,
+    is_run_externally_cancelled,
     raise_if_disconnected,
     register_active_run_task,
     unregister_active_run_task,
@@ -319,6 +320,7 @@ async def stream_with_deep_agent(
                 )
 
         except (asyncio.CancelledError, ClientDisconnected, GeneratorExit) as exc:
+            external_cancel = is_run_externally_cancelled(lifecycle.run_id)
             cancelled_event = {
                 "type": "deep_cancelled",
                 "seq": len(collected_events) + 1,
@@ -340,9 +342,15 @@ async def stream_with_deep_agent(
                 extra_raw_data={
                     "deep_events": [*collected_events, cancelled_event],
                 },
+                cancel_reason=(
+                    "remote_tab_cancelled" if external_cancel else "client_cancelled"
+                ),
             )
             await persist_used_prompt_versions()
             logger.info("Deep agent request cancelled", chat_id=lifecycle.chat_id)
+            if external_cancel and isinstance(exc, ClientDisconnected):
+                yield format_sse_event({"type": "cancelled"})
+                return
             if isinstance(exc, (asyncio.CancelledError, GeneratorExit)):
                 raise
             return
@@ -555,6 +563,7 @@ async def stream_with_deep_agent(
                 yield event
 
         except (asyncio.CancelledError, ClientDisconnected, GeneratorExit) as exc:
+            external_cancel = is_run_externally_cancelled(lifecycle.run_id)
             cancelled_event = {
                 "type": "deep_cancelled",
                 "seq": len(collected_events) + 1,
@@ -566,7 +575,13 @@ async def stream_with_deep_agent(
                 extra_raw_data={
                     "deep_events": [*collected_events, cancelled_event],
                 },
+                cancel_reason=(
+                    "remote_tab_cancelled" if external_cancel else "client_cancelled"
+                ),
             )
+            if external_cancel and isinstance(exc, ClientDisconnected):
+                yield format_sse_event({"type": "cancelled"})
+                return
             if isinstance(exc, (asyncio.CancelledError, GeneratorExit)):
                 raise
             return

@@ -281,8 +281,13 @@ async def update_holding(
     holding_id: str,
     payload: HoldingUpdate,
     holding_repo: HoldingRepository = Depends(get_holding_repository),
+    tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
 ) -> HoldingResponse:
-    """Partial update — quantity and/or avg_price. cost_basis recalcs in repo."""
+    """Partial update — quantity and/or avg_price. cost_basis recalcs in repo.
+
+    Recomputes the persisted opening lot anchor so subsequent transaction
+    create/edit/delete replays preserve the user's manual basis adjustment.
+    """
     if payload.quantity is None and payload.avg_price is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -294,6 +299,24 @@ async def update_holding(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Holding {holding_id} not found",
         )
+    if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+        from decimal import Decimal
+
+        from ...services.holdings_ledger import _infer_base_anchor
+
+        list_txs = getattr(tx_repo, "list_recent", None)
+        prior_txs = (
+            await list_txs(symbol=updated.symbol, limit=5000)
+            if inspect.iscoroutinefunction(list_txs)
+            else []
+        )
+        base_qty, base_cost = _infer_base_anchor(
+            Decimal(str(updated.quantity)),
+            Decimal(str(updated.avg_price)),
+            prior_txs,
+        )
+        base_avg = round(float(base_cost / base_qty), 4) if base_qty > 0 else 0.0
+        await holding_repo.set_opening_lot(updated.symbol, float(base_qty), base_avg)
     updated = await _enrich_with_quote(
         request, updated, persist=True, holding_repo=holding_repo
     )

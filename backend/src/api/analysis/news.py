@@ -38,7 +38,7 @@ async def news_sentiment(
         from datetime import UTC, datetime
 
         current_date = datetime.now(UTC).strftime("%Y-%m-%d")
-        cache_key = f"news_sentiment:v2:{request.symbol}:{current_date}"
+        cache_key = f"news_sentiment:v3:{request.symbol}:{current_date}"
         cached_result = await redis_cache.get(cache_key)
         if cached_result:
             return NewsSentimentResponse.model_validate(cached_result)

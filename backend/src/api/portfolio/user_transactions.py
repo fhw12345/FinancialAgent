@@ -25,7 +25,6 @@ from ...services.decision_policy.control import ledger_write
 from ...services.holdings_ledger import (
     NoHoldingToSellError,
     OversellError,
-    apply_transaction,
     financial_fields_changed,
     replay_symbol_holding,
 )
@@ -98,9 +97,15 @@ async def create_user_transaction(
             status_code=409,
             detail="AI/legacy orders cannot authorize trades in Stage A; record this actual trade independently.",
         )
+    prior_txs = await repo.list_recent(symbol=payload.symbol.upper(), limit=5000)
     tx = await repo.create(payload)
     try:
-        await apply_transaction(tx, holding_repo, sign=1)
+        await replay_symbol_holding(
+            tx.symbol,
+            prior_txs=prior_txs,
+            new_txs=[*prior_txs, tx],
+            holding_repo=holding_repo,
+        )
     except (OversellError, NoHoldingToSellError) as e:
         # Roll back the transaction so we don't have an orphan
         await repo.delete(tx.transaction_id)
