@@ -20,6 +20,8 @@ export function LiveEvaluationResults({
     report.metrics.input_tokens + report.metrics.output_tokens;
   const isConfigFailure =
     report.status === "failed" && totalTokens === 0 && !successful;
+  const hasAnyJudgeScore = report.results.some((r) => r.judge !== null);
+  const judgeUnavailable = isConfigFailure || !hasAnyJudgeScore;
   const statusClass = successful
     ? "border-emerald-200 bg-emerald-50 text-emerald-900"
     : report.status === "failed"
@@ -89,7 +91,7 @@ export function LiveEvaluationResults({
           testId="live-judge-quality"
           label={t("live.results.judgeQuality")}
           value={
-            isConfigFailure ? "—" : percentage(report.metrics.judge_quality)
+            judgeUnavailable ? "—" : percentage(report.metrics.judge_quality)
           }
         />
         <Metric

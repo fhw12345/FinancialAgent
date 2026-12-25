@@ -62,7 +62,7 @@ class LiveEvaluationCase(BaseModel):
     max_target_output_tokens: int = Field(default=800, ge=100, le=4000)
     max_target_steps: int = Field(default=4, ge=1, le=8)
     max_judge_input_tokens: int = Field(default=6000, ge=100)
-    max_judge_output_tokens: int = Field(default=700, ge=100, le=2000)
+    max_judge_output_tokens: int = Field(default=1600, ge=100, le=4000)
     max_latency_ms: float = Field(default=120_000, gt=0)
     max_cost_usd: float = Field(default=0.15, gt=0)
     minimum_deterministic_score: float = Field(default=0.9, ge=0, le=1)

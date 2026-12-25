@@ -151,7 +151,12 @@ async def persist_cancelled_run(
                     cancel_reason=cancel_reason,
                 )
                 if cancelled_run is None:
-                    return
+                    # Remote tab may have already transitioned status -> "cancelled"
+                    # via POST /api/runs/{run_id}/cancel; still persist the visible
+                    # assistant cancellation message if run is indeed cancelled.
+                    existing_run = await run_service.repository.get(run_id)
+                    if existing_run is None or existing_run.status != "cancelled":
+                        return
             if chat_id is None:
                 return
             await chat_service.upsert_run_message(

@@ -119,17 +119,34 @@ export const useChart = (
     chartContainer.dataset.volumeBars = "0";
 
     const handleResize = () => {
-      if (chartContainerRef.current) {
-        chart.applyOptions({ width: chartContainerRef.current.clientWidth });
+      const el = chartContainerRef.current;
+      if (!el) return;
+      const nextWidth = el.clientWidth;
+      if (nextWidth > 0) {
+        chart.applyOptions({ width: nextWidth });
+        chart.timeScale().fitContent();
       }
     };
     window.addEventListener("resize", handleResize);
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const width = Math.floor(entries[0]?.contentRect?.width ?? 0);
+        if (width > 0) {
+          chart.applyOptions({ width });
+          chart.timeScale().fitContent();
+        }
+      });
+      resizeObserver.observe(chartContainer);
+    }
+
     return () => {
       window.removeEventListener("resize", handleResize);
+      resizeObserver?.disconnect();
+      delete chartContainer.dataset.chartInstance;
       delete chartContainer.dataset.volumeOverlay;
       delete chartContainer.dataset.volumeBars;
-      delete chartContainer.dataset.chartInstance;
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;

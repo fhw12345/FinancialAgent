@@ -189,7 +189,11 @@ class HoldingRepository:
         return Holding(**result)
 
     async def get_opening_lot(self, symbol: str) -> tuple[float, float] | None:
-        """Retrieve persisted manual opening lot ``(qty, avg_price)`` for replay."""
+        """Retrieve persisted opening lot ``(qty, avg_price)`` for replay.
+
+        Returns ``(0.0, 0.0)`` when an explicit pure-transaction baseline was
+        recorded, and ``None`` when no record exists yet.
+        """
         db = getattr(self.collection, "database", None)
         if db is None:
             return None
@@ -198,18 +202,18 @@ class HoldingRepository:
             return None
         qty = float(doc.get("quantity") or 0.0)
         avg = float(doc.get("avg_price") or 0.0)
-        if qty <= 0:
+        if qty < 0:
             return None
         return qty, avg
 
     async def set_opening_lot(
         self, symbol: str, quantity: float, avg_price: float
     ) -> None:
-        """Persist manual opening lot so full liquidation remains reversible."""
+        """Persist explicit opening lot (including 0.0 for pure-tx symbols)."""
         db = getattr(self.collection, "database", None)
         if db is None:
             return
-        if quantity <= 0:
+        if quantity < 0:
             await db["holding_opening_lots"].delete_one({"symbol": symbol.upper()})
             return
         await db["holding_opening_lots"].update_one(
@@ -218,7 +222,7 @@ class HoldingRepository:
                 "$set": {
                     "symbol": symbol.upper(),
                     "quantity": float(quantity),
-                    "avg_price": float(avg_price),
+                    "avg_price": float(avg_price) if quantity > 0 else 0.0,
                     "updated_at": utcnow(),
                 }
             },

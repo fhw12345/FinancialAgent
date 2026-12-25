@@ -49,7 +49,8 @@ export function EnhancedChatInterface({
   onInitialSymbolConsumed,
 }: EnhancedChatInterfaceProps = {}) {
   const { t } = useTranslation(["chat", "common"]);
-  const { message, setDraftMessage, switchDraftChat } = useChatDrafts();
+  const { message, setDraftMessage, switchDraftChat, bindNewChatId } =
+    useChatDrafts();
   const [currentSymbol, setCurrentSymbol] = useState("");
   const [currentCompanyName, setCurrentCompanyName] = useState("");
   const [selectedInterval, setSelectedInterval] = useState<TimeInterval>("1d");
@@ -160,6 +161,7 @@ export function EnhancedChatInterface({
 
   const setCreatedChatId = useCallback(
     (newChatId: string) => {
+      bindNewChatId(newChatId);
       setChatId(newChatId);
 
       const persistLatestState = async (attempt = 0): Promise<void> => {
@@ -192,7 +194,7 @@ export function EnhancedChatInterface({
 
       void persistLatestState();
     },
-    [setChatId],
+    [setChatId, bindNewChatId],
   );
 
   // Chat restoration hook
@@ -461,6 +463,11 @@ export function EnhancedChatInterface({
     onRemoteRunSettled: (settledChatId) => {
       void restoreChat(settledChatId);
     },
+    onLocalRunExternallyCancelled: () => {
+      chatMutation.cancelActiveRequest();
+      deepDispatch({ type: "CANCEL" });
+      setThinkingStage(null);
+    },
   });
 
   const isRestoringRef = useRef(false);
@@ -519,18 +526,10 @@ export function EnhancedChatInterface({
               }
             : null;
           try {
-            const [latestRun] = await agentRunService.listChatRuns(
-              selectedChatId,
-              1,
-            );
+            const [latestRun] = await agentRunService.listChatRuns(selectedChatId, 1);
             setRunInfo(
               latestRun
-                ? {
-                    type: "run_state",
-                    run_id: latestRun.run_id,
-                    status: latestRun.status,
-                    execution_mode: latestRun.execution_mode ?? undefined,
-                  }
+                ? { type: "run_state", run_id: latestRun.run_id, status: latestRun.status, execution_mode: latestRun.execution_mode ?? undefined }
                 : messageRunInfo,
             );
           } catch {
@@ -548,6 +547,7 @@ export function EnhancedChatInterface({
   );
 
   const handleNewChat = useCallback(() => {
+    if (chatMutation.isPending) chatMutation.cancelActiveRequest();
     switchDraftChat(null);
     setMessages([]);
     setChatId(null);
@@ -555,13 +555,13 @@ export function EnhancedChatInterface({
     setCurrentCompanyName("");
     setDateRangeStart("");
     setDateRangeEnd("");
-    setHasMoreMessages(false); // Reset pagination
-    deepDispatch({ type: "RESET" }); // Reset deep accordion state
+    setHasMoreMessages(false);
+    deepDispatch({ type: "RESET" });
     setRouteInfo(null);
     setResponseStreamMode(null);
     setRunInfo(null);
     setThinkingStage(null);
-  }, [setMessages, setChatId, deepDispatch, switchDraftChat]);
+  }, [chatMutation, setMessages, setChatId, deepDispatch, switchDraftChat]);
 
   const handleLoadMore = useCallback(async () => {
     if (!chatId || isLoadingMore) return;
