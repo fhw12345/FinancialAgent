@@ -320,21 +320,30 @@ class LiveModelGateway:
         target: LiveTargetResult,
     ) -> tuple[QualityJudgment, ModelUsage, dict[str, str]]:
         prompt_spec = get_prompt("eval-judge")
+        # Compact tool outputs so large multi-tool payloads (e.g. peer comparison
+        # + financial statements) never crowd out structured JSON judge output.
+        compact_tools = []
+        for tool in target.tools:
+            dumped = tool.model_dump()
+            out_str = str(dumped.get("output") or "")
+            if len(out_str) > 1200:
+                dumped["output"] = out_str[:1200] + " ...[truncated]"
+            compact_tools.append(dumped)
         prompt = render_prompt(
             "eval-judge",
             case_contract=json.dumps(case.model_dump(), ensure_ascii=False, indent=2),
             tool_evidence=json.dumps(
-                [tool.model_dump() for tool in target.tools],
+                compact_tools,
                 ensure_ascii=False,
                 indent=2,
             ),
-            candidate_answer=json.dumps(target.final_answer, ensure_ascii=False),
+            candidate_answer=json.dumps(target.final_answer[:6000], ensure_ascii=False),
         )
         started = time.perf_counter()
         structured = get_llm(
             "eval_judge",
             temperature=0,
-            max_tokens=case.max_judge_output_tokens,
+            max_tokens=max(case.max_judge_output_tokens, 2000),
             timeout=self.request.judge_timeout_seconds,
         ).with_structured_output(QualityJudgment, include_raw=True)
         response = await structured.ainvoke([HumanMessage(content=prompt)])

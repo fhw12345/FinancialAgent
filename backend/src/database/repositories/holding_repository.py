@@ -3,6 +3,7 @@ Holding repository for portfolio management.
 """
 
 import typing
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -229,12 +230,68 @@ class HoldingRepository:
             upsert=True,
         )
 
+    async def append_adjustment(
+        self,
+        symbol: str,
+        *,
+        kind: str,
+        quantity: float,
+        avg_price: float,
+        recorded_at: datetime | None = None,
+    ) -> None:
+        """Append a chronological manual ledger adjustment (``add_manual`` or ``set_position``).
+
+        Merged chronologically with ``user_transactions`` during replay so that:
+        - manual ``PATCH`` edits after existing BUYs (including qty reductions or
+          avg_price-only overrides) are preserved across subsequent tx edits/deletes;
+        - re-adding a holding via ``POST /holdings`` after full liquidation never
+          re-applies historical SELLs from the previous closed cycle.
+        """
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return
+        now = recorded_at or utcnow()
+        await db["holding_adjustments"].insert_one(
+            {
+                "symbol": symbol.upper(),
+                "kind": kind,
+                "quantity": float(quantity),
+                "avg_price": float(avg_price) if quantity > 0 else 0.0,
+                "recorded_at": now,
+                "adjustment_id": f"adj_{uuid.uuid4().hex[:12]}",
+            }
+        )
+
+    async def list_adjustments(self, symbol: str) -> list[dict[str, typing.Any]]:
+        """Return all chronological manual adjustments for ``symbol`` oldest-first."""
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return []
+        cursor = (
+            db["holding_adjustments"]
+            .find({"symbol": symbol.upper()})
+            .sort([("recorded_at", 1), ("_id", 1)])
+        )
+        items: list[dict[str, typing.Any]] = []
+        async for doc in cursor:
+            doc.pop("_id", None)
+            items.append(doc)
+        return items
+
+    async def delete_adjustments(self, symbol: str) -> None:
+        """Clear manual adjustment history on explicit holding cascade delete."""
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return
+        await db["holding_adjustments"].delete_many({"symbol": symbol.upper()})
+
     async def delete_opening_lot(self, symbol: str) -> None:
-        """Remove persisted manual opening lot on explicit holding delete."""
+        """Remove persisted manual opening lot and adjustments on explicit holding delete."""
         db = getattr(self.collection, "database", None)
         if db is None:
             return
         await db["holding_opening_lots"].delete_one({"symbol": symbol.upper()})
+        await db["holding_adjustments"].delete_many({"symbol": symbol.upper()})
 
     async def update_price(
         self,
