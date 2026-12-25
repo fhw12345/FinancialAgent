@@ -267,8 +267,10 @@ class HoldingRepository:
         db = getattr(self.collection, "database", None)
         if db is None:
             return []
-        cursor = db["holding_adjustments"].find({"symbol": symbol.upper()}).sort(
-            [("recorded_at", 1), ("_id", 1)]
+        cursor = (
+            db["holding_adjustments"]
+            .find({"symbol": symbol.upper()})
+            .sort([("recorded_at", 1), ("_id", 1)])
         )
         items: list[dict[str, typing.Any]] = []
         async for doc in cursor:
