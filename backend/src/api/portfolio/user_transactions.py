@@ -69,7 +69,12 @@ async def _best_effort_refresh_symbol_quote(
     try:
         h = await holding_repo.get_by_symbol(symbol=symbol)
         if h is not None and h.current_price is None:
-            await _enrich_with_quote(request, h, persist=True, holding_repo=holding_repo)
+            await _enrich_with_quote(
+                request,
+                h,
+                persist=True,
+                holding_repo=holding_repo,
+            )
     except Exception:
         return
 
