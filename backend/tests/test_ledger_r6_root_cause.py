@@ -53,15 +53,51 @@ from src.services.holdings_reconciler import (
 
 
 class _FakeCollection:
-    """Minimal async Mongo collection double supporting reconciler & backups."""
+    """Minimal async Mongo collection double supporting reconciler, backups, and ledger_write."""
 
     def __init__(self, db: _FakeDB, name: str) -> None:
         self.database = db
         self.name = name
+        self.full_name = f"test_db.{name}"
         self.docs: list[dict[str, Any]] = []
 
+    def _get_nested(self, doc: dict[str, Any], path: str) -> tuple[bool, Any]:
+        cur: Any = doc
+        for part in path.split("."):
+            if isinstance(cur, dict) and part in cur:
+                cur = cur[part]
+            else:
+                return False, None
+        return True, cur
+
+    def _set_nested(self, doc: dict[str, Any], path: str, value: Any) -> None:
+        parts = path.split(".")
+        cur = doc
+        for part in parts[:-1]:
+            if part not in cur or not isinstance(cur[part], dict):
+                cur[part] = {}
+            cur = cur[part]
+        cur[parts[-1]] = value
+
+    def _unset_nested(self, doc: dict[str, Any], path: str) -> None:
+        parts = path.split(".")
+        cur = doc
+        for part in parts[:-1]:
+            if not isinstance(cur, dict) or part not in cur:
+                return
+            cur = cur[part]
+        if isinstance(cur, dict):
+            cur.pop(parts[-1], None)
+
     def _matches(self, doc: dict[str, Any], filt: dict[str, Any]) -> bool:
-        return all(doc.get(k) == v for k, v in filt.items())
+        for k, v in filt.items():
+            exists, actual = self._get_nested(doc, k)
+            if isinstance(v, dict) and "$exists" in v:
+                if bool(exists) != bool(v["$exists"]):
+                    return False
+            elif not exists or actual != v:
+                return False
+        return True
 
     async def find_one(self, filt: dict[str, Any]) -> dict[str, Any] | None:
         for d in self.docs:
@@ -85,12 +121,27 @@ class _FakeCollection:
         res = MagicMock()
         for d in self.docs:
             if self._matches(d, filt):
-                if "$set" in update:
-                    d.update(update["$set"])
+                for k, v in update.get("$set", {}).items():
+                    self._set_nested(d, k, v)
+                for k, v in update.get("$inc", {}).items():
+                    _, cur = self._get_nested(d, k)
+                    self._set_nested(d, k, (cur or 0) + v)
+                for k in update.get("$unset", {}):
+                    self._unset_nested(d, k)
                 res.modified_count = 1
                 return res
-        if upsert and "$set" in update:
-            self.docs.append(dict(update["$set"]))
+        if upsert:
+            new_doc: dict[str, Any] = {
+                k: v for k, v in filt.items() if not isinstance(v, dict)
+            }
+            for k, v in update.get("$setOnInsert", {}).items():
+                self._set_nested(new_doc, k, v)
+            for k, v in update.get("$set", {}).items():
+                self._set_nested(new_doc, k, v)
+            for k, v in update.get("$inc", {}).items():
+                _, cur = self._get_nested(new_doc, k)
+                self._set_nested(new_doc, k, (cur or 0) + v)
+            self.docs.append(new_doc)
             res.modified_count = 1
             return res
         res.modified_count = 0
@@ -124,6 +175,9 @@ class _FakeDB:
         if name not in self._colls:
             self._colls[name] = _FakeCollection(self, name)
         return self._colls[name]
+
+    def get_collection(self, name: str) -> _FakeCollection:
+        return self[name]
 
 
 class _InMemoryHoldingRepo:
