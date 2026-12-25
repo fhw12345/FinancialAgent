@@ -5,6 +5,7 @@ import { agentRunService, chatService } from "../services/api";
 import { marketService, TimeInterval } from "../services/market";
 import { useChatManager } from "./chat/useChatManager";
 import { useChatDrafts } from "./chat/useChatDrafts";
+import { useChatRunSync } from "./chat/useChatRunSync";
 import { useAnalysis, useButtonAnalysis } from "./chat/useAnalysis";
 import { ChatMessages } from "./chat/ChatMessages";
 import { ChatInput } from "./chat/ChatInput";
@@ -353,13 +354,21 @@ export function EnhancedChatInterface({
       setRunInfo(null);
       setThinkingStage(null);
     }
-    if (initialDeepMode) {
-      setIsDeepMode(true);
-    }
+    if (initialDeepMode) setIsDeepMode(true);
     handleSymbolSelect(normalized, "");
     setIsChartCollapsed(false);
     onInitialSymbolConsumed?.();
-  }, [initialSymbol, initialDeepMode, chatId, switchDraftChat, handleSymbolSelect, onInitialSymbolConsumed, setMessages, setChatId, deepDispatch]);
+  }, [
+    initialSymbol,
+    initialDeepMode,
+    chatId,
+    switchDraftChat,
+    handleSymbolSelect,
+    onInitialSymbolConsumed,
+    setMessages,
+    setChatId,
+    deepDispatch,
+  ]);
 
   const handleSymbolCandidateSelect = useCallback(
     (candidate: SymbolCandidate) => {
@@ -434,9 +443,25 @@ export function EnhancedChatInterface({
   }, [message, chatMutation, deepDispatch, setDraftMessage]);
 
   const handleCancelMessage = useCallback(() => {
-    chatMutation.cancelActiveRequest();
-    deepDispatch({ type: "CANCEL" });
-  }, [chatMutation, deepDispatch]);
+    if (chatMutation.isPending) {
+      chatMutation.cancelActiveRequest();
+      deepDispatch({ type: "CANCEL" });
+    } else if (runInfo?.run_id) {
+      void agentRunService.cancelRun(runInfo.run_id).then((updated) => {
+        setRunInfo({ type: "run_state", run_id: updated.run_id, status: updated.status, execution_mode: updated.execution_mode ?? undefined });
+      }).catch(() => {});
+    }
+  }, [chatMutation, deepDispatch, runInfo]);
+
+  const { isRemoteRunning } = useChatRunSync({
+    chatId,
+    runInfo,
+    isLocalPending: chatMutation.isPending,
+    onRunStateUpdate: setRunInfo,
+    onRemoteRunSettled: (settledChatId) => {
+      void restoreChat(settledChatId);
+    },
+  });
 
   const isRestoringRef = useRef(false);
   const [isRestoringChat, setIsRestoringChat] = useState(false);
@@ -540,62 +565,39 @@ export function EnhancedChatInterface({
 
   const handleLoadMore = useCallback(async () => {
     if (!chatId || isLoadingMore) return;
-
     setIsLoadingMore(true);
-
-    // Capture scroll position BEFORE loading
     const scrollContainer = document.querySelector("[data-chat-scroll]");
     const prevScrollHeight = scrollContainer?.scrollHeight ?? 0;
-
     try {
-      const { chatService } = await import("../services/api");
-      const currentOffset = messages.length;
       const chatDetail = await chatService.getChatDetail(
         chatId,
         50,
-        currentOffset,
+        messages.length,
       );
-
       if (chatDetail.messages.length === 0) {
         setHasMoreMessages(false);
         return;
       }
-
       const olderMessages = chatDetail.messages.map(parseBackendMessage);
-
-      // Only replay deep events when the accordion is not already populated.
-      // Once a deep analysis accordion is loaded (status !== "pending"), we
-      // must NOT overwrite it with events from older paginated messages —
-      // that would replace the most-recent analysis with a stale one.
       if (deepState.status === "pending") {
         replayDeepEvents(olderMessages, mapDeepEventToAction, deepDispatch);
       }
-
       setMessages((prev) => [...olderMessages, ...prev]);
       setHasMoreMessages(chatDetail.messages.length === 50);
-
-      // Restore scroll position AFTER React renders new messages (double rAF ensures DOM flush)
-      requestAnimationFrame(() => {
+      requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (scrollContainer) {
-            const newScrollHeight = scrollContainer.scrollHeight;
-            scrollContainer.scrollTop += newScrollHeight - prevScrollHeight;
+            scrollContainer.scrollTop +=
+              scrollContainer.scrollHeight - prevScrollHeight;
           }
-        });
-      });
+        }),
+      );
     } catch (error) {
       console.error("❌ Failed to load more messages:", error);
     } finally {
       setIsLoadingMore(false);
     }
-  }, [
-    chatId,
-    messages.length,
-    isLoadingMore,
-    setMessages,
-    deepDispatch,
-    deepState.status,
-  ]);
+  }, [chatId, messages.length, isLoadingMore, setMessages, deepDispatch, deepState.status]);
 
   return (
     <div className="bg-white overflow-hidden">
@@ -604,18 +606,18 @@ export function EnhancedChatInterface({
       <div className="mx-auto">
         <div className="relative">
           <div
-            className="flex flex-col lg:grid lg:gap-0 h-[calc(100vh-6.75rem)]"
+            className="flex flex-col xl:grid xl:gap-0 h-[calc(100vh-6.75rem)]"
             style={{
-              gridTemplateColumns: `${isSidebarCollapsed ? "48px" : "248px"} minmax(500px, 1fr) ${isChartCollapsed ? "48px" : "minmax(460px, 680px)"}`,
+              gridTemplateColumns: `${isSidebarCollapsed ? "48px" : "248px"} minmax(480px, 1fr) ${isChartCollapsed ? "48px" : "minmax(440px, 640px)"}`,
             }}
           >
-            {/* Chat History Sidebar - Mobile: overlay, Desktop: fixed 248px column */}
+            {/* Chat History Sidebar - Mobile/Tablet: overlay, Desktop xl+: fixed 248px column */}
             <div
               className={`${
                 isMobileSidebarVisible
                   ? "absolute top-0 left-0 z-20 h-full w-64 bg-white shadow-2xl"
                   : "hidden"
-              } lg:block lg:relative lg:z-0 lg:w-auto lg:border-r lg:border-slate-200 lg:h-full lg:overflow-hidden`}
+              } xl:block xl:relative xl:z-0 xl:w-auto xl:border-r xl:border-slate-200 xl:h-full xl:overflow-hidden`}
             >
               <ChatSidebar
                 activeChatId={chatId}
@@ -628,12 +630,12 @@ export function EnhancedChatInterface({
               />
             </div>
 
-            {/* Mobile sidebar backdrop */}
+            {/* Mobile/Tablet sidebar backdrop */}
             {isMobileSidebarVisible && (
               <div
                 role="button"
                 tabIndex={0}
-                className="absolute inset-0 bg-black/50 z-10 lg:hidden"
+                className="absolute inset-0 bg-black/50 z-10 xl:hidden"
                 onClick={() => setIsMobileSidebarVisible(false)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape" || e.key === "Enter") {
@@ -643,11 +645,11 @@ export function EnhancedChatInterface({
                 aria-label="Close sidebar"
               />
             )}
-            {/* Chat Panel - Mobile: primary full-width, Desktop: flexible middle column */}
-            <div className="flex flex-col h-full w-full lg:w-auto lg:min-w-[500px] border-r border-slate-200 relative bg-white overflow-hidden">
-              {/* Mobile toggle buttons - only show when panels are closed */}
+            {/* Chat Panel - Mobile/Tablet: full-width, Desktop xl+: flexible middle column */}
+            <div className="flex flex-col h-full w-full xl:w-auto xl:min-w-[480px] border-r border-slate-200 relative bg-white overflow-hidden">
+              {/* Mobile/Tablet toggle buttons - only show when panels are closed */}
               {!isMobileChartVisible && (
-                <div className="flex lg:hidden absolute top-2 left-2 right-2 z-10 gap-2">
+                <div className="flex xl:hidden absolute top-2 left-2 right-2 z-10 gap-2">
                   <button
                     onClick={() =>
                       setIsMobileSidebarVisible(!isMobileSidebarVisible)
@@ -668,7 +670,7 @@ export function EnhancedChatInterface({
               )}
 
               {/* Add padding-top to prevent toggle buttons from covering messages */}
-              <div className="pt-12 lg:pt-0 flex flex-col h-full">
+              <div className="pt-12 xl:pt-0 flex flex-col h-full">
                 <ResumableDeepBanner
                   disabled={
                     isRestoringChat ||
@@ -715,25 +717,26 @@ export function EnhancedChatInterface({
                   isPending={
                     isRestoringChat ||
                     chatMutation.isPending ||
-                    buttonMutation.isPending
+                    buttonMutation.isPending ||
+                    isRemoteRunning
                   }
-                  canCancel={chatMutation.isPending}
+                  canCancel={chatMutation.isPending || isRemoteRunning}
                   currentSymbol={currentSymbol}
                 />
               </div>
             </div>
 
-            {/* Chart Panel - Mobile: slide-in drawer (80% width), Desktop: fixed column */}
+            {/* Chart Panel - Mobile/Tablet: slide-in drawer, Desktop xl+: fixed column */}
             <div
               className={`${
                 isMobileChartVisible
-                  ? "absolute top-0 right-0 z-30 h-full w-4/5 bg-white shadow-2xl transform transition-transform duration-300"
-                  : "hidden lg:block lg:relative lg:z-0 lg:w-auto lg:h-full lg:overflow-hidden"
+                  ? "absolute top-0 right-0 z-30 h-full w-full sm:w-4/5 max-w-[680px] bg-white shadow-2xl transform transition-transform duration-300"
+                  : "hidden xl:block xl:relative xl:z-0 xl:w-auto xl:h-full xl:overflow-hidden"
               }`}
             >
-              {/* Mobile chart drawer header (separated from ChartPanel price row so controls never overlap price) */}
+              {/* Mobile/Tablet chart drawer header */}
               {isMobileChartVisible && (
-                <div className="lg:hidden flex justify-between items-center px-3 py-2 border-b border-slate-200 bg-slate-50">
+                <div className="xl:hidden flex justify-between items-center px-3 py-2 border-b border-slate-200 bg-slate-50">
                   <button
                     onClick={() => setIsMobileChartVisible(false)}
                     className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1.5"
@@ -769,12 +772,12 @@ export function EnhancedChatInterface({
               </div>
             </div>
 
-            {/* Mobile chart backdrop - allows clicking to close */}
+            {/* Mobile/Tablet chart backdrop */}
             {isMobileChartVisible && (
               <div
                 role="button"
                 tabIndex={0}
-                className="absolute inset-0 bg-black/60 z-20 lg:hidden"
+                className="absolute inset-0 bg-black/60 z-20 xl:hidden"
                 onClick={() => setIsMobileChartVisible(false)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape" || e.key === "Enter") {

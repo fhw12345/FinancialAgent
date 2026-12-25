@@ -44,20 +44,20 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
 }) => {
   return (
     <div className="mb-4">
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="text-lg font-semibold">{symbol}</h3>
+            <h3 className="text-lg font-semibold truncate">{symbol}</h3>
           </div>
         </div>
 
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center max-w-full">
           <select
             value={selectedTimezone}
             onChange={(e) =>
               onTimezoneChange(e.target.value as SupportedTimezone)
             }
-            className="text-xs border border-gray-300 rounded px-2 py-1 bg-white min-w-[140px]"
+            className="text-xs border border-gray-300 rounded px-2 py-1 bg-white max-w-full sm:min-w-[140px]"
           >
             {TIMEZONE_OPTIONS.map(({ value, label }) => (
               <option key={value} value={value}>
@@ -66,13 +66,13 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
             ))}
           </select>
 
-          <div className="flex gap-1 bg-gray-100 rounded-md p-1">
+          <div className="flex gap-1 bg-gray-100 rounded-md p-1 flex-shrink-0">
             {INTERVAL_BUTTONS.map(({ key, label }) => (
               <button
                 key={key}
                 onClick={() => onIntervalChange?.(key)}
                 data-testid={`chart-interval-${key}`}
-                className={`px-3 py-1 text-sm rounded transition-colors ${
+                className={`px-2.5 sm:px-3 py-1 text-xs sm:text-sm rounded transition-colors ${
                   interval === key
                     ? "bg-blue-500 text-white"
                     : "text-gray-600 hover:bg-gray-200"

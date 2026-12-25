@@ -409,6 +409,11 @@ export const agentRunService = {
     });
     return response.data;
   },
+
+  async cancelRun(runId: string): Promise<AgentRun> {
+    const response = await api.post<AgentRun>(`/api/runs/${runId}/cancel`);
+    return response.data;
+  },
 };
 
 // ===== Market Status API =====

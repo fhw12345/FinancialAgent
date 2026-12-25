@@ -287,7 +287,7 @@ class MarketFormatter:
         )
 
         # Add summary as clean markdown blockquote (never raw <details>/<summary> HTML)
-        clean_summary = re.sub(r"<[^>]+>", "", str(summary or "")).strip()
+        clean_summary = re.sub(r"<[^>]*>?", "", str(summary or "")).strip()
         if clean_summary:
             if len(clean_summary) > 360:
                 clean_summary = clean_summary[:357].rstrip() + "..."

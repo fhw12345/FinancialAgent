@@ -22,6 +22,8 @@ from .cancellation import (
     ClientDisconnected,
     await_disconnect_grace,
     raise_if_disconnected,
+    register_active_run_task,
+    unregister_active_run_task,
 )
 from .helpers import (
     create_chunk_event,
@@ -112,9 +114,10 @@ async def stream_with_simple_agent(
                         chunk_queue.put_nowait(None)
 
                 active_task = asyncio.create_task(run_agent_stream())
+                register_active_run_task(lifecycle.run_id, active_task)
 
                 while True:
-                    await raise_if_disconnected(client_request)
+                    await raise_if_disconnected(client_request, run_id=lifecycle.run_id)
                     try:
                         chunk = await asyncio.wait_for(
                             chunk_queue.get(),
@@ -224,5 +227,8 @@ async def stream_with_simple_agent(
                 )
             ):
                 yield event
+
+        finally:
+            unregister_active_run_task(lifecycle.run_id)
 
     return StreamingResponse(generate_stream(), media_type="text/event-stream")

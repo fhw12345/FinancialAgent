@@ -111,18 +111,19 @@ function App() {
       <header className="sticky top-0 z-50 bg-gradient-to-b from-[#131823] to-[#171e2c] text-slate-100 border-b border-white/[0.08] shadow-sm">
         <MarketTape onSelectTicker={handleOpenTickerInChat} />
 
-        <div className="px-3 sm:px-5 h-12 flex items-center justify-between gap-3">
+        <div className="px-2.5 sm:px-5 h-12 flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand + 3 Primary Workspaces */}
-          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-6 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => navigateTab("portfolio")}
-              className="flex items-center gap-2.5 flex-shrink-0 group"
+              className="flex items-center gap-2 flex-shrink-0 group"
+              aria-label="Financial Agent Home"
             >
               <div className="w-7 h-7 rounded-lg bg-sky-400 text-[#0b0f17] flex items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.28)] group-hover:bg-sky-300 transition-colors">
                 <TrendingUp className="w-4 h-4 stroke-[2.5]" />
               </div>
-              <div className="text-left leading-none">
+              <div className="hidden sm:block text-left leading-none">
                 <h1 className="text-sm sm:text-[15px] font-bold tracking-tight text-white">
                   Financial Agent
                 </h1>
@@ -130,7 +131,7 @@ function App() {
             </button>
 
             <nav
-              className="flex items-center gap-1 overflow-x-auto"
+              className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto min-w-0"
               aria-label="Primary navigation"
             >
               {primaryTabs.map(({ id, testId, label, icon: Icon }) => {
@@ -141,13 +142,13 @@ function App() {
                     type="button"
                     data-testid={testId}
                     onClick={() => navigateTab(id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-medium transition-all flex-shrink-0 ${
+                    className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-[13px] font-medium transition-all flex-shrink-0 whitespace-nowrap ${
                       isActive
                         ? "bg-white/[0.13] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                         : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5 hidden xs:inline-block sm:inline-block" />
                     <span>{label}</span>
                   </button>
                 );

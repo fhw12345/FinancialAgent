@@ -23,6 +23,8 @@ from .cancellation import (
     await_disconnect_grace,
     await_task_or_disconnect,
     raise_if_disconnected,
+    register_active_run_task,
+    unregister_active_run_task,
 )
 from .deep_verdict_persistence import persist_completed_verdict
 from .helpers import (
@@ -270,9 +272,10 @@ async def stream_with_deep_agent(
                         event_queue.put_nowait(None)
 
                 agent_task = create_run_task(lifecycle.run_id, run_agent())
+                register_active_run_task(lifecycle.run_id, agent_task)
 
                 while True:
-                    await raise_if_disconnected(client_request)
+                    await raise_if_disconnected(client_request, run_id=lifecycle.run_id)
                     try:
                         event_str = await asyncio.wait_for(
                             event_queue.get(),
@@ -309,6 +312,7 @@ async def stream_with_deep_agent(
                         timeout=900.0,
                     ),
                 )
+                register_active_run_task(lifecycle.run_id, agent_task)
                 result = await await_task_or_disconnect(
                     agent_task,
                     client_request,
@@ -582,5 +586,8 @@ async def stream_with_deep_agent(
                 )
             ):
                 yield event
+
+        finally:
+            unregister_active_run_task(lifecycle.run_id)
 
     return StreamingResponse(generate_stream(), media_type="text/event-stream")

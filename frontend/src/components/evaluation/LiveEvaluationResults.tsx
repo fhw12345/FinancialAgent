@@ -70,37 +70,59 @@ export function LiveEvaluationResults({
         <Metric
           testId="live-case-pass-rate"
           label={t("live.results.casePassRate")}
-          value={percentage(report.metrics.case_pass_rate)}
+          value={
+            isConfigFailure ? "—" : percentage(report.metrics.case_pass_rate)
+          }
         />
         <Metric
           testId="live-tool-recall"
           label={t("live.results.toolRecall")}
-          value={percentage(report.metrics.tool_recall)}
+          value={isConfigFailure ? "—" : percentage(report.metrics.tool_recall)}
         />
         <Metric
           label={t("live.results.toolPrecision")}
-          value={percentage(report.metrics.tool_precision)}
+          value={
+            isConfigFailure ? "—" : percentage(report.metrics.tool_precision)
+          }
         />
         <Metric
           testId="live-judge-quality"
           label={t("live.results.judgeQuality")}
-          value={percentage(report.metrics.judge_quality)}
+          value={
+            isConfigFailure ? "—" : percentage(report.metrics.judge_quality)
+          }
         />
         <Metric
           label={t("live.results.deterministicQuality")}
-          value={percentage(report.metrics.deterministic_quality)}
+          value={
+            isConfigFailure
+              ? "—"
+              : percentage(report.metrics.deterministic_quality)
+          }
         />
         <Metric
           label={t("live.results.requiredFacts")}
-          value={percentage(report.metrics.required_fact_coverage)}
+          value={
+            isConfigFailure
+              ? "—"
+              : percentage(report.metrics.required_fact_coverage)
+          }
         />
         <Metric
           label={t("live.results.unsupportedClaims")}
-          value={percentage(report.metrics.unsupported_claim_rate)}
+          value={
+            isConfigFailure
+              ? "—"
+              : percentage(report.metrics.unsupported_claim_rate)
+          }
         />
         <Metric
           label={t("live.results.latency")}
-          value={`${report.metrics.p95_latency_ms.toFixed(1)} ms`}
+          value={
+            isConfigFailure
+              ? "—"
+              : `${report.metrics.p95_latency_ms.toFixed(1)} ms`
+          }
         />
         <Metric
           label={t("live.results.tokens")}
