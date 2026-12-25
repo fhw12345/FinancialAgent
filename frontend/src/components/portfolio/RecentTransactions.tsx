@@ -59,6 +59,12 @@ function extractServerError(err: unknown, fallback: string): string {
     const detail = (err.response?.data as { detail?: unknown } | undefined)
       ?.detail;
     if (typeof detail === "string" && detail.trim()) return detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      const firstMsg = (detail[0] as { msg?: unknown })?.msg;
+      if (typeof firstMsg === "string" && firstMsg.trim()) {
+        return firstMsg.replace(/^Value error,\s*/i, "");
+      }
+    }
   }
   if (err instanceof Error && err.message) return err.message;
   return fallback;

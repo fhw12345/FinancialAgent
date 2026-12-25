@@ -17,7 +17,13 @@ import { HoldingFormModal, type HoldingFormValues } from "./HoldingFormModal";
 import {
   AddTransactionModal,
   type TransactionFormValues,
+  type TransactionPreset,
 } from "./AddTransactionModal";
+import { DeleteHoldingConfirmModal } from "./DeleteHoldingConfirmModal";
+import {
+  getHoldingDeleteImpact,
+  type HoldingDeleteImpact,
+} from "../../services/portfolioApi";
 
 interface PortfolioSummaryTableProps {
   holdings: Holding[];
@@ -72,7 +78,13 @@ export function PortfolioSummaryTable({
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
   const [txModalOpen, setTxModalOpen] = useState(false);
+  const [txPreset, setTxPreset] = useState<TransactionPreset | null>(null);
   const [txServerError, setTxServerError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Holding | null>(null);
+  const [deleteImpact, setDeleteImpact] = useState<HoldingDeleteImpact | null>(
+    null,
+  );
+  const [loadingDeleteImpact, setLoadingDeleteImpact] = useState(false);
   // Tick once a minute so the "N min ago" label re-renders without needing
   // a holdings refetch.
   const [now, setNow] = useState<Date>(() => new Date());
@@ -133,11 +145,44 @@ export function PortfolioSummaryTable({
   };
 
   const handleDelete = async (h: Holding) => {
-    const msg = isZh
-      ? `确认删除持仓 ${h.symbol}（${h.quantity} 股）？`
-      : `Delete ${h.symbol} (${h.quantity} shares)?`;
-    if (!window.confirm(msg)) return;
-    await deleteMut.mutateAsync(h.holding_id);
+    setPendingDelete(h);
+    setDeleteImpact(null);
+    setLoadingDeleteImpact(true);
+    try {
+      const impact = await getHoldingDeleteImpact(h.holding_id);
+      setDeleteImpact(impact);
+    } catch {
+      setDeleteImpact({
+        holding_id: h.holding_id,
+        symbol: h.symbol,
+        quantity: h.quantity,
+        avg_price: h.avg_price,
+        transaction_count: 0,
+        adjustment_count: 0,
+      });
+    } finally {
+      setLoadingDeleteImpact(false);
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    if (!pendingDelete) return;
+    await deleteMut.mutateAsync(pendingDelete.holding_id);
+    setPendingDelete(null);
+    setDeleteImpact(null);
+  };
+
+  const handleSellInsteadOfDelete = (h: Holding) => {
+    setPendingDelete(null);
+    setDeleteImpact(null);
+    setTxServerError(null);
+    setTxPreset({
+      symbol: h.symbol,
+      side: "sell",
+      quantity: h.quantity,
+      price: h.current_price ?? h.avg_price,
+    });
+    setTxModalOpen(true);
   };
 
   const handleAddTx = async (
@@ -169,6 +214,11 @@ export function PortfolioSummaryTable({
           ?.detail;
         if (typeof detail === "string" && detail.trim()) {
           msg = detail;
+        } else if (Array.isArray(detail) && detail.length > 0) {
+          const firstMsg = (detail[0] as { msg?: unknown })?.msg;
+          if (typeof firstMsg === "string" && firstMsg.trim()) {
+            msg = firstMsg.replace(/^Value error,\s*/i, "");
+          }
         }
       } else if (err instanceof Error && err.message) {
         msg = err.message;
@@ -193,7 +243,11 @@ export function PortfolioSummaryTable({
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setTxModalOpen(true)}
+                onClick={() => {
+                  setTxPreset(null);
+                  setTxServerError(null);
+                  setTxModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                 title={bi(
                   "Record a manual buy/sell — auto-syncs holdings",
@@ -286,7 +340,11 @@ export function PortfolioSummaryTable({
                 : bi("Refresh Prices", "刷新报价")}
             </button>
             <button
-              onClick={() => setTxModalOpen(true)}
+              onClick={() => {
+                setTxPreset(null);
+                setTxServerError(null);
+                setTxModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all"
               title={bi(
                 "Record a manual buy/sell — auto-syncs holdings",
@@ -490,14 +548,28 @@ export function PortfolioSummaryTable({
       />
       <AddTransactionModal
         open={txModalOpen}
+        preset={txPreset}
         holdings={holdings}
         serverError={txServerError}
         onClose={() => {
           setTxServerError(null);
+          setTxPreset(null);
           setTxModalOpen(false);
         }}
         onSubmit={handleAddTx}
         submitting={addTxMut.isPending}
+      />
+      <DeleteHoldingConfirmModal
+        holding={pendingDelete}
+        impact={deleteImpact}
+        loadingImpact={loadingDeleteImpact}
+        deleting={deleteMut.isPending}
+        onCancel={() => {
+          setPendingDelete(null);
+          setDeleteImpact(null);
+        }}
+        onConfirmPermanentDelete={handleConfirmPermanentDelete}
+        onOpenSellInstead={handleSellInsteadOfDelete}
       />
     </>
   );

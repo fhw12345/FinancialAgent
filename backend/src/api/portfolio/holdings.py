@@ -191,27 +191,16 @@ async def _enrich_with_quote(
     return holding
 
 
-async def _compute_adjustment_timestamp(
-    tx_repo: UserTransactionRepository, symbol: str
-) -> typing.Any:
-    """Return a UTC timestamp guaranteed strictly after all existing symbol txs."""
-    from datetime import UTC, datetime, timedelta
+def _current_utc_timestamp() -> typing.Any:
+    """Return the genuine current UTC timestamp for manual adjustments.
 
-    now_utc = datetime.now(UTC)
-    list_txs = getattr(tx_repo, "list_recent", None)
-    prior_txs = (
-        await list_txs(symbol=symbol, limit=5000)
-        if inspect.iscoroutinefunction(list_txs)
-        else []
-    )
-    max_ts = now_utc
-    for t in prior_txs:
-        t_dt = t.executed_at or t.created_at
-        if t_dt is not None:
-            t_utc = t_dt if t_dt.tzinfo is not None else t_dt.replace(tzinfo=UTC)
-            if t_utc >= max_ts:
-                max_ts = t_utc + timedelta(microseconds=1000)
-    return max_ts
+    Never forge or push adjustment timestamps into the future based on
+    existing transactions; causality is determined by authentic timestamps
+    and ``created_at`` tie-breakers in ``_replay_timeline``.
+    """
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
 
 
 @router.post("/holdings", response_model=HoldingResponse)
@@ -303,7 +292,7 @@ async def create_or_merge_holding(
                     round(float(base_cost / base_qty), 4) if base_qty > 0 else 0.0
                 )
                 await holding_repo.set_opening_lot(symbol, float(base_qty), base_avg)
-            ts = await _compute_adjustment_timestamp(tx_repo, symbol)
+            ts = _current_utc_timestamp()
             await holding_repo.append_adjustment(
                 symbol,
                 kind="add_manual",
@@ -341,7 +330,7 @@ async def create_or_merge_holding(
     )
     created = await holding_repo.create(holding_create=payload_with_upper)
     if inspect.iscoroutinefunction(getattr(holding_repo, "append_adjustment", None)):
-        ts = await _compute_adjustment_timestamp(tx_repo, symbol)
+        ts = _current_utc_timestamp()
         await holding_repo.append_adjustment(
             symbol,
             kind="add_manual",
@@ -383,7 +372,7 @@ async def update_holding(
             detail=f"Holding {holding_id} not found",
         )
     if inspect.iscoroutinefunction(getattr(holding_repo, "append_adjustment", None)):
-        ts = await _compute_adjustment_timestamp(tx_repo, updated.symbol)
+        ts = _current_utc_timestamp()
         await holding_repo.append_adjustment(
             updated.symbol,
             kind="set_position",
@@ -415,6 +404,34 @@ async def update_holding(
     return HoldingResponse.from_holding(updated)
 
 
+@router.get("/holdings/{holding_id}/delete-impact")
+@limiter.limit("60/minute")
+async def get_holding_delete_impact(
+    request: Request,
+    holding_id: str,
+    holding_repo: HoldingRepository = Depends(get_holding_repository),
+    tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
+) -> dict[str, typing.Any]:
+    """Return exact cascade counts before a user confirms permanent deletion."""
+    holding = await holding_repo.get(holding_id)
+    if holding is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Holding {holding_id} not found",
+        )
+    txs = await tx_repo.list_recent(symbol=holding.symbol, limit=5000)
+    lister = getattr(holding_repo, "list_adjustments", None)
+    adjs = await lister(holding.symbol) if inspect.iscoroutinefunction(lister) else []
+    return {
+        "holding_id": holding.holding_id,
+        "symbol": holding.symbol,
+        "quantity": holding.quantity,
+        "avg_price": holding.avg_price,
+        "transaction_count": len(txs),
+        "adjustment_count": len(adjs) if isinstance(adjs, list) else 0,
+    }
+
+
 @router.delete("/holdings/{holding_id}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("60/minute")
 async def delete_holding(
@@ -423,8 +440,8 @@ async def delete_holding(
     holding_repo: HoldingRepository = Depends(get_holding_repository),
     tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
 ) -> None:
-    """Hard delete — cascades to user_transactions for the same symbol to keep
-    the ledger and holdings collection from drifting apart."""
+    """Hard delete — cascades to user_transactions, opening_lots, and adjustments
+    for the same symbol so the ledger and holdings never drift apart."""
     holding = await holding_repo.get(holding_id)
     if holding is None:
         raise HTTPException(
@@ -434,6 +451,8 @@ async def delete_holding(
     removed_tx = await tx_repo.delete_by_symbol(holding.symbol)
     if inspect.iscoroutinefunction(getattr(holding_repo, "delete_opening_lot", None)):
         await holding_repo.delete_opening_lot(holding.symbol)
+    if inspect.iscoroutinefunction(getattr(holding_repo, "delete_adjustments", None)):
+        await holding_repo.delete_adjustments(holding.symbol)
     ok = await holding_repo.delete(holding_id)
     if not ok:
         raise HTTPException(
@@ -446,6 +465,59 @@ async def delete_holding(
         symbol=holding.symbol,
         removed_transactions=removed_tx,
     )
+
+
+@router.get("/ledger/audit")
+@limiter.limit("30/minute")
+async def get_ledger_audit(
+    request: Request,
+    symbol: str | None = None,
+    holding_repo: HoldingRepository = Depends(get_holding_repository),
+    tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
+) -> dict[str, typing.Any]:
+    """Read-only reconciliation audit comparing holdings vs event source."""
+    from ...services.holdings_reconciler import audit_ledger
+
+    return await audit_ledger(holding_repo, tx_repo, symbol=symbol)
+
+
+@router.post("/ledger/reconcile")
+@limiter.limit("10/minute")
+async def post_ledger_reconcile(
+    request: Request,
+    symbol: str | None = None,
+    dry_run: bool = True,
+    holding_repo: HoldingRepository = Depends(get_holding_repository),
+    tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
+) -> dict[str, typing.Any]:
+    """Dry-run or apply idempotent ledger reconciliation with rollback backup."""
+    from ...services.holdings_reconciler import reconcile_ledger
+
+    return await reconcile_ledger(
+        holding_repo,
+        tx_repo,
+        symbol=symbol,
+        dry_run=dry_run,
+        reason="api_reconcile",
+    )
+
+
+@router.post("/ledger/reconcile/{batch_id}/rollback")
+@limiter.limit("10/minute")
+async def post_ledger_rollback(
+    request: Request,
+    batch_id: str,
+    holding_repo: HoldingRepository = Depends(get_holding_repository),
+) -> dict[str, typing.Any]:
+    """Roll back a prior ledger reconciliation batch using its saved backup."""
+    from ...services.holdings_reconciler import rollback_reconciliation
+
+    try:
+        return await rollback_reconciliation(holding_repo, batch_id)
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
 
 
 @router.post("/holdings/refresh-prices")

@@ -14,10 +14,27 @@ Schema kept minimal per v0.16.x scope:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# Small tolerance for minor client/browser clock skew against server UTC.
+MAX_FUTURE_EXECUTION_SKEW = timedelta(minutes=2)
+
+
+def _validate_not_future_execution(value: datetime | None) -> datetime | None:
+    """Executed-trade ledger rejects future timestamps beyond clock-skew tolerance."""
+    if value is None:
+        return None
+    dt_utc = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    now_utc = datetime.now(UTC)
+    if dt_utc > now_utc + MAX_FUTURE_EXECUTION_SKEW:
+        raise ValueError(
+            "Execution time cannot be in the future; only already-filled trades "
+            "may be recorded in the executed ledger."
+        )
+    return dt_utc
 
 
 class UserTransaction(BaseModel):
@@ -62,6 +79,11 @@ class UserTransactionCreate(BaseModel):
         "transaction is created via Mark-Executed.",
     )
 
+    @field_validator("executed_at")
+    @classmethod
+    def _reject_future_executed_at(cls, value: datetime | None) -> datetime | None:
+        return _validate_not_future_execution(value)
+
 
 class UserTransactionUpdate(BaseModel):
     """Payload for PATCH /api/portfolio/transactions/{id}. All fields optional."""
@@ -72,3 +94,8 @@ class UserTransactionUpdate(BaseModel):
     executed_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=500)
     # symbol + side are NOT editable; delete and re-add to change them
+
+    @field_validator("executed_at")
+    @classmethod
+    def _reject_future_executed_at(cls, value: datetime | None) -> datetime | None:
+        return _validate_not_future_execution(value)

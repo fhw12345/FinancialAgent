@@ -104,8 +104,26 @@ export async function updateHolding(
   return response.data;
 }
 
+export interface HoldingDeleteImpact {
+  holding_id: string;
+  symbol: string;
+  quantity: number;
+  avg_price: number;
+  transaction_count: number;
+  adjustment_count: number;
+}
+
+export async function getHoldingDeleteImpact(
+  holdingId: string,
+): Promise<HoldingDeleteImpact> {
+  const { data } = await apiClient.get<HoldingDeleteImpact>(
+    `/api/portfolio/holdings/${holdingId}/delete-impact`,
+  );
+  return data;
+}
+
 /**
- * Delete a holding.
+ * Delete a holding (cascades to transactions, opening lots, and adjustments).
  *
  * @param holdingId - ID of the holding to delete
  */

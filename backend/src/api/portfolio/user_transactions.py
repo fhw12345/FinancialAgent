@@ -55,6 +55,95 @@ async def list_user_transactions(
     return await repo.list_recent(symbol=symbol, limit=limit)
 
 
+@router.get("/user-transactions/sellable-at")
+@limiter.limit("60/minute")
+async def get_sellable_at(
+    request: Request,
+    symbol: str,
+    at: str | None = None,
+    exclude_transaction_id: str | None = None,
+    repo: UserTransactionRepository = Depends(get_user_tx_repo),
+    holding_repo: HoldingRepository = Depends(get_holding_repository),
+) -> dict[str, object]:
+    """Return exact sellable shares of ``symbol`` at a specific UTC timestamp.
+
+    Replays the authoritative timeline up to ``at`` (inclusive) so the UI can
+    display accurate historical sellable quantities when users backdate a SELL.
+    """
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from ...services.holdings_ledger import (
+        _get_saved_opening_lot,
+        _list_adjustments,
+        _replay_lots,
+        _replay_timeline,
+        _to_utc_iso,
+    )
+
+    sym = symbol.upper().strip()
+    target_iso: str | None = None
+    if at:
+        try:
+            parsed = datetime.fromisoformat(at.replace("Z", "+00:00"))
+            dt_utc = parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+            target_iso = dt_utc.astimezone(UTC).isoformat()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422, detail=f"Invalid timestamp: {at}"
+            ) from exc
+
+    all_txs = await repo.list_recent(symbol=sym, limit=5000)
+    txs = []
+    for t in all_txs:
+        if exclude_transaction_id is not None and (
+            t.transaction_id == exclude_transaction_id
+        ):
+            continue
+        if target_iso is not None and (
+            _to_utc_iso(t.executed_at or t.created_at) > target_iso
+        ):
+            continue
+        txs.append(t)
+    adjs = await _list_adjustments(holding_repo, sym)
+    if target_iso is not None:
+        adjs = [
+            a
+            for a in adjs
+            if _to_utc_iso(a.get("recorded_at") or a.get("created_at")) <= target_iso
+        ]
+    saved_lot = await _get_saved_opening_lot(holding_repo, sym)
+    existing = await holding_repo.get_by_symbol(symbol=sym)
+
+    if not txs and not adjs and saved_lot is None:
+        avail = float(existing.quantity) if existing is not None else 0.0
+        return {"symbol": sym, "at": target_iso, "sellable_shares": avail}
+
+    try:
+        if adjs:
+            has_migrated = any(bool(a.get("migrated_from_opening_lot")) for a in adjs)
+            base_qty, base_cost = (
+                saved_lot
+                if (saved_lot is not None and not has_migrated)
+                else (Decimal("0"), Decimal("0"))
+            )
+            qty_d, _ = _replay_timeline(
+                txs, adjs, base_qty=base_qty, base_cost=base_cost
+            )
+        else:
+            base_qty, base_cost = (
+                saved_lot if saved_lot is not None else (Decimal("0"), Decimal("0"))
+            )
+            qty_d, _ = _replay_lots(txs, base_qty=base_qty, base_cost=base_cost)
+        return {
+            "symbol": sym,
+            "at": target_iso,
+            "sellable_shares": max(0.0, float(qty_d)),
+        }
+    except (OversellError, NoHoldingToSellError):
+        return {"symbol": sym, "at": target_iso, "sellable_shares": 0.0}
+
+
 async def _best_effort_refresh_symbol_quote(
     request: Request,
     symbol: str,
@@ -98,38 +187,9 @@ async def create_user_transaction(
             detail="AI/legacy orders cannot authorize trades in Stage A; record this actual trade independently.",
         )
     prior_txs = await repo.list_recent(symbol=payload.symbol.upper(), limit=5000)
-    # Never silently rewrite an explicit user-supplied executed_at timestamp.
-    # Only when executed_at is omitted (default "now" submission) do we ensure
-    # the default timestamp is strictly after any latest adjustment clock skew.
-    if payload.executed_at is None:
-        lister = getattr(holding_repo, "list_adjustments", None)
-        if callable(lister):
-            try:
-                from datetime import UTC, datetime, timedelta
-
-                adjs = await lister(payload.symbol.upper())
-                if isinstance(adjs, list) and adjs:
-                    now_utc = datetime.now(UTC)
-                    latest_adj_utc: datetime | None = None
-                    for adj in adjs:
-                        rec = adj.get("recorded_at")
-                        if isinstance(rec, datetime):
-                            r_utc = (
-                                rec
-                                if rec.tzinfo is not None
-                                else rec.replace(tzinfo=UTC)
-                            )
-                            if latest_adj_utc is None or r_utc > latest_adj_utc:
-                                latest_adj_utc = r_utc
-                    if latest_adj_utc is not None and latest_adj_utc >= now_utc:
-                        payload = payload.model_copy(
-                            update={
-                                "executed_at": latest_adj_utc
-                                + timedelta(microseconds=1000)
-                            }
-                        )
-            except Exception as exc:
-                logger.debug("adjustment_timestamp_alignment_skipped", error=str(exc))
+    # Never forge, shift, or rewrite execution timestamps. Default-now
+    # submissions receive exact server UTC time in repo.create(), while explicit
+    # user-entered historical timestamps are preserved verbatim.
     tx = await repo.create(payload)
     try:
         await replay_symbol_holding(
