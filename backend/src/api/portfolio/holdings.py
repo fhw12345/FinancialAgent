@@ -421,11 +421,7 @@ async def get_holding_delete_impact(
         )
     txs = await tx_repo.list_recent(symbol=holding.symbol, limit=5000)
     lister = getattr(holding_repo, "list_adjustments", None)
-    adjs = (
-        await lister(holding.symbol)
-        if inspect.iscoroutinefunction(lister)
-        else []
-    )
+    adjs = await lister(holding.symbol) if inspect.iscoroutinefunction(lister) else []
     return {
         "holding_id": holding.holding_id,
         "symbol": holding.symbol,

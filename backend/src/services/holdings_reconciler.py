@@ -98,14 +98,22 @@ async def _collect_all_symbols(
 
     db = getattr(holding_repo.collection, "database", None)
     if db is not None:
-        for coll_name in ("user_transactions", "holding_adjustments", "holding_opening_lots"):
+        for coll_name in (
+            "user_transactions",
+            "holding_adjustments",
+            "holding_opening_lots",
+        ):
             try:
                 distinct_syms = await db[coll_name].distinct("symbol")
                 for s in distinct_syms:
                     if isinstance(s, str) and s.strip():
                         symbols.add(s.strip().upper())
             except Exception as exc:
-                logger.debug("reconcile_distinct_failed", collection=coll_name, error=str(exc))
+                logger.debug(
+                    "reconcile_distinct_failed",
+                    collection=coll_name,
+                    error=str(exc),
+                )
     else:
         recent = await tx_repo.list_recent(limit=5000)
         for t in recent:
@@ -150,21 +158,21 @@ async def audit_ledger(
             norm, was_future = _normalize_future_adjustment(adj, now_utc=now)
             normalized_adjs.append(norm)
             if was_future:
+                orig_dt = _as_utc(adj.get("recorded_at"))
+                prop_dt = _as_utc(norm.get("recorded_at"))
                 future_adjustments.append(
                     {
                         "symbol": sym,
                         "adjustment_id": str(adj.get("adjustment_id") or ""),
                         "kind": str(adj.get("kind") or ""),
                         "original_recorded_at": (
-                            _as_utc(adj.get("recorded_at")).isoformat()
-                            if _as_utc(adj.get("recorded_at"))
+                            orig_dt.isoformat()
+                            if orig_dt is not None
                             else str(adj.get("recorded_at"))
                         ),
-                        "proposed_recorded_at": _as_utc(
-                            norm.get("recorded_at")
-                        ).isoformat()
-                        if _as_utc(norm.get("recorded_at"))
-                        else None,
+                        "proposed_recorded_at": (
+                            prop_dt.isoformat() if prop_dt is not None else None
+                        ),
                     }
                 )
 
@@ -264,9 +272,7 @@ async def reconcile_ledger(
     repair. Re-running after repair is a no-op with 0 mutations.
     """
     now = now_utc or datetime.now(UTC)
-    report = await audit_ledger(
-        holding_repo, tx_repo, symbol=symbol, now_utc=now
-    )
+    report = await audit_ledger(holding_repo, tx_repo, symbol=symbol, now_utc=now)
     if dry_run or (
         report["drifted_count"] == 0 and report["future_adjustments_count"] == 0
     ):

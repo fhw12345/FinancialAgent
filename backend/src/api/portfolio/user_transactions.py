@@ -97,8 +97,14 @@ async def get_sellable_at(
     txs = [
         t
         for t in all_txs
-        if (exclude_transaction_id is None or t.transaction_id != exclude_transaction_id)
-        and (target_iso is None or _to_utc_iso(t.executed_at or t.created_at) <= target_iso)
+        if (
+            exclude_transaction_id is None
+            or t.transaction_id != exclude_transaction_id
+        )
+        and (
+            target_iso is None
+            or _to_utc_iso(t.executed_at or t.created_at) <= target_iso
+        )
     ]
     adjs = await _list_adjustments(holding_repo, sym)
     if target_iso is not None:
@@ -122,13 +128,19 @@ async def get_sellable_at(
                 if (saved_lot is not None and not has_migrated)
                 else (Decimal("0"), Decimal("0"))
             )
-            qty_d, _ = _replay_timeline(txs, adjs, base_qty=base_qty, base_cost=base_cost)
+            qty_d, _ = _replay_timeline(
+                txs, adjs, base_qty=base_qty, base_cost=base_cost
+            )
         else:
             base_qty, base_cost = (
                 saved_lot if saved_lot is not None else (Decimal("0"), Decimal("0"))
             )
             qty_d, _ = _replay_lots(txs, base_qty=base_qty, base_cost=base_cost)
-        return {"symbol": sym, "at": target_iso, "sellable_shares": max(0.0, float(qty_d))}
+        return {
+            "symbol": sym,
+            "at": target_iso,
+            "sellable_shares": max(0.0, float(qty_d)),
+        }
     except (OversellError, NoHoldingToSellError):
         return {"symbol": sym, "at": target_iso, "sellable_shares": 0.0}
 
