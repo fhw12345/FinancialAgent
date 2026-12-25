@@ -68,7 +68,7 @@ export default function TracesPage() {
   const summary = listQ.data?.summary;
   const items = listQ.data?.items ?? [];
   const detail = detailQ.data;
-  const listUnavailable = listQ.isError && !listQ.data;
+  const listUnavailable = (listQ.isError || listQ.isLoading) && !listQ.data;
 
   const maxSpanEnd = detail
     ? Math.max(
@@ -160,9 +160,13 @@ export default function TracesPage() {
             </div>
             <div className="text-[11px] font-mono text-slate-400 mt-0.5">
               {listUnavailable
-                ? isZh
-                  ? "服务暂不可达"
-                  : "Unavailable"
+                ? listQ.isLoading
+                  ? isZh
+                    ? "加载中…"
+                    : "Loading…"
+                  : isZh
+                    ? "服务暂不可达"
+                    : "Unavailable"
                 : `${formatTokens(summary?.total_tokens ?? 0)} tokens`}
             </div>
           </div>

@@ -12,6 +12,7 @@ function stripInternalReportMarkup(content: string): string {
     .replace(/<claims-json>[\s\S]*?<\/claims-json>/gi, "")
     .replace(/\s*\[`?ev_[0-9a-f]{12,}`?\]/gi, "")
     .replace(/\s*`ev_[0-9a-f]{12,}`/gi, "")
+    .replace(/<\/?(?:details|summary|strong|em|b|i|br)\b[^>]*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

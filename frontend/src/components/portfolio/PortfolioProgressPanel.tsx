@@ -40,6 +40,14 @@ import {
 
 export type { ProgressStep };
 
+function stripPlainMarkdown(text: string): string {
+  return text
+    .replace(/<[^>]*>?/g, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/^#+\s*/gm, "")
+    .trim();
+}
+
 interface Props {
   steps: ProgressStep[];
   running: boolean;
@@ -472,7 +480,7 @@ export function PortfolioProgressPanel({
                         }
                       />
                       <span className="text-[11px] text-slate-600 truncate">
-                        {row.screenNote ||
+                        {(row.screenNote ? stripPlainMarkdown(row.screenNote) : "") ||
                           (row.screenState === "running"
                             ? isZh
                               ? "初筛中…"

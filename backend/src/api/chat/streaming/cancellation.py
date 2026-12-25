@@ -17,13 +17,49 @@ from ....services.chat_service import ChatService
 
 logger = structlog.get_logger()
 
+_ACTIVE_RUN_TASKS: dict[str, asyncio.Task[Any]] = {}
+_EXTERNALLY_CANCELLED_RUNS: set[str] = set()
+
+
+def register_active_run_task(run_id: str, task: asyncio.Task[Any]) -> None:
+    """Track an in-process streaming task so another tab can cancel it via API."""
+    if not run_id:
+        return
+    _ACTIVE_RUN_TASKS[run_id] = task
+    if run_id in _EXTERNALLY_CANCELLED_RUNS and not task.done():
+        task.cancel()
+
+
+def unregister_active_run_task(run_id: str) -> None:
+    """Remove tracking for a finished or cancelled run."""
+    _ACTIVE_RUN_TASKS.pop(run_id, None)
+    _EXTERNALLY_CANCELLED_RUNS.discard(run_id)
+
+
+def request_active_run_cancel(run_id: str) -> bool:
+    """Signal cancellation to an active in-process run task (cross-tab Stop)."""
+    _EXTERNALLY_CANCELLED_RUNS.add(run_id)
+    task = _ACTIVE_RUN_TASKS.get(run_id)
+    if task is not None and not task.done():
+        task.cancel()
+        return True
+    return False
+
+
+def is_run_externally_cancelled(run_id: str | None) -> bool:
+    return bool(run_id and run_id in _EXTERNALLY_CANCELLED_RUNS)
+
 
 class ClientDisconnected(Exception):
     """Raised when the ASGI request reports a disconnected client."""
 
 
-async def raise_if_disconnected(request: Request | None) -> None:
-    """Raise when the browser has closed or aborted the response stream."""
+async def raise_if_disconnected(
+    request: Request | None, *, run_id: str | None = None
+) -> None:
+    """Raise when browser aborted stream or another tab cancelled the run."""
+    if is_run_externally_cancelled(run_id):
+        raise ClientDisconnected()
     if request is not None and await request.is_disconnected():
         raise ClientDisconnected()
 

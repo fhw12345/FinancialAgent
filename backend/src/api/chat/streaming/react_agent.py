@@ -27,6 +27,8 @@ from .cancellation import (
     ClientDisconnected,
     await_disconnect_grace,
     raise_if_disconnected,
+    register_active_run_task,
+    unregister_active_run_task,
 )
 from .helpers import (
     create_chunk_event,
@@ -139,7 +141,9 @@ async def stream_with_react_agent(
                 MAX_QUEUE_SIZE = 100
                 while stream_active:
                     try:
-                        await raise_if_disconnected(client_request)
+                        await raise_if_disconnected(
+                            client_request, run_id=lifecycle.run_id
+                        )
                         queue_size = tool_event_queue.qsize()
                         if queue_size > MAX_QUEUE_SIZE:
                             logger.error(
@@ -206,6 +210,7 @@ async def stream_with_react_agent(
                 agent_task = asyncio.create_task(
                     asyncio.wait_for(agent_coro, timeout=120.0)
                 )
+                register_active_run_task(lifecycle.run_id, agent_task)
 
                 streamed_live_chunks = False
                 async for tool_event in stream_tool_events_background():
@@ -404,5 +409,8 @@ async def stream_with_react_agent(
                 )
             ):
                 yield event
+
+        finally:
+            unregister_active_run_task(lifecycle.run_id)
 
     return StreamingResponse(generate_stream(), media_type="text/event-stream")

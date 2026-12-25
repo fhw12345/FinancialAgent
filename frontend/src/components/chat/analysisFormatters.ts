@@ -43,19 +43,16 @@ ${trends
       goldenZone = `\n\n• **Golden Zone**: $${lowerBound.toFixed(2)} - $${upperBound.toFixed(2)}`;
     }
 
-    // Build Fibonacci levels collapsible section
+    // Build Fibonacci levels clean Markdown section (never raw <details> HTML)
     const fibSection =
       fibLevels.length > 0
         ? `
 
-<details>
-<summary><strong>📐 Fibonacci Levels</strong> (expand)</summary>
+#### 📐 Fibonacci Levels
 
 | Level | Price |
 |-------|-------|
-${fibLevels.map((level) => `| ${level.percentage} | $${level.price.toFixed(2)} |`).join("\n")}
-
-</details>`
+${fibLevels.map((level) => `| ${level.percentage} | $${level.price.toFixed(2)} |`).join("\n")}`
         : "";
 
     return `**${index + 1}. ${trendEmoji} ${trend.type.toUpperCase()}**
