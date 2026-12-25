@@ -191,12 +191,36 @@ async def _enrich_with_quote(
     return holding
 
 
+async def _compute_adjustment_timestamp(
+    tx_repo: UserTransactionRepository, symbol: str
+) -> typing.Any:
+    """Return a UTC timestamp guaranteed strictly after all existing symbol txs."""
+    from datetime import UTC, datetime, timedelta
+
+    now_utc = datetime.now(UTC)
+    list_txs = getattr(tx_repo, "list_recent", None)
+    prior_txs = (
+        await list_txs(symbol=symbol, limit=5000)
+        if inspect.iscoroutinefunction(list_txs)
+        else []
+    )
+    max_ts = now_utc
+    for t in prior_txs:
+        t_dt = t.executed_at or t.created_at
+        if t_dt is not None:
+            t_utc = t_dt if t_dt.tzinfo is not None else t_dt.replace(tzinfo=UTC)
+            if t_utc >= max_ts:
+                max_ts = t_utc + timedelta(microseconds=1000)
+    return max_ts
+
+
 @router.post("/holdings", response_model=HoldingResponse)
 @limiter.limit("60/minute")
 async def create_or_merge_holding(
     request: Request,
     payload: HoldingCreate,
     holding_repo: HoldingRepository = Depends(get_holding_repository),
+    tx_repo: UserTransactionRepository = Depends(get_user_tx_repo),
 ) -> HoldingResponse:
     """
     Create a new holding, or merge into an existing row for the same symbol.
@@ -239,7 +263,20 @@ async def create_or_merge_holding(
         merged = await _enrich_with_quote(
             request, merged, persist=True, holding_repo=holding_repo
         )
-        if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+        if inspect.iscoroutinefunction(
+            getattr(holding_repo, "append_adjustment", None)
+        ):
+            ts = await _compute_adjustment_timestamp(tx_repo, symbol)
+            await holding_repo.append_adjustment(
+                symbol,
+                kind="add_manual",
+                quantity=payload.quantity,
+                avg_price=payload.avg_price,
+                recorded_at=ts,
+            )
+        elif inspect.iscoroutinefunction(
+            getattr(holding_repo, "set_opening_lot", None)
+        ):
             get_lot = getattr(holding_repo, "get_opening_lot", None)
             existing_lot = (
                 await get_lot(symbol) if inspect.iscoroutinefunction(get_lot) else None
@@ -266,7 +303,16 @@ async def create_or_merge_holding(
         symbol=symbol, quantity=payload.quantity, avg_price=payload.avg_price
     )
     created = await holding_repo.create(holding_create=payload_with_upper)
-    if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+    if inspect.iscoroutinefunction(getattr(holding_repo, "append_adjustment", None)):
+        ts = await _compute_adjustment_timestamp(tx_repo, symbol)
+        await holding_repo.append_adjustment(
+            symbol,
+            kind="add_manual",
+            quantity=payload.quantity,
+            avg_price=payload.avg_price,
+            recorded_at=ts,
+        )
+    elif inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
         await holding_repo.set_opening_lot(symbol, payload.quantity, payload.avg_price)
     created = await _enrich_with_quote(
         request, created, persist=True, holding_repo=holding_repo
@@ -299,7 +345,16 @@ async def update_holding(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Holding {holding_id} not found",
         )
-    if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+    if inspect.iscoroutinefunction(getattr(holding_repo, "append_adjustment", None)):
+        ts = await _compute_adjustment_timestamp(tx_repo, updated.symbol)
+        await holding_repo.append_adjustment(
+            updated.symbol,
+            kind="set_position",
+            quantity=updated.quantity,
+            avg_price=updated.avg_price,
+            recorded_at=ts,
+        )
+    elif inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
         from decimal import Decimal
 
         from ...services.holdings_ledger import _infer_base_anchor

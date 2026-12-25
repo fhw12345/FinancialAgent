@@ -621,12 +621,10 @@ export function EnhancedChatInterface({
             >
               <ChatSidebar
                 activeChatId={chatId}
-                onChatSelect={(id) => void handleChatSelect(id)}
-                onNewChat={handleNewChat}
+                onChatSelect={(id) => { setIsMobileSidebarVisible(false); void handleChatSelect(id); }}
+                onNewChat={() => { setIsMobileSidebarVisible(false); handleNewChat(); }}
                 isCollapsed={isSidebarCollapsed}
-                onToggleCollapse={() =>
-                  setIsSidebarCollapsed(!isSidebarCollapsed)
-                }
+                onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               />
             </div>
 

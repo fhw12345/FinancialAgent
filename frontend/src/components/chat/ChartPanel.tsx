@@ -4,7 +4,7 @@
  * This component displays the trading chart and related controls,
  * such as symbol search and quick analysis buttons.
  */
-import React, { memo } from "react";
+import React, { memo, useState } from "react";
 import {
   UseQueryResult,
   UseMutationResult,
@@ -113,7 +113,9 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
   isCollapsed,
   onToggleCollapse,
 }) => {
-  const { t } = useTranslation(["market", "chat", "common"]);
+  const { t, i18n } = useTranslation(["market", "chat", "common"]);
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
   // Fetch real-time quote for header price display
   const quoteQuery = useQuery({
@@ -218,9 +220,29 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
             companyName={currentCompanyName}
           />
 
-          {/* Compact Monochrome Quick Analysis Toolbar - Only show when symbol selected */}
+          {/* Compact Monochrome Quick Analysis Toolbar - collapsible on narrow mobile screens so price & chart stay above the fold */}
           {currentSymbol && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setMobileToolsOpen((v) => !v)}
+                data-testid="toggle-mobile-chart-tools"
+                className="sm:hidden w-full flex items-center justify-between px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 text-[11.5px] font-medium text-slate-700"
+              >
+                <span>
+                  {isZh
+                    ? mobileToolsOpen
+                      ? "收起快捷分析与日期范围"
+                      : "展开快捷分析与日期范围"
+                    : mobileToolsOpen
+                      ? "Hide quick tools & date range"
+                      : "Show quick tools & date range"}
+                </span>
+                <span>{mobileToolsOpen ? "▲" : "▼"}</span>
+              </button>
+              <div
+                className={`${mobileToolsOpen ? "flex" : "hidden"} sm:flex flex-wrap gap-1.5`}
+              >
               {selectedInterval !== "1m" && (
                 <>
                   <button
@@ -339,16 +361,19 @@ const ChartPanelComponent: React.FC<ChartPanelProps> = ({
                 )}
                 {t("chat:chartPanel.marketMovers")}
               </button>
+              </div>
+              <div className={`${mobileToolsOpen ? "block" : "hidden"} sm:block`}>
+                <DateRangePicker
+                  value={selectedDateRange}
+                  interval={selectedInterval}
+                  symbol={currentSymbol}
+                  onApply={(range) =>
+                    handleDateRangeSelect(range.start, range.end)
+                  }
+                  disabled={priceDataQuery.isFetching}
+                />
+              </div>
             </div>
-          )}
-          {currentSymbol && (
-            <DateRangePicker
-              value={selectedDateRange}
-              interval={selectedInterval}
-              symbol={currentSymbol}
-              onApply={(range) => handleDateRangeSelect(range.start, range.end)}
-              disabled={priceDataQuery.isFetching}
-            />
           )}
         </div>
 

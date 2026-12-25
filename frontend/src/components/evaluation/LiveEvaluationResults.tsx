@@ -20,8 +20,11 @@ export function LiveEvaluationResults({
     report.metrics.input_tokens + report.metrics.output_tokens;
   const isConfigFailure =
     report.status === "failed" && totalTokens === 0 && !successful;
-  const hasAnyJudgeScore = report.results.some((r) => r.judge !== null);
+  const judgedCount = report.results.filter((r) => r.judge !== null).length;
+  const totalCases = report.results.length;
+  const hasAnyJudgeScore = judgedCount > 0;
   const judgeUnavailable = isConfigFailure || !hasAnyJudgeScore;
+  const judgePipelineFailed = !isConfigFailure && totalCases > 0 && judgedCount === 0;
   const statusClass = successful
     ? "border-emerald-200 bg-emerald-50 text-emerald-900"
     : report.status === "failed"
@@ -31,9 +34,13 @@ export function LiveEvaluationResults({
     ? t("live.statuses.config_error", {
         defaultValue: "未执行（配置或环境错误）",
       })
-    : t(`live.statuses.${report.status}`, {
-        defaultValue: report.status,
-      });
+    : judgePipelineFailed
+      ? t("live.statuses.judge_unavailable", {
+          defaultValue: "裁判未评分（评测链路异常）",
+        })
+      : t(`live.statuses.${report.status}`, {
+          defaultValue: report.status,
+        });
   const firstFailureMsg =
     report.results.find((r) => r.failures.length > 0)?.failures[0] ?? null;
 
@@ -58,12 +65,14 @@ export function LiveEvaluationResults({
           <p className="text-sm">
             {isConfigFailure && firstFailureMsg
               ? firstFailureMsg
-              : t("live.results.summary", {
-                  lane: report.lane,
-                  passRate: percentage(report.metrics.case_pass_rate),
-                  cost: report.metrics.estimated_cost_usd.toFixed(6),
-                  budget: report.max_cost_usd.toFixed(4),
-                })}
+              : judgePipelineFailed
+                ? `${judgedCount}/${totalCases} 获得裁判评分（${firstFailureMsg ?? "Judge unavailable"}） · $${report.metrics.estimated_cost_usd.toFixed(6)} / $${report.max_cost_usd.toFixed(4)}`
+                : `${t("live.results.summary", {
+                    lane: report.lane,
+                    passRate: percentage(report.metrics.case_pass_rate),
+                    cost: report.metrics.estimated_cost_usd.toFixed(6),
+                    budget: report.max_cost_usd.toFixed(4),
+                  })} · ${judgedCount}/${totalCases} judged`}
           </p>
         </div>
       </div>
@@ -73,7 +82,9 @@ export function LiveEvaluationResults({
           testId="live-case-pass-rate"
           label={t("live.results.casePassRate")}
           value={
-            isConfigFailure ? "—" : percentage(report.metrics.case_pass_rate)
+            isConfigFailure || judgePipelineFailed
+              ? "—"
+              : percentage(report.metrics.case_pass_rate)
           }
         />
         <Metric

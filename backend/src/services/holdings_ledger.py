@@ -15,6 +15,7 @@ For transaction edits & deletes:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -35,10 +36,105 @@ class NoHoldingToSellError(ValueError):
     """Raised when trying to SELL a symbol the user does not hold."""
 
 
+def _to_utc_iso(value: Any) -> str:
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+        return dt.astimezone(UTC).isoformat()
+    if isinstance(value, str) and value:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            dt = parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+            return dt.astimezone(UTC).isoformat()
+        except ValueError:
+            return value
+    return ""
+
+
 def _tx_sort_key(tx: UserTransaction) -> tuple[str, str, str]:
-    exec_iso = tx.executed_at.isoformat() if tx.executed_at else ""
-    created_iso = tx.created_at.isoformat() if tx.created_at else ""
+    exec_iso = _to_utc_iso(tx.executed_at)
+    created_iso = _to_utc_iso(tx.created_at)
     return (exec_iso, created_iso, tx.transaction_id)
+
+
+def _replay_timeline(
+    txs: list[UserTransaction],
+    adjustments: list[dict[str, Any]],
+    *,
+    base_qty: Decimal = Decimal("0"),
+    base_cost: Decimal = Decimal("0"),
+) -> tuple[Decimal, Decimal]:
+    """Chronologically replay merged manual adjustments + user transactions.
+
+    Supported adjustment kinds:
+    - ``add_manual`` (``POST /holdings``): adds ``(qty, avg)`` via weighted average
+    - ``set_position`` (``PATCH /holdings/{id}``): sets exact ``(qty, avg)`` at that instant
+    """
+    events: list[tuple[tuple[str, int, str], str, Any]] = []
+    for adj in adjustments:
+        ts_iso = _to_utc_iso(adj.get("recorded_at"))
+        adj_id = str(adj.get("adjustment_id") or "")
+        events.append(((ts_iso, 0, adj_id), "adj", adj))
+    for tx in txs:
+        exec_iso = _to_utc_iso(tx.executed_at)
+        created_iso = _to_utc_iso(tx.created_at)
+        events.append(((exec_iso or created_iso, 1, tx.transaction_id), "tx", tx))
+
+    events.sort(key=lambda item: item[0])
+
+    qty = base_qty
+    avg = (base_cost / base_qty) if base_qty > 0 else Decimal("0")
+
+    for _, etype, payload in events:
+        if etype == "adj":
+            kind = str(payload.get("kind") or "")
+            adj_qty = Decimal(str(payload.get("quantity") or 0))
+            adj_avg = Decimal(str(payload.get("avg_price") or 0))
+            if kind == "set_position":
+                qty = max(Decimal("0"), adj_qty)
+                avg = adj_avg if qty > 0 else Decimal("0")
+            elif kind == "add_manual":
+                if adj_qty > 0:
+                    total_cost = qty * avg + adj_qty * adj_avg
+                    qty = qty + adj_qty
+                    avg = total_cost / qty if qty > 0 else Decimal("0")
+            continue
+
+        tx_item: UserTransaction = payload
+        tx_qty = Decimal(str(tx_item.quantity))
+        tx_price = Decimal(str(tx_item.price))
+        if tx_item.side == "buy":
+            total_cost = qty * avg + tx_qty * tx_price
+            qty = qty + tx_qty
+            avg = total_cost / qty if qty > 0 else Decimal("0")
+        else:
+            if qty <= 0:
+                raise NoHoldingToSellError(
+                    f"Cannot sell {tx_item.symbol}: no existing holding"
+                )
+            new_qty = qty - tx_qty
+            if new_qty < 0:
+                raise OversellError(
+                    f"Cannot sell {tx_item.quantity} {tx_item.symbol}: "
+                    f"only {float(qty)} held"
+                )
+            qty = new_qty
+            if qty == 0:
+                avg = Decimal("0")
+
+    return qty, avg
+
+
+async def _list_adjustments(
+    holding_repo: HoldingRepository, symbol: str
+) -> list[dict[str, Any]]:
+    lister = getattr(holding_repo, "list_adjustments", None)
+    if not callable(lister):
+        return []
+    try:
+        items = await lister(symbol)
+    except Exception:
+        return []
+    return list(items) if isinstance(items, list) else []
 
 
 def _replay_lots(
@@ -179,6 +275,48 @@ async def replay_symbol_holding(
     manually-created position can be edited or undone without data loss.
     """
     existing = await holding_repo.get_by_symbol(symbol=symbol)
+    adjustments = await _list_adjustments(holding_repo, symbol)
+
+    if adjustments:
+        # Chronological timeline mode: manual adds/patches carry exact timestamps
+        # and are merged in-order with user transactions (eliminates P0-A & P0-B).
+        final_qty, final_avg = _replay_timeline(
+            new_txs, adjustments, base_qty=Decimal("0"), base_cost=Decimal("0")
+        )
+        qty_f = float(final_qty)
+        avg_f = round(float(final_avg), 4) if final_qty > 0 else 0.0
+        if dry_run:
+            return qty_f, avg_f
+        if final_qty <= 0:
+            if existing is not None:
+                await holding_repo.delete(existing.holding_id)
+                logger.info("holding_deleted_from_replay", symbol=symbol)
+            return 0.0, 0.0
+        if existing is None:
+            await holding_repo.create(
+                holding_create=HoldingCreate(
+                    symbol=symbol, quantity=qty_f, avg_price=avg_f
+                )
+            )
+            logger.info(
+                "holding_created_from_replay",
+                symbol=symbol,
+                qty=qty_f,
+                avg_price=avg_f,
+            )
+        else:
+            await holding_repo.update(
+                existing.holding_id,
+                HoldingUpdate(quantity=qty_f, avg_price=avg_f),
+            )
+            logger.info(
+                "holding_replayed_from_txs",
+                symbol=symbol,
+                new_qty=qty_f,
+                new_avg=avg_f,
+            )
+        return qty_f, avg_f
+
     saved_lot = await _get_saved_opening_lot(holding_repo, symbol)
 
     if saved_lot is not None:
