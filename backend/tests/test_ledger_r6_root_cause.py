@@ -26,6 +26,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from pydantic import ValidationError
+from starlette.requests import Request
 
 from src.api.portfolio.holdings import (
     create_or_merge_holding,
@@ -288,11 +289,20 @@ class _InMemoryTxRepo:
         return int(res.deleted_count)
 
 
-def _dummy_request() -> MagicMock:
-    req = MagicMock()
-    req.app.state = MagicMock()
-    req.app.state.data_manager = None
-    return req
+def _dummy_request() -> Request:
+    app = MagicMock()
+    app.state = MagicMock()
+    app.state.data_manager = None
+    scope: dict[str, Any] = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/portfolio/test",
+        "headers": [],
+        "query_string": b"",
+        "client": ("127.0.0.1", 12345),
+        "app": app,
+    }
+    return Request(scope)
 
 
 def test_r6_p0_1_rejects_future_executed_at_on_create_and_update() -> None:
