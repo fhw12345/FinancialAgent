@@ -123,27 +123,26 @@ def filter_relevant_news_feed(
         )
 
         if is_short_ambiguous:
-            # Known false-positive pattern: "Banco Santander, S.A.", "Embraer S.A.",
-            # "Ecopetrol S.A." where "SA" matched corporate suffix instead of ticker.
+            # For 1-2 char tickers (e.g. SA = Seabridge Gold), upstream feeds
+            # routinely conflate legal suffixes ("Banco Santander, S.A.",
+            # "Embraer S.A.", "Ecopetrol S.A.") with the ticker even when
+            # relevance_score is high. Require an explicit company-name token
+            # OR exchange-qualified ticker (NYSE: SA / $SA / (SA)) AND reject
+            # any article that only hits a corporate "S.A." suffix.
             has_legal_sa = sym == "SA" and bool(_LEGAL_SUFFIX_RE.search(blob))
+            if has_legal_sa and not name_hit:
+                dropped += 1
+                continue
             if name_hit or qualified_hit:
                 kept.append(item)
                 continue
-            if has_legal_sa:
-                dropped += 1
-                continue
-            if has_ts_meta:
-                if sym_relevance is not None and sym_relevance >= 0.35:
-                    kept.append(item)
-                else:
-                    dropped += 1
-                continue
-            # If we have a known company name for a 1-2 char ticker and neither
-            # the name nor qualified ticker appears, drop to protect sentiment.
             if name_tokens:
                 dropped += 1
                 continue
-            kept.append(item)
+            if has_ts_meta and sym_relevance is not None and sym_relevance >= 0.5:
+                kept.append(item)
+            else:
+                dropped += 1
             continue
 
         # Standard 3+ char ticker: only drop if ticker_sentiment metadata is

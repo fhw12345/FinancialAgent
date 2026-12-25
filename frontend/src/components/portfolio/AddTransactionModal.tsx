@@ -7,7 +7,7 @@
  * available shares when selling, and uses localized validation copy.
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -146,6 +146,22 @@ export function AddTransactionModal({
   const price = useWatch({ control, name: "price" });
   const symbolValue = useWatch({ control, name: "symbol" });
   const sideValue = useWatch({ control, name: "side" });
+  const totalValue = useWatch({ control, name: "total_amount" });
+
+  // Track whether the user explicitly overrode Total Amount; otherwise
+  // total_amount always tracks qty * price on both typing and paste/replace.
+  const totalOverriddenRef = useRef(false);
+  const [totalOverridden, setTotalOverridden] = useState(false);
+
+  const numQty = Number(qty);
+  const numPrice = Number(price);
+  const computedTotal =
+    Number.isFinite(numQty) &&
+    Number.isFinite(numPrice) &&
+    numQty > 0 &&
+    numPrice > 0
+      ? Number((numQty * numPrice).toFixed(2))
+      : null;
 
   // Available shares for SELL guard & inline guidance
   const matchedHolding = useMemo(() => {
@@ -166,25 +182,34 @@ export function AddTransactionModal({
   const oversellViolation =
     sideValue === "sell" &&
     maxSellableShares !== null &&
-    typeof qty === "number" &&
-    Number.isFinite(qty) &&
-    qty > maxSellableShares + 1e-9;
+    Number.isFinite(numQty) &&
+    numQty > maxSellableShares + 1e-9;
 
   useEffect(() => {
-    if (
-      typeof qty === "number" &&
-      typeof price === "number" &&
-      Number.isFinite(qty) &&
-      Number.isFinite(price) &&
-      qty > 0 &&
-      price > 0
-    ) {
-      setValue("total_amount", Number((qty * price).toFixed(2)));
+    if (totalOverriddenRef.current) return;
+    if (computedTotal !== null) {
+      setValue("total_amount", computedTotal, {
+        shouldValidate: false,
+        shouldDirty: false,
+      });
+    } else {
+      setValue("total_amount", undefined, {
+        shouldValidate: false,
+        shouldDirty: false,
+      });
     }
-  }, [qty, price, setValue]);
+  }, [computedTotal, setValue]);
 
   useEffect(() => {
     if (open) {
+      totalOverriddenRef.current = Boolean(
+        initial &&
+          Math.abs(
+            initial.total_amount -
+              Number((initial.quantity * initial.price).toFixed(2)),
+          ) > 0.01,
+      );
+      setTotalOverridden(totalOverriddenRef.current);
       reset(
         initial
           ? {
@@ -199,9 +224,9 @@ export function AddTransactionModal({
           : {
               symbol: "",
               side: "buy",
-              quantity: undefined as unknown as number,
-              price: undefined as unknown as number,
-              total_amount: undefined,
+              quantity: "" as unknown as number,
+              price: "" as unknown as number,
+              total_amount: "" as unknown as number,
               executed_at: toLocalDatetimeInputValue(null),
               notes: "",
             },
@@ -254,14 +279,22 @@ export function AddTransactionModal({
         <form
           onSubmit={handleSubmit(async (values) => {
             if (oversellViolation) return;
+            const exactTotal = Number((values.quantity * values.price).toFixed(2));
+            const normalizedValues: TransactionFormValues = {
+              ...values,
+              total_amount: totalOverriddenRef.current
+                ? values.total_amount
+                : exactTotal,
+            };
             if (isEdit) {
-              const executedAtDirty = values.executed_at !== initialLocalExec;
-              await onSubmit(values, {
+              const executedAtDirty =
+                normalizedValues.executed_at !== initialLocalExec;
+              await onSubmit(normalizedValues, {
                 executedAtDirty,
                 originalExecutedAt: initial?.executed_at,
               });
             } else {
-              await onSubmit(values);
+              await onSubmit(normalizedValues);
             }
           })}
           className="px-4 py-4 space-y-3"
@@ -445,7 +478,12 @@ export function AddTransactionModal({
                 {bi("Total Amount ($)", "成交总额 ($)")}
               </label>
               <input
-                {...register("total_amount")}
+                {...register("total_amount", {
+                  onChange: () => {
+                    totalOverriddenRef.current = true;
+                    setTotalOverridden(true);
+                  },
+                })}
                 id="transaction-total"
                 type="number"
                 step="0.01"
@@ -454,12 +492,37 @@ export function AddTransactionModal({
                 onWheelCapture={(e) => e.preventDefault()}
                 className="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
-              <p className="mt-1 text-xs text-gray-500">
-                {bi(
-                  "Auto-calc; override if fees/rounding differ.",
-                  "自动计算；如有手续费或舍入差异可手动调整。",
-                )}
-              </p>
+              {totalOverridden &&
+              computedTotal !== null &&
+              typeof Number(totalValue) === "number" &&
+              Number.isFinite(Number(totalValue)) &&
+              Math.abs(Number(totalValue) - computedTotal) > 0.01 ? (
+                <p className="mt-1 text-xs text-amber-700 flex items-center justify-between gap-2">
+                  <span>
+                    {isZh
+                      ? `已手动覆盖（理论值 $${computedTotal.toFixed(2)}，差额 $${(Number(totalValue) - computedTotal).toFixed(2)}）`
+                      : `Manual override (qty×price = $${computedTotal.toFixed(2)})`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      totalOverriddenRef.current = false;
+                      setTotalOverridden(false);
+                      setValue("total_amount", computedTotal);
+                    }}
+                    className="underline font-medium text-blue-600 shrink-0"
+                  >
+                    {isZh ? "恢复自动" : "Auto"}
+                  </button>
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-gray-500">
+                  {bi(
+                    "Auto-calc; override if fees/rounding differ.",
+                    "自动计算；如有手续费或舍入差异可手动调整。",
+                  )}
+                </p>
+              )}
             </div>
             <div>
               <label

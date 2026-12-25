@@ -48,6 +48,7 @@ function App() {
   const [selectedChatTicker, setSelectedChatTicker] = useState<string | null>(
     null,
   );
+  const [selectedChatDeepMode, setSelectedChatDeepMode] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
   const navigateTab = (next: ActiveTab) => {
@@ -67,8 +68,12 @@ function App() {
     }
   };
 
-  const handleOpenTickerInChat = (ticker: string) => {
+  const handleOpenTickerInChat = (
+    ticker: string,
+    opts?: { deepMode?: boolean },
+  ) => {
     setSelectedChatTicker(ticker.trim().toUpperCase());
+    setSelectedChatDeepMode(Boolean(opts?.deepMode));
     navigateTab("chat");
   };
 
@@ -197,7 +202,11 @@ function App() {
           <div className={activeTab === "chat" ? "block" : "hidden"}>
             <EnhancedChatInterface
               initialSymbol={selectedChatTicker}
-              onInitialSymbolConsumed={() => setSelectedChatTicker(null)}
+              initialDeepMode={selectedChatDeepMode}
+              onInitialSymbolConsumed={() => {
+                setSelectedChatTicker(null);
+                setSelectedChatDeepMode(false);
+              }}
             />
           </div>
         )}

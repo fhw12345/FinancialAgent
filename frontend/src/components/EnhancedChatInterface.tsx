@@ -37,11 +37,13 @@ import { parseBackendMessage, replayDeepEvents } from "../utils/messageParser";
 
 interface EnhancedChatInterfaceProps {
   initialSymbol?: string | null;
+  initialDeepMode?: boolean;
   onInitialSymbolConsumed?: () => void;
 }
 
 export function EnhancedChatInterface({
   initialSymbol = null,
+  initialDeepMode = false,
   onInitialSymbolConsumed,
 }: EnhancedChatInterfaceProps = {}) {
   const { t } = useTranslation(["chat", "common"]);
@@ -346,13 +348,49 @@ export function EnhancedChatInterface({
     [selectedInterval],
   );
 
-  // Apply external symbol selection (e.g. clicking a ticker in Portfolio MarketMovers)
+  // Apply external symbol selection (e.g. clicking a ticker in Market Picks or MarketMovers).
+  // If an existing conversation for a DIFFERENT symbol is currently open, start a fresh
+  // session first so we NEVER silently overwrite the old conversation's chart/ui_state.
   useEffect(() => {
     if (!initialSymbol) return;
-    handleSymbolSelect(initialSymbol, "");
+    const normalized = initialSymbol.trim().toUpperCase();
+    const curSym = latestUIStateRef.current.currentSymbol.trim().toUpperCase();
+    if (chatId && curSym && curSym !== normalized) {
+      // Save outgoing chat draft before detaching
+      const prevKey = activeChatIdRef.current || "__new__";
+      if (message) {
+        draftsByChatRef.current.set(prevKey, message);
+      } else {
+        draftsByChatRef.current.delete(prevKey);
+      }
+      activeChatIdRef.current = null;
+      setMessage(draftsByChatRef.current.get("__new__") ?? "");
+      setMessages([]);
+      setChatId(null);
+      setHasMoreMessages(false);
+      deepDispatch({ type: "RESET" });
+      setRouteInfo(null);
+      setResponseStreamMode(null);
+      setRunInfo(null);
+      setThinkingStage(null);
+    }
+    if (initialDeepMode) {
+      setIsDeepMode(true);
+    }
+    handleSymbolSelect(normalized, "");
     setIsChartCollapsed(false);
     onInitialSymbolConsumed?.();
-  }, [initialSymbol, handleSymbolSelect, onInitialSymbolConsumed]);
+  }, [
+    initialSymbol,
+    initialDeepMode,
+    chatId,
+    message,
+    handleSymbolSelect,
+    onInitialSymbolConsumed,
+    setMessages,
+    setChatId,
+    deepDispatch,
+  ]);
 
   const handleSymbolCandidateSelect = useCallback(
     (candidate: SymbolCandidate) => {

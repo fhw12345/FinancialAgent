@@ -188,6 +188,50 @@ class HoldingRepository:
 
         return Holding(**result)
 
+    async def get_opening_lot(self, symbol: str) -> tuple[float, float] | None:
+        """Retrieve persisted manual opening lot ``(qty, avg_price)`` for replay."""
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return None
+        doc = await db["holding_opening_lots"].find_one({"symbol": symbol.upper()})
+        if not doc:
+            return None
+        qty = float(doc.get("quantity") or 0.0)
+        avg = float(doc.get("avg_price") or 0.0)
+        if qty <= 0:
+            return None
+        return qty, avg
+
+    async def set_opening_lot(
+        self, symbol: str, quantity: float, avg_price: float
+    ) -> None:
+        """Persist manual opening lot so full liquidation remains reversible."""
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return
+        if quantity <= 0:
+            await db["holding_opening_lots"].delete_one({"symbol": symbol.upper()})
+            return
+        await db["holding_opening_lots"].update_one(
+            {"symbol": symbol.upper()},
+            {
+                "$set": {
+                    "symbol": symbol.upper(),
+                    "quantity": float(quantity),
+                    "avg_price": float(avg_price),
+                    "updated_at": utcnow(),
+                }
+            },
+            upsert=True,
+        )
+
+    async def delete_opening_lot(self, symbol: str) -> None:
+        """Remove persisted manual opening lot on explicit holding delete."""
+        db = getattr(self.collection, "database", None)
+        if db is None:
+            return
+        await db["holding_opening_lots"].delete_one({"symbol": symbol.upper()})
+
     async def update_price(
         self,
         holding_id: str,
