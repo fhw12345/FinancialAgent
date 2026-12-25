@@ -7,6 +7,7 @@ Includes direct holdings management and price refresh endpoints.
 """
 
 import asyncio
+import inspect
 import typing
 
 import structlog
@@ -238,8 +239,11 @@ async def create_or_merge_holding(
         merged = await _enrich_with_quote(
             request, merged, persist=True, holding_repo=holding_repo
         )
-        if hasattr(holding_repo, "set_opening_lot"):
-            existing_lot = await holding_repo.get_opening_lot(symbol)
+        if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+            get_lot = getattr(holding_repo, "get_opening_lot", None)
+            existing_lot = (
+                await get_lot(symbol) if inspect.iscoroutinefunction(get_lot) else None
+            )
             if existing_lot is not None:
                 l_qty, l_avg = existing_lot
                 tot_l_qty = l_qty + payload.quantity
@@ -262,7 +266,7 @@ async def create_or_merge_holding(
         symbol=symbol, quantity=payload.quantity, avg_price=payload.avg_price
     )
     created = await holding_repo.create(holding_create=payload_with_upper)
-    if hasattr(holding_repo, "set_opening_lot"):
+    if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
         await holding_repo.set_opening_lot(symbol, payload.quantity, payload.avg_price)
     created = await _enrich_with_quote(
         request, created, persist=True, holding_repo=holding_repo
@@ -313,7 +317,7 @@ async def delete_holding(
             detail=f"Holding {holding_id} not found",
         )
     removed_tx = await tx_repo.delete_by_symbol(holding.symbol)
-    if hasattr(holding_repo, "delete_opening_lot"):
+    if inspect.iscoroutinefunction(getattr(holding_repo, "delete_opening_lot", None)):
         await holding_repo.delete_opening_lot(holding.symbol)
     ok = await holding_repo.delete(holding_id)
     if not ok:
