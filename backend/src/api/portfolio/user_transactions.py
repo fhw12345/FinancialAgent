@@ -94,18 +94,17 @@ async def get_sellable_at(
             ) from exc
 
     all_txs = await repo.list_recent(symbol=sym, limit=5000)
-    txs = [
-        t
-        for t in all_txs
-        if (
-            exclude_transaction_id is None
-            or t.transaction_id != exclude_transaction_id
-        )
-        and (
-            target_iso is None
-            or _to_utc_iso(t.executed_at or t.created_at) <= target_iso
-        )
-    ]
+    txs = []
+    for t in all_txs:
+        if exclude_transaction_id is not None and (
+            t.transaction_id == exclude_transaction_id
+        ):
+            continue
+        if target_iso is not None and (
+            _to_utc_iso(t.executed_at or t.created_at) > target_iso
+        ):
+            continue
+        txs.append(t)
     adjs = await _list_adjustments(holding_repo, sym)
     if target_iso is not None:
         adjs = [
