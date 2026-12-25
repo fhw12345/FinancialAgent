@@ -76,7 +76,7 @@ class TestMacroAnalyzer:
         # Assert
         assert result is not None
         assert result.analysis_date is not None
-        assert result.market_sentiment in ["bullish", "bearish", "neutral"]
+        assert result.market_sentiment in ["fearful", "neutral", "greedy"]
         assert 0 <= result.confidence_level <= 1
 
     @pytest.mark.asyncio

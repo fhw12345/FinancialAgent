@@ -56,6 +56,29 @@ async def list_user_transactions(
     return await repo.list_recent(symbol=symbol, limit=limit)
 
 
+async def _best_effort_refresh_symbol_quote(
+    request: Request,
+    symbol: str,
+    holding_repo: HoldingRepository,
+) -> None:
+    """Persist a fresh quote on newly-created or replayed holdings so summary
+    and rows agree immediately without requiring a manual Refresh Prices click.
+    """
+    from .holdings import _enrich_with_quote
+
+    try:
+        h = await holding_repo.get_by_symbol(symbol=symbol)
+        if h is not None and h.current_price is None:
+            await _enrich_with_quote(
+                request,
+                h,
+                persist=True,
+                holding_repo=holding_repo,
+            )
+    except Exception:
+        return
+
+
 @router.post(
     "/user-transactions",
     response_model=UserTransaction,
@@ -89,6 +112,7 @@ async def create_user_transaction(
             status_code=500,
             detail=f"Failed to apply transaction to holdings: {e}",
         ) from e
+    await _best_effort_refresh_symbol_quote(request, tx.symbol, holding_repo)
     return tx
 
 
@@ -179,6 +203,7 @@ async def update_user_transaction(
         new_txs=new_txs,
         holding_repo=holding_repo,
     )
+    await _best_effort_refresh_symbol_quote(request, old.symbol, holding_repo)
     return new
 
 
@@ -222,3 +247,4 @@ async def delete_user_transaction(
         new_txs=remaining_txs,
         holding_repo=holding_repo,
     )
+    await _best_effort_refresh_symbol_quote(request, tx.symbol, holding_repo)

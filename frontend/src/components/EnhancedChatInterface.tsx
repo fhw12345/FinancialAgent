@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { agentRunService, chatService } from "../services/api";
 import { marketService, TimeInterval } from "../services/market";
 import { useChatManager } from "./chat/useChatManager";
+import { useChatDrafts } from "./chat/useChatDrafts";
 import { useAnalysis, useButtonAnalysis } from "./chat/useAnalysis";
 import { ChatMessages } from "./chat/ChatMessages";
 import { ChatInput } from "./chat/ChatInput";
@@ -37,29 +38,17 @@ import { parseBackendMessage, replayDeepEvents } from "../utils/messageParser";
 
 interface EnhancedChatInterfaceProps {
   initialSymbol?: string | null;
+  initialDeepMode?: boolean;
   onInitialSymbolConsumed?: () => void;
 }
 
 export function EnhancedChatInterface({
   initialSymbol = null,
+  initialDeepMode = false,
   onInitialSymbolConsumed,
 }: EnhancedChatInterfaceProps = {}) {
   const { t } = useTranslation(["chat", "common"]);
-  const [message, setMessage] = useState("");
-  const draftsByChatRef = useRef<Map<string, string>>(new Map());
-  const setDraftMessage = useCallback(
-    (next: string, targetChatId?: string | null) => {
-      setMessage(next);
-      const key = (targetChatId ?? activeChatIdRef.current) || "__new__";
-      if (next) {
-        draftsByChatRef.current.set(key, next);
-      } else {
-        draftsByChatRef.current.delete(key);
-      }
-    },
-    [],
-  );
-  const activeChatIdRef = useRef<string | null>(null);
+  const { message, setDraftMessage, switchDraftChat } = useChatDrafts();
   const [currentSymbol, setCurrentSymbol] = useState("");
   const [currentCompanyName, setCurrentCompanyName] = useState("");
   const [selectedInterval, setSelectedInterval] = useState<TimeInterval>("1d");
@@ -346,13 +335,31 @@ export function EnhancedChatInterface({
     [selectedInterval],
   );
 
-  // Apply external symbol selection (e.g. clicking a ticker in Portfolio MarketMovers)
+  // Apply external symbol selection (e.g. clicking a ticker in Market Picks or MarketMovers).
+  // Detaches into a fresh session when switching to a DIFFERENT symbol so the
+  // existing conversation's chart/ui_state/draft is never silently overwritten.
   useEffect(() => {
     if (!initialSymbol) return;
-    handleSymbolSelect(initialSymbol, "");
+    const normalized = initialSymbol.trim().toUpperCase();
+    const curSym = latestUIStateRef.current.currentSymbol.trim().toUpperCase();
+    if (chatId && curSym && curSym !== normalized) {
+      switchDraftChat(null);
+      setMessages([]);
+      setChatId(null);
+      setHasMoreMessages(false);
+      deepDispatch({ type: "RESET" });
+      setRouteInfo(null);
+      setResponseStreamMode(null);
+      setRunInfo(null);
+      setThinkingStage(null);
+    }
+    if (initialDeepMode) {
+      setIsDeepMode(true);
+    }
+    handleSymbolSelect(normalized, "");
     setIsChartCollapsed(false);
     onInitialSymbolConsumed?.();
-  }, [initialSymbol, handleSymbolSelect, onInitialSymbolConsumed]);
+  }, [initialSymbol, initialDeepMode, chatId, switchDraftChat, handleSymbolSelect, onInitialSymbolConsumed, setMessages, setChatId, deepDispatch]);
 
   const handleSymbolCandidateSelect = useCallback(
     (candidate: SymbolCandidate) => {
@@ -444,15 +451,7 @@ export function EnhancedChatInterface({
 
       isRestoringRef.current = true;
       setIsRestoringChat(true);
-      // Persist outgoing chat's draft before switching so drafts NEVER leak across symbols
-      const prevKey = activeChatIdRef.current || "__new__";
-      if (message) {
-        draftsByChatRef.current.set(prevKey, message);
-      } else {
-        draftsByChatRef.current.delete(prevKey);
-      }
-      activeChatIdRef.current = selectedChatId;
-      setMessage(draftsByChatRef.current.get(selectedChatId) ?? "");
+      switchDraftChat(selectedChatId);
       setChatId(selectedChatId);
       setResponseStreamMode(null);
       setRunInfo(null);
@@ -520,18 +519,11 @@ export function EnhancedChatInterface({
         setIsRestoringChat(false);
       }
     },
-    [restoreChat, deepDispatch, setChatId, message],
+    [restoreChat, deepDispatch, setChatId, switchDraftChat],
   );
 
   const handleNewChat = useCallback(() => {
-    const prevKey = activeChatIdRef.current || "__new__";
-    if (message) {
-      draftsByChatRef.current.set(prevKey, message);
-    } else {
-      draftsByChatRef.current.delete(prevKey);
-    }
-    activeChatIdRef.current = null;
-    setMessage(draftsByChatRef.current.get("__new__") ?? "");
+    switchDraftChat(null);
     setMessages([]);
     setChatId(null);
     setCurrentSymbol("");
@@ -544,7 +536,7 @@ export function EnhancedChatInterface({
     setResponseStreamMode(null);
     setRunInfo(null);
     setThinkingStage(null);
-  }, [setMessages, setChatId, deepDispatch, message]);
+  }, [setMessages, setChatId, deepDispatch, switchDraftChat]);
 
   const handleLoadMore = useCallback(async () => {
     if (!chatId || isLoadingMore) return;

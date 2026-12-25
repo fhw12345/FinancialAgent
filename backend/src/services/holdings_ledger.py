@@ -129,6 +129,40 @@ def _infer_base_anchor(
     return base_qty, base_qty * existing_avg
 
 
+async def _get_saved_opening_lot(
+    holding_repo: HoldingRepository, symbol: str
+) -> tuple[Decimal, Decimal] | None:
+    getter = getattr(holding_repo, "get_opening_lot", None)
+    if getter is None:
+        return None
+    try:
+        lot = await getter(symbol)
+    except Exception:
+        return None
+    if not lot:
+        return None
+    qty, avg = lot
+    if qty <= 0:
+        return None
+    q_dec = Decimal(str(qty))
+    return q_dec, q_dec * Decimal(str(avg))
+
+
+async def _save_opening_lot(
+    holding_repo: HoldingRepository,
+    symbol: str,
+    base_qty: Decimal,
+    base_cost: Decimal,
+) -> None:
+    setter = getattr(holding_repo, "set_opening_lot", None)
+    if setter is None or base_qty <= 0:
+        return
+    try:
+        await setter(symbol, float(base_qty), round(float(base_cost / base_qty), 4))
+    except Exception:
+        return
+
+
 async def replay_symbol_holding(
     symbol: str,
     *,
@@ -139,18 +173,35 @@ async def replay_symbol_holding(
 ) -> tuple[float, float]:
     """Recompute and persist ``symbol``'s holding from ``new_txs``.
 
-    Uses ``prior_txs`` + current holding row to preserve any manually-added
-    opening position created before transactions were recorded.
+    Uses persisted manual opening lots (when present) or infers from
+    ``prior_txs`` + current holding row so even a full liquidation of a
+    manually-created position can be edited or undone without data loss.
     """
     existing = await holding_repo.get_by_symbol(symbol=symbol)
-    if existing is not None:
+    saved_lot = await _get_saved_opening_lot(holding_repo, symbol)
+
+    if saved_lot is not None:
+        base_qty, base_cost = saved_lot
+    elif existing is not None:
         base_qty, base_cost = _infer_base_anchor(
             Decimal(str(existing.quantity)),
             Decimal(str(existing.avg_price)),
             prior_txs,
         )
     else:
+        # Holding was previously liquidated and no opening lot was saved.
+        # Verify whether pure transaction history alone could have produced >=0;
+        # if prior_txs starts with a SELL (net negative without opening lot),
+        # refuse silent destructive deletion/edit instead of losing the shares.
         base_qty, base_cost = Decimal("0"), Decimal("0")
+        if prior_txs:
+            try:
+                _replay_lots(prior_txs, base_qty=Decimal("0"), base_cost=Decimal("0"))
+            except (OversellError, NoHoldingToSellError) as exc:
+                raise OversellError(
+                    f"Cannot reverse {symbol}: original pre-liquidation opening "
+                    f"cost basis is missing ({exc}). Re-add holding manually."
+                ) from exc
 
     final_qty, final_avg = _replay_lots(new_txs, base_qty=base_qty, base_cost=base_cost)
     qty_f = float(final_qty)
@@ -161,6 +212,8 @@ async def replay_symbol_holding(
 
     if final_qty <= 0:
         if existing is not None:
+            if saved_lot is None and base_qty > 0:
+                await _save_opening_lot(holding_repo, symbol, base_qty, base_cost)
             await holding_repo.delete(existing.holding_id)
             logger.info("holding_deleted_from_replay", symbol=symbol)
         return 0.0, 0.0
@@ -227,6 +280,16 @@ async def apply_transaction(
             f"Cannot sell {tx.quantity} {tx.symbol}: only {existing.quantity} held"
         )
     if new_qty == 0:
+        # Preserve pre-liquidation manual opening lot if none saved yet so
+        # editing or deleting this closing SELL can restore the original shares.
+        saved = await _get_saved_opening_lot(repo, tx.symbol)
+        if saved is None and direction == "sell" and sign == 1:
+            await _save_opening_lot(
+                repo,
+                tx.symbol,
+                Decimal(str(existing.quantity)),
+                Decimal(str(existing.quantity)) * Decimal(str(existing.avg_price)),
+            )
         await repo.delete(existing.holding_id)
         logger.info("holding_deleted_from_tx", symbol=tx.symbol)
         return

@@ -7,6 +7,7 @@ Includes direct holdings management and price refresh endpoints.
 """
 
 import asyncio
+import inspect
 import typing
 
 import structlog
@@ -65,11 +66,24 @@ async def get_portfolio_summary(
     request: Request,
     holding_repo: HoldingRepository = Depends(get_holding_repository),
 ) -> PortfolioSummaryResponse:
-    """Aggregate portfolio summary from local holdings (broker integration removed)."""
+    """Aggregate portfolio summary from local holdings using live quotes.
+
+    Enriches holdings in parallel (same cached quote snapshot as GET /holdings)
+    so row market values, table total, and hero Net Equity never disagree.
+    Holdings still lacking a live price fall back to cost_basis (zero P/L)
+    rather than $0 market value (-100% phantom loss).
+    """
     holdings = await holding_repo.list_by_user()
+    if holdings:
+        await asyncio.gather(
+            *(_enrich_with_quote(request, h, persist=False) for h in holdings)
+        )
 
     total_cost_basis = sum(h.cost_basis or 0.0 for h in holdings)
-    total_market_value = sum(h.market_value or 0.0 for h in holdings)
+    total_market_value = sum(
+        h.market_value if h.market_value is not None else (h.cost_basis or 0.0)
+        for h in holdings
+    )
     total_unrealized_pl = total_market_value - total_cost_basis
     total_unrealized_pl_pct = (
         (total_unrealized_pl / total_cost_basis * 100.0)
@@ -225,6 +239,20 @@ async def create_or_merge_holding(
         merged = await _enrich_with_quote(
             request, merged, persist=True, holding_repo=holding_repo
         )
+        if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+            get_lot = getattr(holding_repo, "get_opening_lot", None)
+            existing_lot = (
+                await get_lot(symbol) if inspect.iscoroutinefunction(get_lot) else None
+            )
+            if existing_lot is not None:
+                l_qty, l_avg = existing_lot
+                tot_l_qty = l_qty + payload.quantity
+                tot_l_avg = (
+                    l_qty * l_avg + payload.quantity * payload.avg_price
+                ) / tot_l_qty
+                await holding_repo.set_opening_lot(symbol, tot_l_qty, tot_l_avg)
+            else:
+                await holding_repo.set_opening_lot(symbol, new_qty, new_avg)
         logger.info(
             "Holding merged",
             symbol=symbol,
@@ -238,6 +266,8 @@ async def create_or_merge_holding(
         symbol=symbol, quantity=payload.quantity, avg_price=payload.avg_price
     )
     created = await holding_repo.create(holding_create=payload_with_upper)
+    if inspect.iscoroutinefunction(getattr(holding_repo, "set_opening_lot", None)):
+        await holding_repo.set_opening_lot(symbol, payload.quantity, payload.avg_price)
     created = await _enrich_with_quote(
         request, created, persist=True, holding_repo=holding_repo
     )
@@ -287,6 +317,8 @@ async def delete_holding(
             detail=f"Holding {holding_id} not found",
         )
     removed_tx = await tx_repo.delete_by_symbol(holding.symbol)
+    if inspect.iscoroutinefunction(getattr(holding_repo, "delete_opening_lot", None)):
+        await holding_repo.delete_opening_lot(holding.symbol)
     ok = await holding_repo.delete(holding_id)
     if not ok:
         raise HTTPException(

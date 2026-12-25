@@ -22,7 +22,7 @@ interface Props {
   onClose: () => void;
   sortOrder?: "newest" | "oldest";
   fallbackTitle?: string;
-  onSelectTicker?: (ticker: string) => void;
+  onSelectTicker?: (ticker: string, opts?: { deepMode?: boolean }) => void;
 }
 
 export function PortfolioReportModal({
@@ -168,7 +168,7 @@ export function PortfolioReportModal({
                 onSelectTicker
                   ? (sym) => {
                       onClose();
-                      onSelectTicker(sym);
+                      onSelectTicker(sym, { deepMode: true });
                     }
                   : undefined
               }

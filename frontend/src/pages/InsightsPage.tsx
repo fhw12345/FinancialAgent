@@ -252,7 +252,7 @@ function CategoryListCardSkeleton() {
 }
 
 interface InsightsPageProps {
-  onSelectTicker?: (ticker: string) => void;
+  onSelectTicker?: (ticker: string, opts?: { deepMode?: boolean }) => void;
 }
 
 /** Main Market Discovery & Insights page */
